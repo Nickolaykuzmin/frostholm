@@ -32,7 +32,7 @@ let guideT;
 export function guide(text) {
   if (!text) return;
   const g = $('#guide'); g.querySelector('.gtext').textContent = text; g.classList.add('show');
-  clearTimeout(guideT); guideT = setTimeout(() => g.classList.remove('show'), 9000 + text.length * 30);
+  clearTimeout(guideT); guideT = setTimeout(() => g.classList.remove('show'), 4500 + text.length * 25);
 }
 export function prompt(text) { const p = $('#prompt'); if (p._t === text) return; p._t = text; p.textContent = text || ''; p.style.opacity = text ? 1 : 0; }
 export function fade(on) { $('#fade').classList.toggle('on', on); }
@@ -146,9 +146,21 @@ function compass(d) {
     html += `<span class="${m ? 'cm' : 'ct'}" style="left:${50 + rel / 1.4}%">${m ? m[0] : '|'}</span>`;
   }
   const poi = (x, z, cls, ch) => { const a = (Math.atan2(x - d.pos.x, -(z - d.pos.z)) * 180 / Math.PI + 360) % 360; const rel = ((a - heading + 540) % 360) - 180; if (Math.abs(rel) < 70) html += `<span class="cp ${cls}" style="left:${50 + rel / 1.4}%">${ch}</span>`; };
-  for (const a of d.altars) if (d.discovered.has(a.boss) || nextBoss(d) === a.boss) poi(a.x, a.z, d.bosses.has(a.boss) ? 'done' : 'alt', '◆');
+  for (const a of d.altars) if (d.discovered.has(a.boss)) poi(a.x, a.z, d.bosses.has(a.boss) ? 'done' : 'alt', '◆');
   if (!d.dungeon) for (const m of d.marks) if (m.compass || m.target) poi(m.x, m.z, m.target ? 'tgt' : 'mk', m.icon);
   if (c._h !== html) { c._h = html; c.innerHTML = html; }
+}
+// one label point per biome: the explored-friendly spot on a fixed bearing inside that biome
+let biomeLabelCache = null;
+function biomeLabels() {
+  if (biomeLabelCache) return biomeLabelCache;
+  biomeLabelCache = [];
+  for (const B of BIOMES) for (const ang of [.8 + B.id * .45, 3.9 + B.id * .45]) {
+    let best = null;
+    for (let r = 20; r < HALF * .95; r += 10) { const x = Math.cos(ang) * r, z = Math.sin(ang) * r; if (W.biomeAt(x, z) === B.id && W.groundY(x, z) > 1) { best = { x, z }; let r2 = r; while (r2 < HALF && W.biomeAt(Math.cos(ang) * r2, Math.sin(ang) * r2) === B.id) r2 += 10; best = { x: Math.cos(ang) * (r + r2) / 2, z: Math.sin(ang) * (r + r2) / 2 }; break; } }
+    if (best) biomeLabelCache.push({ ...best, name: B.name, tier: B.tier });
+  }
+  return biomeLabelCache;
 }
 const nextBoss = d => BOSSES.find(b => !d.bosses.has(b.id))?.id;
 function fogImage() {
@@ -196,6 +208,8 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
   }
   const ex = G.explored(), known = (x, z) => ex[Math.floor((z + HALF) / SIZE * 128) * 128 + Math.floor((x + HALF) / SIZE * 128)];
   ctx.font = `${big ? 16 : 12}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const m of d.marks) if (m.rumorR) { const [x, y] = P(m.x, m.z), rr = m.rumorR / span * size; ctx.save(); ctx.setLineDash([6, 5]); ctx.strokeStyle = 'rgba(201,164,255,.85)'; ctx.lineWidth = big ? 2 : 1.5; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(201,164,255,.08)'; ctx.fill(); ctx.restore(); }
+  if (big) for (const L of biomeLabels()) { if (!known(L.x, L.z)) continue; const [x, y] = P(L.x, L.z); ctx.font = '700 13px Cinzel, serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.fillStyle = '#f2e6c8'; const t = `${L.name} ${'★'.repeat(L.tier)}`; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); ctx.font = '16px system-ui'; }
   for (const m of d.marks) {
     const [x, y] = P(m.x, m.z); if (x < -20 || y < -20 || x > size + 20 || y > size + 20) continue;
     if (m.ore) { if (!big && size < 400) continue; ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(x, y, big ? 4 : 3, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1; ctx.stroke(); continue; }

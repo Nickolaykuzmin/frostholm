@@ -32,6 +32,7 @@ export const BIOMES = [
 ];
 
 export const ITEMS = {
+  rumor: { n: 'Чутка про вівтар', i: '🗣️' },
   wood: { n: 'Деревина', i: '🪵' }, stone: { n: 'Камінь', i: '🪨' }, berries: { n: 'Ягоди', i: '🫐' }, mushroom: { n: 'Гриби', i: '🍄' },
   meat: { n: "Сире м'ясо", i: '🥩' }, cooked: { n: "Смажене м'ясо", i: '🍖' }, stew: { n: 'Рагу', i: '🍲' }, leather: { n: 'Шкура', i: '🟫' },
   tusk: { n: 'Ікло кабана', i: '🦷' }, gland: { n: 'Павуча залоза', i: '🕸️' }, bone: { n: 'Кістка', i: '🦴' }, slime: { n: 'Есенція слизу', i: '🟢' },

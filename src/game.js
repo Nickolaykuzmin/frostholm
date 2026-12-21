@@ -29,23 +29,23 @@ const ORE_COL = { ore_cu: '#e8935a', ore_fe: '#9a6a4a', ore_ag: '#eef2f7', ore_o
 const SWIM = -1.3, EXPN = 128;
 const WEAPON_ORDER = ['fists', 'club', 'club_stone', 'axe', 'axe_cu', 'axe_fe', 'axe_guard', 'axe_frost', 'bow', 'bow_fe', 'rod', 'sword_bone', 'sword_venom', 'sword_flame', 'pick1', 'pick2', 'pick3', 'pick4', 'sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'];
 const TIPS = {
-  start: 'Вітаю, мандрівнику. Я — Дух-провідник. Збирай із землі гілки й камінці (E), потім збудуй верстак (B → «Верстак») і зроби кам\'яну сокиру (Tab).',
-  bench: 'Верстак відкриває рецепти. Натисни Tab, щоб крафтити, і B, щоб будувати хату: підлога, стіни, дах.',
-  night: 'Сонце сідає. Уночі з туману виходять тіньові вовки. Розпали вогнище: вони бояться вогню.',
-  tusk: 'Ікло кабана! Принеси три такі до вівтаря Вепра-Громовика: його мітка ◆ з\'явилась на компасі.',
-  altar: 'Це вівтар. Принеси підношення й натисни E. Підготуйся: поїж, відпочинь біля вогню під дахом.',
-  cold: 'Тут лютий холод! Без хутряного плаща або вогнища здоров\'я тануть.',
-  poison: 'Отрута! Відступи й поїж — їжа збільшує запас здоров\'я.',
-  food: 'Їжа збільшує максимум здоров\'я та витривалості. Їж різну їжу (F): є три слоти.',
-  boss: 'Бос переможений! Нові рецепти відкриті, а руна дає силу: активуй її клавішею Q.',
-  block: 'Підказка: ПКМ — блок щитом. Блок саме в момент удару — парирування, ворог приголомшений. Пробіл під час блоку — перекид.',
-  build: 'Колір деталей показує міцність: синій — на землі, червоний — от-от впаде. X — розібрати деталь.',
-  rested: 'Ти відпочив! «Відпочилий» прискорює відновлення. Більше затишку поруч — довший ефект.',
-  raid: 'Набіг! Захищай базу. Вороги йдуть хвилями — тримайся біля вогню і стін.',
-  biome1: 'Сутінковий Бір. Тут мідь, але й павуки та кістяки. Мідну жилу візьме лише Кайло I.',
-  biome2: 'Гнилі Топи. Сирість і отрута. Залізо добувається Кайлом II.',
-  biome3: 'Крижані Вершини. Потрібен хутряний плащ (кузня), інакше замерзнеш.',
-  biome4: 'Згарища. Найнебезпечніший край. Тут живе Попелястий Змій.',
+  start: 'Збери гілки й камінці (E), потім верстак (B).',
+  bench: 'Tab — ремесло. B — будувати.',
+  night: 'Ніч. Тіньові вовки бояться вогню.',
+  tusk: 'Ікла потрібні для вівтаря Вепра-Громовика. Де він — підкажуть руїни й торговці.',
+  altar: 'Вівтар: принеси підношення й натисни E.',
+  cold: 'Лютий холод: потрібен плащ або вогонь.',
+  poison: 'Отрута! Відступи й поїж.',
+  food: 'Їж різну їжу (F): три слоти.',
+  boss: 'Нова руна: Q.',
+  block: 'ПКМ — блок, вчасно — парирування. Пробіл під час блоку — перекид.',
+  build: 'Колір = міцність. X — розібрати, T — полагодити.',
+  rested: 'Відпочилий: швидше відновлення.',
+  raid: 'Набіг! Тримай базу.',
+  biome1: 'Сутінковий Бір: мідь (Кайло I).',
+  biome2: 'Гнилі Топи: залізо (Кайло II), отрута.',
+  biome3: 'Крижані Вершини: без плаща замерзнеш.',
+  biome4: 'Згарища: найнебезпечніший край.',
 };
 
 export function createGame(ctx) {
@@ -808,7 +808,7 @@ export function createGame(ctx) {
     P.swingDur = heavy ? .72 : fin ? .55 : .42; P.swingT = P.swingDur; P.hitPending = heavy ? .4 : fin ? .25 : .17;
     AU.sfx('swing', { pitch: heavy ? .65 : fin ? .85 : st.equip.weapon === 'fists' ? 1.3 : 1 }); P.st -= cost; P.stDelay = .9; P.combo++;
     P.facing = cam.yaw + Math.PI;
-    if (!st.tips.has('heavy') && st.stats.kills >= 3) { st.tips.add('heavy'); UI.guide('Бій: швидкі удари (клік) складаються в комбо з 3 ударів, третій — сильніший. Утримуй ЛКМ і відпусти — важкий удар ×2.2: пробиває щити й оглушує. Оглушений ворог отримує крит ×1.5. Удар по ворогу, що тебе не помітив, — ×3.'); }
+    if (!st.tips.has('heavy') && st.stats.kills >= 3) { st.tips.add('heavy'); UI.guide('Утримуй ЛКМ — важкий удар: пробиває щити й оглушує.'); }
   }
   function aimResource() {
     const fw = new V3(Math.sin(P.facing), 0, Math.cos(P.facing));
@@ -1267,7 +1267,7 @@ export function createGame(ctx) {
       if (i < 0 || j < 0 || i >= EXPN || j >= EXPN) continue;
       if (Math.hypot((i - ci) * cs, (j - cj) * cs) < R) st.explored[j * EXPN + i] = 1;
     }
-    for (const a of altars) if (Math.hypot(a.x - P.pos.x, a.z - P.pos.z) < 130 && !st.discovered.has(a.boss)) { st.discovered.add(a.boss); UI.toast(`◆ Знайдено вівтар: ${a.def.n}`, 'gold'); tip('altar'); }
+    for (const a of altars) if (Math.hypot(a.x - P.pos.x, a.z - P.pos.z) < 130 && !st.discovered.has(a.boss)) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(r => r.boss !== a.boss); UI.toast(`◆ Знайдено вівтар: ${a.def.n}`, 'gold'); tip('altar'); }
   }
 
   // ---------- goals (help tracker) ----------
@@ -1297,8 +1297,9 @@ export function createGame(ctx) {
       if (next.id === 'b2' && !st.owned.has('pick1')) g.push('Створи Кайло I (трофей Вепра) і добувай мідь у Бору');
       else if (next.id === 'b3' && !st.owned.has('pick2')) g.push('Створи Кайло II у кузні — залізо в Топях');
       else if (next.id === 'b4' && !st.owned.has('cloak')) g.push('Зроби хутряний плащ у кузні — інакше в горах замерзнеш');
+      const rum = rumorOf(next.id);
       const approx = () => { const dx = alt.x - P.pos.x, dz = alt.z - P.pos.z, d = Math.hypot(dx, dz), a = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360; return `приблизно ${Math.max(100, Math.round(d / 100) * 100)} м на ${['північ', 'північний схід', 'схід', 'південний схід', 'південь', 'південний захід', 'захід', 'північний захід'][Math.round(a / 45) % 8]}`; };
-      g.push(`Бос: ${next.n} — ${st.discovered.has(next.id) ? dirText(alt.x, alt.z) : `вівтар у біомі «${BIOMES[next.biome].name}», ${approx()}`}`);
+      g.push(`Бос: ${next.n} — ${st.discovered.has(next.id) ? dirText(alt.x, alt.z) : rum ? `за чутками ${dirText(rum.x, rum.z)} (коло на карті)` : `вівтар десь у «${BIOMES[next.biome].name}». Чутки — у скринях руїн і в торговця`}`);
       g.push(`Підношення: ${off}`);
     } else g.push('Усі боси переможені! Ти — легенда Frostholm 👑');
     if (raid) g.unshift(`⚔️ Набіг: лишилось ворогів ${raid.left}`);
@@ -1309,19 +1310,19 @@ export function createGame(ctx) {
   // ---------- tutorial quests ----------
   const nearestSite = kind => { let b = null, bd = 1e9; for (const sv of sites) if (sv.kind === kind && sv.tier === 1) { const d = Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z); if (d < bd) { bd = d; b = sv; } } return b; };
   const QUESTS = [
-    { t: 'Збери 10 деревини', how: 'Гілки лежать у траві, над ними світяться вогники ✨. Підійди й тисни або утримуй E.', prog: () => `🪵 ${Math.min(st.inv.wood || 0, 10)}/10`, done: () => (st.inv.wood || 0) >= 10 || piecesOf('bench').length },
-    { t: 'Збери 4 каменю', how: 'Сірі камінці лежать поруч з гілками. E — підібрати. Великі скелі б\'є тільки кайло.', prog: () => `🪨 ${Math.min(st.inv.stone || 0, 4)}/4`, done: () => (st.inv.stone || 0) >= 4 || st.owned.has('axe') },
-    { t: 'Збудуй верстак', how: 'Натисни B (будівництво), клавіша 1 — «Верстак». Наведи приціл на землю і клацни ЛКМ. B — вийти.', done: () => piecesOf('bench').length, reward: { berries: 4 } },
-    { t: 'Зроби кам\'яну сокиру', how: 'Стань біля верстака й натисни Tab. У списку «Ремесло» — «Створити» біля сокири.', done: () => st.owned.has('axe') },
-    { t: 'Зрубай дерево', how: 'Вибери сокиру (цифра в нижній панелі), підійди до берези й бий ЛКМ. Дуби потребують більше ударів.', done: () => st.stats.trees >= 1 },
-    { t: 'Розпали вогнище', how: 'B → клавіша 2 «Вогнище» (4 🪵, 3 🪨). Біля вогню відновлюєшся, а вовки його бояться.', done: () => piecesOf('fire').length, reward: { cooked: 2 } },
+    { t: 'Збери 10 деревини', how: 'Гілки в траві ✨ — E.', prog: () => `🪵 ${Math.min(st.inv.wood || 0, 10)}/10`, done: () => (st.inv.wood || 0) >= 10 || piecesOf('bench').length },
+    { t: 'Збери 4 каменю', how: 'Камінці на землі — E.', prog: () => `🪨 ${Math.min(st.inv.stone || 0, 4)}/4`, done: () => (st.inv.stone || 0) >= 4 || st.owned.has('axe') },
+    { t: 'Збудуй верстак', how: 'B → «Верстак».', done: () => piecesOf('bench').length, reward: { berries: 4 } },
+    { t: 'Зроби кам\'яну сокиру', how: 'Tab біля верстака.', done: () => st.owned.has('axe') },
+    { t: 'Зрубай дерево', how: 'Сокира + ЛКМ по дереву.', done: () => st.stats.trees >= 1 },
+    { t: 'Розпали вогнище', how: 'B → «Вогнище».', done: () => piecesOf('fire').length, reward: { cooked: 2 } },
     { t: 'Постав хатину', how: 'Натисни V — каталог готових будівель — і вибери «Хатина» (≈30 🪵): будиночок з дверима й дахом. Рубай дерева, щоб назбирати деревини.', prog: () => `🪵 ${Math.min(st.inv.wood || 0, 30)}/30`, done: () => piecesOf('roof').length },
-    { t: 'Постав ліжко в хаті', how: 'B → клавіша 5 «Ліжко» (8 🪵), постав під дахом. E на ліжку — точка відродження, а ввечері чи вночі — сон до ранку.', done: () => piecesOf('bed').length, reward: { cooked: 2, leather: 2 } },
-    { t: 'Збудуй скриню', how: 'B → клавіша 3 «Скриня» (10 🪵). Відкрий її E і клацай по речах, щоб перекладати їх.', done: () => piecesOf('chest').length },
-    { t: 'Знайди скарб у руїнах', how: 'Руїни позначені ✦ на компасі вгорі й на карті (M). Відкрий там скриню (E).', target: () => nearestSite('ruin'), done: () => st.flags.ruin },
-    { t: 'Досліди курган', how: 'Вхід у підземелля — ⛬ на компасі. Усередині скелети й скрині з лутом. Поїж (F) і візьми щит перед входом.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest },
-    { t: 'Добудь 3 ікла кабана', how: 'Полюй на кабанів у Зелених Пагорбах (ЛКМ, блок — ПКМ). Ікла 🦷 трапляються і в скринях.', prog: () => `🦷 ${Math.min(st.inv.tusk || 0, 3)}/3`, done: () => (st.inv.tusk || 0) >= 3 || st.bosses.has('b1') },
-    { t: 'Переможи Вепра-Громовика', how: 'Вівтар ◆ на компасі. Принеси 3 ікла й натисни E. Тікай від світних кіл на землі, бий після його ривка.', target: () => altars[0], done: () => st.bosses.has('b1') },
+    { t: 'Постав ліжко в хаті', how: 'Під дахом. E — сон і відродження.', done: () => piecesOf('bed').length, reward: { cooked: 2, leather: 2 } },
+    { t: 'Збудуй скриню', how: 'B → «Скриня».', done: () => piecesOf('chest').length },
+    { t: 'Знайди скарб у руїнах', how: '✦ на компасі. У скринях бувають чутки про вівтарі.', target: () => nearestSite('ruin'), done: () => st.flags.ruin },
+    { t: 'Досліди курган', how: '⛬ на компасі. Поїж перед входом.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest },
+    { t: 'Добудь 3 ікла кабана', how: 'Кабани в Пагорбах.', prog: () => `🦷 ${Math.min(st.inv.tusk || 0, 3)}/3`, done: () => (st.inv.tusk || 0) >= 3 || st.bosses.has('b1') },
+    { t: 'Переможи Вепра-Громовика', how: 'Знайди вівтар (чутки — у руїнах і в торговця). Тікай зі світних кіл.', target: () => st.discovered.has('b1') ? altars[0] : rumorOf('b1'), done: () => st.bosses.has('b1') },
   ];
   function checkQuest() {
     let guard = 0;
@@ -1337,6 +1338,7 @@ export function createGame(ctx) {
   // ---------- map & compass markers ----------
   function mapMarks() {
     const m = [];
+    for (const r of rumors()) { const a = altars.find(x => x.boss === r.boss); m.push({ x: r.x, z: r.z, icon: '❔', label: `Чутка: ${a?.def.n || 'вівтар'}`, compass: true, color: '#c9a4ff', rumorR: r.r }); }
     for (const e of enemies) if (e.champion) m.push({ x: e.g.position.x, z: e.g.position.z, icon: '💀', label: e.champion.n, compass: true, color: '#ff9d7a' });
     const bench = piecesOf('bench')[0];
     const home = piecesOf('roof')[0] || bench;
@@ -1379,7 +1381,21 @@ export function createGame(ctx) {
   }
 
   // ---------- chests ----------
+  // rumors: vague circles on the map that point at an altar you haven't found yet
+  const rumors = () => (st.flags.rumors ||= []);
+  const rumorOf = id => rumors().find(r => r.boss === id) || null;
+  function addRumor(preferNext) {
+    const next = BOSSES.find(b => !st.bosses.has(b.id));
+    const open = altars.filter(a => !st.discovered.has(a.boss) && !st.bosses.has(a.boss) && !rumorOf(a.boss));
+    if (!open.length) return false;
+    const alt = (preferNext && open.find(a => a.boss === next?.id)) || open.sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
+    const ang = Math.random() * 6.28, off = rand(20, 70);
+    rumors().push({ boss: alt.boss, x: alt.x + Math.sin(ang) * off, z: alt.z + Math.cos(ang) * off, r: 110 });
+    UI.banner('🗣️ Чутка', `Кажуть, вівтар «${alt.def.n}» десь тут — коло на карті (M)`, '#c9a4ff'); AU.sfx('ui');
+    return true;
+  }
   function openWorldChest(id, tier, big, title, obj) {
+    if (!st.chests[id] && (id[0] === 'r' ? !st.flags.ruin || Math.random() < .5 : big)) addRumor(!st.flags.ruin);
     if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big); }
     openChestUI(title, st.chests[id], obj, () => {
       if (id[0] === 'r') { st.flags.ruin = true; if (!Object.keys(st.chests[id]).length && !st.cleared.has(id)) { st.cleared.add(id); UI.toast('✔ Руїни зачищено', 'gold'); } }
@@ -1428,7 +1444,7 @@ export function createGame(ctx) {
       UI.fade(false);
       const roles = [...new Set(D.rooms.map(r => ROOM_ROLES[r.role]).filter(Boolean))];
       UI.banner(`⛬ ${D.theme.n}${heat ? ' ' + '★'.repeat(heat) : ''}`, `Поверх ${floor + 1}/${D.floors} · ${STYLE_NAMES[D.style]}${roles.length ? ' · ' + roles.join(', ') : ''}`, '#c9a4ff');
-      if (!st.tips.has('dungeon')) { st.tips.add('dungeon'); UI.guide('Ти в підземеллі. Кургани мають кілька поверхів: найглибший охороняє Страж. Шукай важелі (відмикають сховище), запалюй жаровні до того, як згасне перша, обходь пастки з шипами (червоне світіння = зараз вистрелять). Вихід — сходи зі світлом.'); }
+      if (!st.tips.has('dungeon')) { st.tips.add('dungeon'); UI.guide('Червоне світіння на підлозі — пастка. Внизу чекає Страж.'); }
       updateLights();
     }, 450);
   }
@@ -1653,13 +1669,13 @@ export function createGame(ctx) {
   }
   // ---- traders, enemy camps, meteors, blood moon ----
   const events = []; let tEvent = 150;
-  const OFFERS = [['arrow', 20, 8], ['cooked', 3, 6], ['bread', 2, 9], ['carrot_seeds', 3, 5], ['barley_seeds', 3, 5], ['leather', 3, 8], ['copper', 5, 15], ['iron', 4, 24], ['treasure_map', 1, 20], ['mead', 2, 12]];
+  const OFFERS = [['arrow', 20, 8], ['cooked', 3, 6], ['bread', 2, 9], ['carrot_seeds', 3, 5], ['barley_seeds', 3, 5], ['leather', 3, 8], ['copper', 5, 15], ['iron', 4, 24], ['treasure_map', 1, 20], ['rumor', 1, 12], ['mead', 2, 12]];
   function openTrade(e) {
     UI.trade({ offers: OFFERS, inv: st.inv, buy: i => {
       const [id, q, price] = OFFERS[i];
       if ((st.inv.coin || 0) < price) return UI.toast('Бракує монет 🪙');
       st.inv.coin -= price;
-      if (id === 'treasure_map') useTreasureMap(); else give(id, q);
+      if (id === 'treasure_map') useTreasureMap(); else if (id === 'rumor') { if (!addRumor(true)) { give('coin', price); UI.toast('Торговець не знає нових чуток'); } } else give(id, q);
       AU.sfx('pickup'); UI.markDirty();
     } });
     game.openPanel?.('trade');
@@ -2372,7 +2388,7 @@ export function createGame(ctx) {
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     spawnEnemy, summonBoss, give, setPaused: v => { st.paused = v; }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
-    _dbg: { spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
+    _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
   };
