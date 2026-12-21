@@ -34,6 +34,36 @@ export function guide(text) {
   const g = $('#guide'); g.querySelector('.gtext').textContent = text; g.classList.add('show');
   clearTimeout(guideT); guideT = setTimeout(() => g.classList.remove('show'), 4500 + text.length * 25);
 }
+let activeStoryScene = null;
+export function storyScene(scene, onDone) {
+  let box = $('#storyScene');
+  if (!box) { box = el('div'); box.id = 'storyScene'; document.body.appendChild(box); }
+  activeStoryScene = { scene, onDone, index: 0 };
+  document.exitPointerLock?.();
+  paintStoryScene();
+}
+function paintStoryScene() {
+  const s = activeStoryScene; if (!s) return;
+  const line = s.scene.lines[s.index], last = s.index >= s.scene.lines.length - 1;
+  const box = $('#storyScene'); box.style.setProperty('--story-tone', s.scene.tone || '#9fd8ff'); box.style.display = 'grid';
+  const chapter = s.scene.chapter ? `РОЗДІЛ ${s.scene.chapter} / ${STORY_TOTAL}` : 'ПРОЛОГ';
+  box.innerHTML = `<div class="story-vignette"><div class="story-kicker">ФРОСТГОЛЬМ · ${chapter}</div><div class="story-symbol">${s.scene.emblem || 'ᛟ'}</div><div class="story-chapter">${s.scene.title}</div><div class="story-dialogue"><div class="story-speaker">${line[0]}</div><div class="story-line"></div></div><div class="story-controls"><span>Клацни або натисни пробіл, щоб продовжити</span><button type="button" class="story-next">${last ? 'Продовжити' : 'Далі'} <b>→</b></button><button type="button" class="story-skip">Пропустити сцену</button></div><div class="story-count">${s.index + 1} / ${s.scene.lines.length}</div></div>`;
+  box.querySelector('.story-line').textContent = line[1];
+  box.querySelector('.story-next').onclick = e => { e.stopPropagation(); advanceStoryScene(); };
+  box.querySelector('.story-skip').onclick = e => { e.stopPropagation(); finishStoryScene(); };
+  box.onclick = e => { if (e.target.closest('button')) return; advanceStoryScene(); };
+}
+const STORY_TOTAL = 9;
+export function advanceStoryScene() {
+  if (!activeStoryScene) return;
+  if (activeStoryScene.index < activeStoryScene.scene.lines.length - 1) { activeStoryScene.index++; paintStoryScene(); }
+  else finishStoryScene();
+}
+export function finishStoryScene() {
+  const s = activeStoryScene; if (!s) return;
+  activeStoryScene = null; const box = $('#storyScene'); if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+  s.onDone?.();
+}
 export function prompt(text) { const p = $('#prompt'); if (p._t === text) return; p._t = text; p.textContent = text || ''; p.style.opacity = text ? 1 : 0; }
 export function fade(on) { $('#fade').classList.toggle('on', on); }
 export function bossBar(name, frac) {

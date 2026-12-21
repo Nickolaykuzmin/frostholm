@@ -100,7 +100,7 @@ NET.net.onEvent = (ev, name) => {
   if (ev === 'hostLeft') { game.net.role = null; for (const e of game.enemies.slice()) if (e.remote) { scene.remove(e.g); game.enemies.splice(game.enemies.indexOf(e), 1); } UI.banner('🤝 Хост вийшов з гри', 'Ти граєш далі сам у своїй копії світу', '#ff9d7a'); updateCoopChip(); }
 };
 // friends' characters are saved inside the host's world
-const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'story', 'rested', 'spawn', 'graves', 'discovered', 'stats', 'ach'];
+const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'story', 'storyIntro', 'rested', 'spawn', 'graves', 'discovered', 'stats', 'ach'];
 NET.net.onProgress = (name, data) => { if (!data || typeof data !== 'object') return; (slot.coopGuests ||= {})[name] = Object.fromEntries(PROG_KEYS.filter(k => k in data).map(k => [k, data[k]])); slot.coopGuests[name].at = Date.now(); };
 setInterval(() => { if (NET.net.role === 'guest' && !game.st.dead) { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }, 15000);
 addEventListener('beforeunload', () => { if (NET.net.role === 'guest') { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }, { capture: true });
@@ -180,9 +180,10 @@ function closePanels(keep) {
   panel = null; game.st.uiOpen = null; game.setPaused(false);
   if (!keep) lock();
 }
-document.addEventListener('pointerlockchange', () => { if (!locked() && mode === 'play' && !panel && !game.st.dead) openPanel('pause'); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && mode === 'play' && !panel && !game.st.dead && game.st.uiOpen !== 'story') openPanel('pause'); });
 addEventListener('keydown', e => {
   if (mode !== 'play') return;
+  if (game.st.uiOpen === 'story') { e.preventDefault(); if (!e.repeat) { if (e.code === 'Escape') UI.finishStoryScene(); else UI.advanceStoryScene(); } return; }
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if ((panel === 'chest' || panel === 'trade' || panel === 'portals') && (e.code === 'KeyE' || e.code === 'Tab' || e.code === 'Escape')) { closePanels(); return; }
   if (e.code === 'Tab' || e.code === 'KeyI') { panel === 'inv' ? closePanels() : openPanel('inv'); return; }

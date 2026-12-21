@@ -10,7 +10,7 @@ import { createIslands, makeBoat, BOATS } from './islands.js';
 import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
-import { STORY, storyContext } from './story.js';
+import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 
@@ -84,7 +84,7 @@ export function createGame(ctx) {
     hero: Object.assign({ lvl: 1, xp: 0, points: 0 }, slot.hero || {}), talents: Object.assign(Object.fromEntries(Object.keys(TALENTS).map(k => [k, 0])), slot.talents || {}),
     daily: slot.daily || null, blood: false,
     cleared: new Set(slot.cleared || []), waypoint: slot.waypoint || null, ores: new Set(slot.ores || []),
-    quest: slot.quest || 0, story: Number.isInteger(slot.story) ? clamp(slot.story, 0, STORY.length) : 0, flags: Object.assign({}, slot.flags || {}), stats: Object.assign({ trees: 0, kills: 0, built: 0, chests: 0, fish: 0, pets: 0, comps: 0, cooked: 0, portals: 0, islands: 0, camps: 0, storms: 0 }, slot.stats || {}),
+    quest: slot.quest || 0, story: Number.isInteger(slot.story) ? clamp(slot.story, 0, STORY.length) : 0, storyIntro: !!slot.storyIntro, flags: Object.assign({}, slot.flags || {}), stats: Object.assign({ trees: 0, kills: 0, built: 0, chests: 0, fish: 0, pets: 0, comps: 0, cooked: 0, portals: 0, islands: 0, camps: 0, storms: 0 }, slot.stats || {}),
     upg: Object.assign({}, slot.upg || {}), ach: new Set(slot.ach || []), wx: slot.wx || null, chests: Object.assign({}, slot.chests || {}), sitesSeen: new Set(slot.sitesSeen || []),
   };
   let storyReady = Number.isInteger(slot.story);
@@ -619,7 +619,7 @@ export function createGame(ctx) {
     UI.banner(def.n + ' переможений!', 'Відкрито: ' + def.unlock + ' · ' + POWERS[def.power].i + ' ' + POWERS[def.power].n + ' (Q)', '#ffd27a');
     tip('boss');
     for (let i = 0; i < 6; i++) setTimeout(() => beam(e.g.position.x + rand(-4, 4), e.g.position.z + rand(-4, 4), def.glow), i * 150);
-    if (def.id === 'b5') { st.victory = true; setTimeout(() => UI.victory(st.day), 3500); }
+    if (def.id === 'b5') st.victory = true;
     saveGame(true);
   }
   function bossAttack(e, dt, d, toP, T) {
@@ -1417,6 +1417,12 @@ export function createGame(ctx) {
     }
   }
   function checkStory() {
+    if (!st.storyIntro) {
+      if (slot.menu || slot.demo) return;
+      st.uiOpen = 'story'; st.paused = true;
+      UI.storyScene(STORY_PROLOGUE, () => { st.storyIntro = true; st.uiOpen = null; st.paused = false; try { saveSlot(serialize()); } catch (e) { console.warn('Story autosave failed', e); } if (st.victory) UI.victory(st.day); });
+      return;
+    }
     if (!storyReady) {
       // Older saves join the saga at their first unfinished milestone, without
       // replaying chapters whose events they already completed.
@@ -1426,11 +1432,10 @@ export function createGame(ctx) {
     }
     const beat = STORY[st.story];
     if (!beat || !beat.done(storyContext(st, piecesOf('fire').length > 0))) return;
-    st.story++;
-    UI.toast(`📖 Розділ відкрито: ${beat.title}`, 'gold');
-    UI.guide(beat.text);
+    const index = st.story, chapter = index + 1;
+    st.uiOpen = 'story'; st.paused = true;
+    UI.storyScene({ ...beat, chapter }, () => { st.story = index + 1; st.uiOpen = null; st.paused = false; try { saveSlot(serialize()); } catch (e) { console.warn('Story autosave failed', e); } if (beat.id === 'serpent') UI.victory(st.day); });
     AU.sfx('victory', { vol: .35 });
-    try { saveSlot(serialize()); } catch (e) { console.warn('Story autosave failed', e); }
   }
 
   // ---------- map & compass markers ----------
@@ -2496,7 +2501,7 @@ export function createGame(ctx) {
   // ---------- save ----------
   function serialize() {
     return Object.assign(slot, {
-      v: 2, t: st.t, day: st.day, playTime: st.playTime, fresh: false, story: st.story,
+      v: 2, t: st.t, day: st.day, playTime: st.playTime, fresh: false, story: st.story, storyIntro: st.storyIntro,
       player: D ? { x: D.ret.x, y: D.ret.y, z: D.ret.z, hp: P.hp, st: P.st, yaw: cam.yaw } : { x: P.pos.x, y: P.pos.y, z: P.pos.z, hp: P.hp, st: P.st, yaw: cam.yaw },
       boats: boats.map(b => ({ type: b.type, x: b.x, z: b.z, rot: b.rot })), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,

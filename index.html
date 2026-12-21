@@ -107,6 +107,23 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #guide.show { opacity: 1; transform: none; }
 #guide::before { content: '✧'; position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, #cfeaff, #2a5a8a); color: #fff; font-size: 20px; box-shadow: 0 0 18px #6ab8ff; }
 #guide .gname { font: 700 11px Cinzel; color: #9fd8ff; letter-spacing: .12em; text-transform: uppercase; }
+#storyScene { position: fixed; inset: 0; z-index: 1200; display: none; place-items: center; padding: 22px; background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--story-tone) 18%, transparent), transparent 55%), linear-gradient(180deg, #071018e8, #090b12f5); color: #f3efe6; cursor: pointer; }
+.story-vignette { width: min(760px, 94vw); min-height: min(610px, 86vh); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: clamp(24px, 6vw, 66px); border: 1px solid color-mix(in srgb, var(--story-tone) 42%, #ffffff22); border-radius: 22px; background: linear-gradient(145deg, #18212beF, #0d1119f5 65%); box-shadow: 0 30px 100px #000b, inset 0 0 90px color-mix(in srgb, var(--story-tone) 8%, transparent); text-align: center; overflow: hidden; }
+.story-vignette::before,.story-vignette::after { content: ''; position: absolute; pointer-events: none; border: 1px solid color-mix(in srgb, var(--story-tone) 24%, transparent); border-radius: 50%; width: 480px; height: 480px; top: -300px; }
+.story-vignette::after { width: 620px; height: 620px; top: auto; bottom: -525px; }
+.story-kicker { color: var(--story-tone); font: 700 12px Cinzel, Georgia, serif; letter-spacing: .2em; }
+.story-symbol { display: grid; place-items: center; width: 104px; height: 104px; margin: 34px 0 18px; border: 1px solid color-mix(in srgb, var(--story-tone) 50%, transparent); border-radius: 50%; color: var(--story-tone); font: 52px Georgia, serif; text-shadow: 0 0 32px var(--story-tone); box-shadow: 0 0 42px color-mix(in srgb, var(--story-tone) 13%, transparent), inset 0 0 28px color-mix(in srgb, var(--story-tone) 10%, transparent); }
+.story-chapter { color: #f5d28d; font: 700 clamp(25px, 5vw, 42px) Cinzel, Georgia, serif; }
+.story-dialogue { width: 100%; max-width: 600px; margin: 34px 0 44px; padding: 22px 24px; border-left: 2px solid var(--story-tone); background: #070b10a8; text-align: left; }
+.story-speaker { margin-bottom: 10px; color: var(--story-tone); font-weight: 800; letter-spacing: .04em; }
+.story-line { min-height: 84px; font-size: clamp(17px, 2.2vw, 21px); line-height: 1.65; }
+.story-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.story-controls span { flex-basis: 100%; color: #aab4c0; font-size: 13px; }
+.story-controls button { border: 1px solid #ffffff25; border-radius: 10px; padding: 11px 16px; color: #eee; background: #ffffff10; font: inherit; cursor: pointer; }
+.story-controls .story-next { border-color: color-mix(in srgb, var(--story-tone) 55%, transparent); background: color-mix(in srgb, var(--story-tone) 15%, #101722); color: #ffe0a2; font-weight: 800; }
+.story-controls .story-skip { color: #9ba5b1; font-size: 13px; }
+.story-count { position: absolute; right: 24px; top: 22px; color: #aab4c0; font-size: 12px; }
+@media (max-width: 600px) { #storyScene { padding: 10px; } .story-vignette { min-height: 80vh; padding: 28px 20px; } .story-symbol { width: 76px; height: 76px; font-size: 40px; margin-top: 24px; } .story-dialogue { margin: 22px 0 30px; padding: 16px; } .story-line { min-height: 110px; } }
 #bossbar { display: none; position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: 560px; text-align: center; }
 #bossbar .bbn { font: 700 20px Cinzel; letter-spacing: .1em; text-shadow: 0 2px 10px #000; margin-bottom: 6px; }
 #bossbar .bbb { height: 12px; border-radius: 6px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .2); overflow: hidden; }
