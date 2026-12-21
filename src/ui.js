@@ -316,7 +316,9 @@ function zoomBig(k, ax, az) { const ns = Math.max(260, Math.min(fullSpan(), BM.s
 
 // ---------- inventory / crafting ----------
 export function openInv() { G.openPanel?.('inv'); }
-let recFilter = 'all'; // 'all' | 'can'
+let recFilter = null; // open recipe tab; null = not chosen yet: what can be made now, else weapons
+const REC_TABS = [['can', '✔ Можна'], ['weapon', '⚔️ Зброя'], ['tool', '🛠️ Знаряддя'], ['armor', '🛡️ Захист'], ['food', '🍲 Їжа'], ['misc', '📦 Інше']];
+const recCat = r => { if (r.item) return FOODS[r.id] ? 'food' : 'misc'; const e = EQUIP[r.id]; if (e.slot === 'light') return 'tool'; if (e.slot !== 'weapon') return 'armor'; return ['axe', 'pick', 'rod'].includes(wcat(e)) ? 'tool' : 'weapon'; };
 const chip = (k, have, need) => `<span class="chip ${have >= need ? 'got' : 'nope'}" title="${ITEMS[k].n}">${icon(k, 18)}<i>${ITEMS[k].n}</i> ${have}/${need}</span>`;
 function itemInfo(k) {
   const inf = ITEM_INFO[k], f = FOODS[k];
@@ -368,20 +370,24 @@ export function renderInv(force) {
   const lineVisible = id => { const L = lineOf(id); if (!L) return true; const top = L.line.ids.reduce((b, x, i) => st.owned.has(x) ? i : b, -1); return L.tier === top + 1; };
   const recs = RECIPES.filter(r => r.item || (!st.owned.has(r.id) && lineVisible(r.id))).map(r => ({ r, reqOk: near[r.station], payOk: G.canPay(r.cost), up: !r.item && lineOf(r.id)?.tier > 0 }));
   recs.sort((a, b) => (b.reqOk && b.payOk) - (a.reqOk && a.payOk) || b.reqOk - a.reqOk);
-  const shown = recFilter === 'can' ? recs.filter(x => x.reqOk && x.payOk) : recs;
+  const inTab = t => recs.filter(x => t === 'can' ? x.reqOk && x.payOk : recCat(x.r) === t);
+  const tab = recFilter || (inTab('can').length ? 'can' : 'weapon'), shown = inTab(tab);
   html += `<div class="col wide"><h3>Ремесло <small>${['bench', 'forge', 'fire'].map(s => `<span class="${near[s] ? 'got' : 'nope'}">${near[s] ? '✔' : '✕'} ${STATION_NAMES[s]}</span>`).join(' · ')}</small></h3>
-    ${G.chestStockOn() ? '<div class="hint" style="margin:-4px 0 6px">📦 Враховано ресурси зі скринь поруч (20 м)</div>' : ''}<div class="tabs"><button class="${recFilter === 'all' ? 'on' : ''}" data-filter="all">Усі (${recs.length})</button><button class="${recFilter === 'can' ? 'on' : ''}" data-filter="can">Можна створити (${recs.filter(x => x.reqOk && x.payOk).length})</button></div><div class="recipes">`;
+    ${G.chestStockOn() ? '<div class="hint" style="margin:-4px 0 6px">📦 Враховано ресурси зі скринь поруч (20 м)</div>' : ''}<div class="tabs rtabs">${REC_TABS.map(([k, n]) => { const l = inTab(k), c = l.filter(x => x.reqOk && x.payOk).length; return `<button class="${tab === k ? 'on' : ''}" data-filter="${k}">${n} <i class="${c ? 'got' : ''}">${l.length}</i></button>`; }).join('')}</div><div class="recipes">`;
   for (const { r, reqOk, payOk, up } of shown) {
     const def = r.item ? ITEMS[r.id] : EQUIP[r.id];
     const cost = Object.entries(r.cost).map(([k, n]) => chip(k, G.stock(k), n)).join('');
     const stat = def.dmg != null || def.block || def.armor || def.cold || def.light ? statOf(def) : FOODS[r.id] ? `+${FOODS[r.id].hp}❤ +${FOODS[r.id].st}⚡` : '';
-    const why = !reqOk ? `Потрібно стати біля: ${STATION_NAMES[r.station]}` : !payOk ? 'Бракує матеріалів' : '';
+    const why = !reqOk ? `✕ Біля: ${STATION_NAMES[r.station]}` : !payOk ? 'Бракує матеріалів' : '';
     const L = !r.item && lineOf(r.id);
-    html += `<div class="rec${reqOk && payOk ? ' can' : ''}${up ? ' upg' : ''}"><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${up ? '⬆ ' : ''}${def.n}</b> <small class="stat">${stat}</small>${L ? ` ${pips(L.tier + 1, L.line.ids.length)}` : ''}${up ? `<div class="dim" style="font-size:11px">Перекувати ${EQUIP[L.line.ids[L.tier - 1]].n} — старе зникне, покращення +N збережеться</div>` : ''}<div class="chips">${cost}</div>${why ? `<small class="nope">${why}</small>` : `<small class="got">✔ ${r.station ? STATION_NAMES[r.station] : 'Можна будь-де'}</small>`}</div><button data-craft="${r.id}" ${reqOk && payOk ? '' : 'disabled'}>${up ? 'Перекувати' : 'Створити'}</button></div>`;
+    html += `<div class="rec${reqOk && payOk ? ' can' : ''}${up ? ' upg' : ''}"><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${up ? '⬆ ' : ''}${def.n}</b> <small class="stat">${stat}</small>${L ? ` ${pips(L.tier + 1, L.line.ids.length)}` : ''}${up ? `<div class="dim" style="font-size:11px" title="Старе зникне, покращення +N збережеться">замість: ${EQUIP[L.line.ids[L.tier - 1]].n}</div>` : ''}<div class="chips">${cost}</div>${why ? `<small class="nope">${why}</small>` : `<small class="got">✔ ${r.station ? STATION_NAMES[r.station] : 'Можна будь-де'}</small>`}</div><button data-craft="${r.id}" ${reqOk && payOk ? '' : 'disabled'}>${up ? 'Перекувати' : 'Створити'}</button></div>`;
   }
-  if (!shown.length) html += '<div class="emptyt">Зараз нічого не можна створити. Перейди на «Усі», щоб побачити, чого бракує.</div>';
+  if (!shown.length) html += '<div class="emptyt">Зараз нічого не можна створити. Відкрий іншу вкладку, щоб побачити, чого бракує.</div>';
   html += '</div></div>';
-  p.querySelector('.inner').innerHTML = html;
+  // every column scrolls on its own and keeps its place when the window is redrawn
+  const inner = p.querySelector('.inner'), pos = [...inner.querySelectorAll('.col, .recipes')].map(c => c.scrollTop), same = inner._tab === tab; inner._tab = tab;
+  inner.innerHTML = html;
+  inner.querySelectorAll('.col, .recipes').forEach((c, i) => { c.scrollTop = c.classList.contains('recipes') && !same ? 0 : pos[i] || 0; });
 }
 export function bindInv() {
   $('#inv').addEventListener('click', e => {

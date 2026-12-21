@@ -99,7 +99,7 @@ export function createGame(ctx) {
   const cam = { yaw: 0, pitch: .3, dist: 7 };
   const keys = {};
   const enemies = [], projectiles = [], fx = [], parts = [], falling = [], telegraphs = [];
-  let boss = null, raid = null, wasNight = false, sleeping = 0;
+  let boss = null, raid = null, raidG = null /* the host's raid as a guest sees it */, wasNight = false, sleeping = 0;
 
   // ================= CO-OP: shared world =================
   // The host owns the world: it runs every enemy and boss, and everyone's changes (trees, buildings, chests) are
@@ -110,7 +110,10 @@ export function createGame(ctx) {
   const mySpace = () => D ? `${D.site.id}:${D.floor}:${D.heat}` : 'surface';
   // short announcements the host sends to friends (sent as a key, the text is put together on their side)
   const NOTES = {
-    raid: b => UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[b]?.name || '?'}) будуть біля бази за 25 секунд. Зачиняйте браму!`, '#ff7a5e'),
+    raid: a => { raidG = { left: +a?.s || 60, dir: +a?.dir || 0 }; raidBanner(+a?.b || 0, raidG.left, raidG.dir); },
+    raidwave: () => { if (raidG) raidG.left = 0; UI.toast('⚔️ Хвиля ворогів пішла на базу!'); },
+    raidwon: n => { raidG = null; const c = clamp(Math.round(+n) || 0, 0, 200); UI.banner('Набіг відбито!', `База вистояла · +${c} 🪙`, '#8fe39a'); give('coin', c, true); },
+    raidend: () => { raidG = null; UI.toast('Світанок: набіг відступив'); },
     champion: b => { const c = CHAMPIONS.find(x => x.id === b); if (c) UI.banner(`💀 ${c.n} вийшов на полювання`, 'Сильний чемпіон біому шукає вас', '#ff9d7a'); },
     trader: () => UI.toast('🧺 Неподалік з\'явився мандрівний торговець', 'gold'),
     camp: () => UI.toast('⚔️ Розвідка: неподалік табір ворогів зі скарбом — позначено ⚔️', 'gold'),
@@ -227,7 +230,7 @@ export function createGame(ctx) {
     dying.push({ g: e.g, t: 0, side: Math.random() < .5 ? -1 : 1 });
     burst(e.g.position.clone().add(new V3(0, 1, 0)), e.def.c1, 18, 6, .9); snd('kill', e.g.position, { pitch: 1.4 / Math.sqrt(e.size) });
     if (e.def.split && !e.small) for (let k = 0; k < 2; k++) { const sm = spawnEnemy(e.type, e.g.position.x + rand(-1, 1), e.g.position.z + rand(-1, 1), { stars: 0, size: .6, small: true, hpK: .35 }); sm.aggro = true; }
-    if (e.raid && raid) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) { UI.banner('Набіг відбито!', 'Твоя база вистояла', '#8fe39a'); raid = null; } }
+    if (e.raid && raid && !e.champion) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) raidWon(); }
   }
   // ---- world changes: wrap the world/builder so every change is broadcast ----
   const pieceSnap = p => ({ id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot, o: p.open ? 1 : 0, c: p.items || null, h: p.hp, cr: p.crop || null, lb: p.label || null, u: p.uid });
@@ -600,14 +603,31 @@ export function createGame(ctx) {
   function threat(x, z) {
     return .07 * (BIOMES[world.biomeAt(x, z)].tier - 1) + .4 * clamp((Math.hypot(x, z) - 150) / 550, 0, 1);
   }
+  // How well equipped a fighter is, on the same 0..5 scale as the biome tiers: best weapon, best armour, hero level.
+  const steps = (v, pts) => { let i = 0; while (i < pts.length - 1 && v > pts[i + 1][0]) i++; const [a, x] = pts[i], [b, y] = pts[i + 1] || pts[i]; return b > a ? x + (y - x) * clamp((v - a) / (b - a), 0, 1) : x; };
+  const gearPower = (ids, upg = {}, lvl = null) => {
+    let w = 0, ar = 0; for (const id of ids) { const q = EQUIP[id]; if (!q) continue; const L = upg[id] || 0; if (q.dmg) w = Math.max(w, q.dmg * (1 + .18 * L)); if (q.slot === 'armor') ar = Math.max(ar, q.armor + .04 * L); }
+    const wT = steps(w, [[6, 0], [11, .6], [22, 2], [34, 3], [48, 4], [66, 5]]), aT = steps(ar, [[0, 0], [.12, 1], [.22, 2], [.34, 3], [.45, 4], [.56, 5]]);
+    return lvl == null ? .62 * wT + .38 * aT : .5 * wT + .3 * aT + .2 * Math.min(5, lvl / 8);
+  };
+  function heroPower() { // everything owned counts, so taking armour off does not weaken the foes; in co-op it is the group's average
+    const all = [gearPower(st.owned, st.upg, st.hero.lvl)]; if (NW.role === 'host') for (const r of NW.players()) all.push(gearPower(Object.values(r.eq || {})));
+    return all.reduce((a, b) => a + b, 0) / all.length;
+  }
+  // Extra strength of hostile foes. Gentle lands (tiers 1-2) follow the heroes a little, so they stay fun later on.
+  // Harsh lands (3-5) are set by the biome; the heroes add only a small part, so neither side runs away. Never above +95% HP / +43% damage.
+  function foeStrength(x, z, tier) {
+    const T = tier || BIOMES[world.biomeAt(x, z)].tier, over = Math.max(0, heroPower() - T);
+    return Math.min(.95, threat(x, z) + (T <= 2 ? Math.min(.45, .14 * over) : .04 * (T - 1) + Math.min(.25, .08 * over)));
+  }
   function spawnEnemy(type, x, z, o = {}) {
     const def = ENEMIES[type];
     let stars = o.stars ?? (Math.random() < diff.stars * (isNight() ? 1.6 : 1) * (st.blood ? 2.5 : 1) * (o.dungeon ? 1 : 1 + threat(x, z)) ? (Math.random() < .3 ? 2 : 1) : 0);
     const size = (o.size || def.size) * (1 + stars * .1);
     const g = makeCreature(def, size);
     g.position.set(x, gY(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
-    // Biome tiers do most of the work; threat() adds a little with distance. Barrows have their own tier and floor scaling.
-    const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + threat(x, z) : 1;
+    // Barrows have their own tier and floor scaling.
+    const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + foeStrength(x, z, o.tier) : 1;
     const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
     const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
     const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .45), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
@@ -644,7 +664,7 @@ export function createGame(ctx) {
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) give(it, Math.round(rand(a, b + .99) - .49) * mult * (lucky() ? 2 : 1));
     heroXp(Math.round(e.maxHp / 8) + 2); skillXp('combat', 2);
     if (e.def.split && !e.small) for (let k = 0; k < 2; k++) { const s = spawnEnemy(e.type, e.g.position.x + rand(-1, 1), e.g.position.z + rand(-1, 1), { stars: 0, size: .6, small: true, hpK: .35 }); s.aggro = true; }
-    if (e.raid && raid) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) { UI.banner('Набіг відбито!', 'Твоя база вистояла', '#8fe39a'); raid = null; } }
+    if (e.raid && raid && !e.champion) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) raidWon(); }
   }
   // o.player: hit by the player's melee; o.heavy: charged attack (breaks guards, staggers harder)
   function damageEnemy(e, dmg, from, o = {}) {
@@ -1576,7 +1596,7 @@ export function createGame(ctx) {
     if (st.waypoint) g.push(`📍 <b>Мітка:</b> ${dirText(st.waypoint.x, st.waypoint.z)}`);
     for (const gr of st.graves) g.push(`⚰️ <b>Твої речі тут:</b> ${dirText(gr.x, gr.z)} (E біля могили)`);
     const q = QUESTS[st.quest];
-    if (q) { g.push(`<b>📜 Крок ${st.quest + 1}/${QUESTS.length}: ${q.t}</b>${q.prog ? ' · ' + q.prog() : ''}<small class="how">${q.how}</small>`); if (q.target) { const t = q.target(); if (t) g.push(`Ціль: ${dirText(t.x, t.z)}`); } if (raid) g.unshift(raid.first ? `⚔️ Набіг за ${Math.max(0, Math.ceil(raid.nextWave))} с` : `⚔️ Набіг: лишилось ворогів ${raid.left}`); return g.slice(0, 5); }
+    if (q) { g.push(`<b>📜 Крок ${st.quest + 1}/${QUESTS.length}: ${q.t}</b>${q.prog ? ' · ' + q.prog() : ''}<small class="how">${q.how}</small>`); if (q.target) { const t = q.target(); if (t) g.push(`Ціль: ${dirText(t.x, t.z)}`); } if (raid || raidG) g.unshift(raidText()); return g.slice(0, 5); }
     if (D) g.push('⛬ Підземелля: знайди скрині, вихід — сходи зі світлом');
     if (false) g.push(`Збери гілки (E) і збудуй верстак (B): 🪵 ${Math.min(st.inv.wood || 0, 10)}/10`);
     else if (!st.owned.has('axe')) g.push(`Створи кам'яну сокиру (Tab): 🪵 ${Math.min(st.inv.wood || 0, 5)}/5 🪨 ${Math.min(st.inv.stone || 0, 4)}/4`);
@@ -1594,7 +1614,7 @@ export function createGame(ctx) {
       g.push(`Бос: ${next.n} — ${st.discovered.has(next.id) ? dirText(alt.x, alt.z) : rum ? `за чутками ${dirText(rum.x, rum.z)} (коло на карті)` : `вівтар десь у «${BIOMES[next.biome].name}». Чутки — у скринях руїн і в торговця`}`);
       g.push(`Підношення: ${off}`);
     } else g.push('Усі боси переможені! Ти — легенда Frostholm 👑');
-    if (raid) g.unshift(raid.first ? `⚔️ Набіг за ${Math.max(0, Math.ceil(raid.nextWave))} с` : `⚔️ Набіг: лишилось ворогів ${raid.left}`);
+    if (raid || raidG) g.unshift(raidText());
     return g.slice(0, 4);
   }
 
@@ -2652,8 +2672,9 @@ export function createGame(ctx) {
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
     safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt);
     safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt);
-    if (raid && raid.waves > 0) { raid.nextWave -= dt; if (raid.nextWave <= 0) raidWave(); }
-    if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); }
+    if (raid && raid.waves > 0 && !D) { const was = raid.nextWave; raid.nextWave -= dt; if (raid.first) raidRemind(was, raid.nextWave); if (raid.nextWave <= 0) raidWave(); }
+    if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); tell('raidend'); }
+    if (raidG) { if (NW.role !== 'guest') raidG = null; else if (raidG.left > 0) { const was = raidG.left; raidG.left -= dt; raidRemind(was, raidG.left); } }
     for (const r of emptyBushes) { r.regrow -= dt; if (r.regrow <= 0) { world.setBush(r, true); emptyBushes.delete(r); } }
     tSlow -= dt;
     if (tSlow <= 0) {
@@ -2688,21 +2709,45 @@ export function createGame(ctx) {
     if (diff.raids <= 0 || raid || D) return;
     const base = builder.pieces.find(p => (p.id === 'bench' || p.id === 'fire') && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 45);
     if (!base || Math.random() > diff.raids * (.55 + st.bosses.size * .15) || st.day < 2) return;
-    const tier = Math.min(st.bosses.size + 1, BIOMES[world.biomeAt(base.x, base.z)].tier + 1, 5); // raiders fit the place where the base stands
-    raid = { base, tier, waves: st.day < 5 ? 1 : 2, nextWave: 25, left: 0, first: true }; // time to run home, shut the gate and light the pits
-    AU.sfx('howl', { wet: .6 }); setTimeout(() => AU.sfx('roar', { vol: .5 }), 1200);
-    UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[tier - 1].name}) будуть біля бази за 25 секунд. Зачиняй браму!`, '#ff7a5e');
-    tip('raid'); tell('raid', tier - 1);
+    if (st.day - (st.flags.raidDay ?? -9) < 2) return; // never two nights in a row
+    startRaid(base);
   }
+  // Who comes: in gentle lands it depends on the heroes (one tier above the land at most), in harsh lands on the land itself,
+  // but never more than one tier above what the heroes can handle.
+  function raidPlan(x, z) {
+    const T = BIOMES[world.biomeAt(x, z)].tier, H = heroPower();
+    const tier = T <= 2 ? clamp(Math.round(H), 1, T + 1) : clamp(Math.round(H) + 1, 1, T);
+    return { tier, waves: H < 1.4 ? 1 : H < 3.2 ? 2 : 3, extra: Math.round(clamp(H - tier, 0, 2)) };
+  }
+  function startRaid(base) {
+    const first = !st.flags.raidDay; st.flags.raidDay = st.day;
+    const secs = first ? 120 : Math.round(rand(60, 120)); // time to run home, shut the gate and light the pits
+    raid = { base, ...raidPlan(base.x, base.z), wave: 0, nextWave: secs, left: 0, first: true, side: Math.random() * 6.28 }; // they come from one side, so a wall with archers can hold them
+    AU.sfx('howl', { wet: .6 }); setTimeout(() => AU.sfx('roar', { vol: .5 }), 1200);
+    raidBanner(raid.tier - 1, secs, raid.side); tip('raid'); tell('raid', { b: raid.tier - 1, s: secs, dir: +raid.side.toFixed(2) });
+  }
+  const clockT = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const raidFrom = a => ['півночі', 'північного сходу', 'сходу', 'південного сходу', 'півдня', 'південного заходу', 'заходу', 'північного заходу'][Math.round(((Math.atan2(Math.sin(a), -Math.cos(a)) * 180 / Math.PI + 360) % 360) / 45) % 8];
+  const raidBanner = (b, s, dir) => UI.banner('⚔️ Наближається набіг!', `${BIOMES[b]?.name || 'Вороги'}: підуть зі сторони ${raidFrom(dir)} через ${clockT(s)}. Готуйте браму, вогонь і стріли!`, '#ff7a5e');
+  function raidRemind(was, now) { for (const s of [60, 30, 10]) if (was > s && now <= s) { UI.toast(`⚔️ Набіг за ${s} с`); if (s < 60) AU.sfx('howl', { wet: .7, vol: s === 10 ? .6 : .35 }); } }
+  const raidText = () => raid ? (raid.first ? `⚔️ <b>Набіг за ${clockT(raid.nextWave)}</b> · зі сторони ${raidFrom(raid.side)}` : `⚔️ <b>Набіг, хвиля ${raid.wave}/${raid.wave + raid.waves}</b>: лишилось ворогів ${raid.left}`)
+    : raidG.left > 0 ? `⚔️ <b>Набіг за ${clockT(raidG.left)}</b> · зі сторони ${raidFrom(raidG.dir)}` : '⚔️ <b>Набіг!</b> Захищайте базу';
   function raidWave() {
-    raid.waves--; raid.nextWave = 35;
-    const n = (raid.first ? 1 : 2) + raid.tier + (diff.dmg > 1 ? 2 : 0);
-    raid.first = false; const side = Math.random() * 6.28; // they come from one side, so a wall with archers can hold them
+    raid.waves--; raid.nextWave = 45; raid.first = false; raid.wave++;
+    const n = Math.min(10, 1 + Math.round(.8 * raid.tier) + raid.extra + (raid.wave - 1) + (diff.dmg > 1 ? 1 : 0) + (targets().length - 1));
+    const last = raid.waves <= 0 && raid.wave > 1; // the last of several waves is led by a chief
     for (let i = 0; i < n; i++) {
-      const a = side + rand(-.5, .5), x = raid.base.x + Math.sin(a) * 42, z = raid.base.z + Math.cos(a) * 42;
-      if (gY(x, z) < .3) continue;
-      spawnEnemy(pick(TIER_ENEMIES[raid.tier]), x, z, { raid: true }); raid.left++;
+      let x, z, ok = false; for (let k = 0; k < 8 && !ok; k++) { const a = raid.side + rand(-.5, .5) * (1 + k * .5), r = 42 - k * 2; x = raid.base.x + Math.sin(a) * r; z = raid.base.z + Math.cos(a) * r; ok = gY(x, z) >= .3; }
+      if (!ok) continue;
+      const chief = last && i === 0, e = spawnEnemy(pick(TIER_ENEMIES[raid.tier]), x, z, { raid: true, tier: raid.tier, stars: chief ? 1 : undefined }); raid.left++;
+      if (chief) e.def = { ...e.def, n: '🚩 Ватажок набігу' };
     }
+    if (!raid.left && raid.waves <= 0) { raid = null; tell('raidend'); return; } // the sea all around: nobody could land
+    tell('raidwave'); UI.toast(raid.wave > 1 ? (last ? '🚩 Остання хвиля веде ватажка!' : '⚔️ Наступна хвиля!') : '⚔️ Вороги йдуть на базу!');
+  }
+  function raidWon() {
+    const c = raid.tier * 6 + raid.wave * 4; raid = null;
+    UI.banner('Набіг відбито!', `Твоя база вистояла · +${c} 🪙`, '#8fe39a'); give('coin', c, true); tell('raidwon', c);
   }
 
   // visuals each frame (also while paused)
@@ -2845,7 +2890,7 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    spawnEnemy, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    spawnEnemy, heroPower, foeStrength, raidPlan, startRaid, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = P.charging = false; P.chargeT = 0; if (radial) closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, buildGroups: GROUPS, pieceThumb, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
