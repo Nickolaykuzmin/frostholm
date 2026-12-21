@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
-import { createBuilder, prefabParts } from './build.js';
+import { createBuilder, prefabParts, pieceThumb } from './build.js';
 import { generateSites, buildSiteMesh, buildDungeon, rollLoot, makeChest, openChestAnim, WALL_H, STYLE_NAMES, ROOM_ROLES, dungeonFloors } from './dungeon.js';
 import { mulberry } from './noise.js';
 import { createIslands, makeBoat, BOATS } from './islands.js';
@@ -1151,34 +1151,52 @@ export function createGame(ctx) {
     if (e.button === 2) P.blocking = false;
     if (e.button === 0 && P.charging) { P.charging = false; const h = P.chargeT >= .38; P.chargeT = 0; if (st.dead || st.paused || st.uiOpen) return; swing(h); }
   }
-  // ---------- radial build menu: hold Q, move mouse (inner ring = category, outer = piece), release ----------
+  // ---------- radial build menu: hold Q, move mouse (inner ring = group, outer = piece), release ----------
+  // radial groups are finer than PIECES.cat so no ring is crowded
+  const RGROUP = { floor: 'Каркас', pillar: 'Каркас', beam: 'Каркас', roof: 'Каркас', stairs: 'Каркас', wall: 'Стіни', halfwall: 'Стіни', window: 'Стіни', door: 'Стіни', fence: 'Стіни', table: 'Декор', stool: 'Декор' };
+  const rgroup = p => RGROUP[p.id] || p.cat;
+  const radialLast = {};
   let radial = null;
   function radialData() {
-    const list = availablePieces(), cats = [...new Set(list.map(p => p.cat))];
+    const list = availablePieces(), cats = [...new Set(list.map(rgroup))];
     return { list, cats };
   }
   function openRadial() {
     const { list, cats } = radialData(), n = list.length, cur = list[((st.pieceIdx % n) + n) % n];
-    radial = { x: 0, y: 0, ci: Math.max(0, cats.indexOf(cur.cat)), ii: -1 };
-    drawRadial(); AU.sfx('ui');
+    radial = { x: 0, y: 0, ci: Math.max(0, cats.indexOf(rgroup(cur))), ii: -1, ci0: -1 };
+    radial.ci0 = radial.ci; drawRadial(); AU.sfx('ui');
   }
-  function radialItems(cats, list) { return list.map((p, i) => ({ p, i })).filter(o => o.p.cat === cats[radial.ci]); }
+  function radialItems(cats, list) { return list.map((p, i) => ({ p, i })).filter(o => rgroup(o.p) === cats[radial.ci]); }
   function drawRadial() {
     const { list, cats } = radialData(), items = radialItems(cats, list);
-    UI.radial({ cats, ci: radial.ci, items: items.map(o => ({ n: o.p.n, cost: costStr(o.p.cost), ok: canPay(o.p.cost) })), ii: radial.ii, cursor: [radial.x, radial.y] });
+    UI.radial({ cats, ci: radial.ci, items: items.map(o => ({ n: o.p.n, img: pieceThumb(o.p.id), cost: costStr(o.p.cost), ok: canPay(o.p.cost) })), ii: radial.ii, cursor: [radial.x, radial.y] });
+  }
+  // sticky sector pick: only switch when the pointer is well inside the new sector
+  function sector(ang, n, cur) {
+    const w = Math.PI * 2 / n, i = Math.round(ang / w) % n;
+    if (cur < 0 || cur >= n || i === cur) return i;
+    let d = Math.abs(ang - i * w); d = Math.min(d, Math.PI * 2 - d);
+    return d < w * .35 ? i : cur;
   }
   function radialMove(dx, dy) {
-    const R = 240; radial.x += dx; radial.y += dy;
+    const R = 230, k = .7; radial.x += dx * k; radial.y += dy * k;
     const d = Math.hypot(radial.x, radial.y); if (d > R) { radial.x *= R / d; radial.y *= R / d; }
     const r = Math.hypot(radial.x, radial.y), ang = (Math.atan2(radial.x, -radial.y) + Math.PI * 2) % (Math.PI * 2);
     const { list, cats } = radialData();
-    if (r < 40) radial.ii = -1;
-    else if (r < 150) { const ci = Math.round(ang / (Math.PI * 2 / cats.length)) % cats.length; if (ci !== radial.ci) { radial.ci = ci; AU.sfx('ui'); } radial.ii = -1; }
-    else { const k = radialItems(cats, list).length; radial.ii = Math.round(ang / (Math.PI * 2 / k)) % k; }
+    const pci = radial.ci, pii = radial.ii;
+    if (r < 45) radial.ii = -1;
+    else if (r < 140) { radial.ci = sector(ang, cats.length, radial.ci); radial.ii = -1; }
+    else radial.ii = sector(ang, radialItems(cats, list).length, radial.ii);
+    if (pci !== radial.ci || (radial.ii >= 0 && pii !== radial.ii)) AU.sfx('ui');
     drawRadial();
   }
   function closeRadial(apply) {
-    if (apply && radial.ii >= 0) { const { list, cats } = radialData(), it = radialItems(cats, list)[radial.ii]; if (it) { st.pieceIdx = it.i; st.blueprint = null; AU.sfx('ui'); } }
+    if (apply) {
+      const { list, cats } = radialData(), items = radialItems(cats, list);
+      // released on a group only: take the piece last used from that group (or its first)
+      const it = radial.ii >= 0 ? items[radial.ii] : radial.ci !== radial.ci0 ? (items.find(o => o.i === radialLast[cats[radial.ci]]) || items[0]) : null;
+      if (it) { st.pieceIdx = it.i; st.blueprint = null; radialLast[cats[radial.ci]] = it.i; AU.sfx('ui'); }
+    }
     radial = null; UI.radial(null);
   }
   function onMouseMove(e) {

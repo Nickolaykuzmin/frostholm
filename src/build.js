@@ -131,6 +131,23 @@ function tinted(mat, lvl) {
 function bx(parent, w, h, d, mat, x, y, z, rx = 0) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
 
 // Local geometry: origin = base centre of the piece. Walls/doors/beams lie along local X.
+// small 3D thumbnails of pieces for the radial menu (rendered once, cached as data URLs)
+let thumbR = null, thumbS = null, thumbC = null; const thumbCache = {};
+export function pieceThumb(id) {
+  if (thumbCache[id]) return thumbCache[id];
+  if (!thumbR) {
+    thumbR = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); thumbR.setSize(96, 96);
+    thumbS = new THREE.Scene(); thumbS.add(new THREE.HemisphereLight(0xfff4e0, 0x404858, 2.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 5, 4); thumbS.add(sun);
+    thumbC = new THREE.PerspectiveCamera(30, 1, .1, 100);
+  }
+  const m = makePieceMesh(id, null); thumbS.add(m);
+  const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 1;
+  const dir = new THREE.Vector3(1, .8, 1.3).normalize(); thumbC.position.copy(c).addScaledVector(dir, r / Math.sin(15 * Math.PI / 180) * 1.05); thumbC.lookAt(c);
+  thumbR.render(thumbS, thumbC); thumbS.remove(m);
+  return thumbCache[id] = thumbR.domElement.toDataURL();
+}
+
 export function makePieceMesh(id, ghost) {
   const g = new THREE.Group();
   const m = k => ghost || BMAT[k];

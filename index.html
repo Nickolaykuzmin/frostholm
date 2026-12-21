@@ -120,12 +120,15 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 .bpc { padding: 4px 9px; border-radius: 8px; background: rgba(255, 255, 255, .06); font-size: 12px; } .bpc b { color: var(--dim); margin-right: 4px; font-size: 10px; }
 #radial { display: none; position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 30; pointer-events: none; }
 #radial > div { position: absolute; transform: translate(-50%, -50%); }
-#radial .rdisc { left: 0; top: 0; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(circle, rgba(10,16,12,.78) 0 24%, rgba(10,16,12,.7) 25% 45%, rgba(10,16,12,.6) 46% 100%); box-shadow: 0 0 0 1px rgba(255,210,122,.25) inset; }
+#radial .rdisc { left: 0; top: 0; width: 600px; height: 600px; border-radius: 50%; background: radial-gradient(circle, rgba(10,16,12,.78) 0 24%, rgba(10,16,12,.7) 25% 45%, rgba(10,16,12,.6) 46% 100%); box-shadow: 0 0 0 1px rgba(255,210,122,.25) inset; }
 #radial .rcat, #radial .ritem { padding: 5px 10px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: 13px; white-space: nowrap; transition: transform .08s; }
 #radial .rcat { font-family: serif; font-weight: 700; color: var(--gold); font-size: 12px; }
 #radial .sel { background: rgba(255,210,122,.3); outline: 1px solid var(--gold); transform: translate(-50%, -50%) scale(1.12); }
-#radial .ritem.no { opacity: .5; }
-#radial .rmid { left: 0; top: 0; text-align: center; font-size: 12px; display: flex; flex-direction: column; gap: 2px; width: 110px; }
+#radial .ritem { display: flex; flex-direction: column; align-items: center; padding: 4px 6px; font-size: 11px; max-width: 92px; text-align: center; white-space: normal; line-height: 1.1; }
+#radial .ritem img { width: 52px; height: 52px; }
+#radial .ritem.no { opacity: .45; filter: grayscale(.7); }
+#radial .rmid img { width: 64px; height: 64px; align-self: center; }
+#radial .rmid { left: 0; top: 0; text-align: center; font-size: 12px; display: flex; flex-direction: column; gap: 2px; width: 120px; }
 #radial .rmid span { color: var(--dim); font-size: 11px; }
 #radial .rcur { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #000; }
 .bpc.sel { background: rgba(255, 210, 122, .22); outline: 1px solid var(--gold); }

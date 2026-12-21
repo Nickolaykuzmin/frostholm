@@ -106,10 +106,10 @@ export function radial(d) {
   b.style.display = 'block'; $('#buildbar').style.visibility = 'hidden';
   const pos = (i, n, r) => { const a = i / n * Math.PI * 2; return `left:${Math.sin(a) * r}px;top:${-Math.cos(a) * r}px`; };
   let h = '<div class="rdisc"></div>';
-  d.cats.forEach((c, i) => { h += `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 108)}">${c}</div>`; });
-  d.items.forEach((it, i) => { h += `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok ? '' : ' no'}" style="${pos(i, d.items.length, 218)}">${it.n}</div>`; });
+  d.cats.forEach((c, i) => { h += `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 100)}">${c}</div>`; });
+  d.items.forEach((it, i) => { h += `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok ? '' : ' no'}" style="${pos(i, d.items.length, 225)}"><img src="${it.img}"><span>${it.n}</span></div>`; });
   const cur = d.ii >= 0 ? d.items[d.ii] : null;
-  h += `<div class="rmid">${cur ? `<b>${cur.n}</b><span>${cur.cost}</span>` : `<b>${d.cats[d.ci]}</b><span>тягни назовні</span>`}</div>`;
+  h += `<div class="rmid">${cur ? `<img src="${cur.img}"><b>${cur.n}</b><span>${cur.cost}</span>` : `<b>${d.cats[d.ci]}</b><span>тягни назовні</span>`}</div>`;
   h += `<div class="rcur" style="left:${d.cursor[0]}px;top:${d.cursor[1]}px"></div>`;
   if (b._h !== h) { b._h = h; b.innerHTML = h; }
 }
