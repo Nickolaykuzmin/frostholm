@@ -94,8 +94,24 @@ export function buildbar(list, idx, ok, costStr, aimInfo = '', curOverride = nul
   });
   const cur = curOverride || list[idx];
   html += `</div><div class="binfo"><span class="bname">${cur.n}</span> <span class="bcost">${costStr(cur.cost)}</span> <span class="${ok?.ok ? 'bok' : 'bbad'}">${ok?.ok ? '✓ ЛКМ — поставити' + (ok.sup != null && ok.sup < .99 ? ` · міцність ${Math.round(ok.sup * 100)}%` : '') : '✕ ' + (ok?.why || '')}</span></div>
-    <div class="bkeys">${aimInfo ? `<span class="bok">${aimInfo}</span> · ` : ''}V — готові будівлі · Z / C або ← → — деталь · ↑ ↓ — розділ · R — поворот · X — розібрати · Shift+X — знести будову · T — ремонт · B — вийти</div>`;
+    <div class="bkeys">${aimInfo ? `<span class="bok">${aimInfo}</span> · ` : ''}<b>Затисни Q</b> — радіальне меню · V — готові будівлі · Z / C або ← → — деталь · ↑ ↓ — розділ · R — поворот · X — розібрати · Shift+X — знести будову · T — ремонт · B — вийти</div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
+}
+
+// ---------- radial build menu ----------
+export function radial(d) {
+  let b = $('#radial');
+  if (!b) { b = el('div'); b.id = 'radial'; document.body.appendChild(b); }
+  if (!d) { b.style.display = 'none'; b._h = null; $('#buildbar').style.visibility = ''; return; }
+  b.style.display = 'block'; $('#buildbar').style.visibility = 'hidden';
+  const pos = (i, n, r) => { const a = i / n * Math.PI * 2; return `left:${Math.sin(a) * r}px;top:${-Math.cos(a) * r}px`; };
+  let h = '<div class="rdisc"></div>';
+  d.cats.forEach((c, i) => { h += `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 108)}">${c}</div>`; });
+  d.items.forEach((it, i) => { h += `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok ? '' : ' no'}" style="${pos(i, d.items.length, 218)}">${it.n}</div>`; });
+  const cur = d.ii >= 0 ? d.items[d.ii] : null;
+  h += `<div class="rmid">${cur ? `<b>${cur.n}</b><span>${cur.cost}</span>` : `<b>${d.cats[d.ci]}</b><span>тягни назовні</span>`}</div>`;
+  h += `<div class="rcur" style="left:${d.cursor[0]}px;top:${d.cursor[1]}px"></div>`;
+  if (b._h !== h) { b._h = h; b.innerHTML = h; }
 }
 
 // ---------- HUD ----------

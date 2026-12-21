@@ -993,7 +993,7 @@ export function createGame(ctx) {
   }
   let plan = null, planOk = null;
   function updateBuild() {
-    if (!st.buildMode) { builder.showGhost(null); return; }
+    if (!st.buildMode) { builder.showGhost(null); if (radial) closeRadial(false); return; }
     const list = availablePieces(); st.pieceIdx = (st.pieceIdx + list.length) % list.length;
     const def = st.blueprint ? PIECES.find(p => p.id === st.blueprint) : list[st.pieceIdx];
     plan = builder.plan(def.id, st.rotIdx, camera, P);
@@ -1117,6 +1117,7 @@ export function createGame(ctx) {
   // ---------- input ----------
   function onKey(e, down) {
     keys[e.code] = down;
+    if (!down && e.code === 'KeyQ' && radial) closeRadial(true);
     if (!down || st.dead || st.paused) return;
     if (e.code === 'KeyB') { st.blueprint = null; st.buildMode = !st.buildMode; builder.setIntegrityView(st.buildMode); if (!st.buildMode) { UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 20)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
     if (e.code === 'KeyR' && st.buildMode) st.rotIdx = (st.rotIdx + 1) % 4;
@@ -1133,7 +1134,7 @@ export function createGame(ctx) {
     if (e.code === 'KeyT' && st.buildMode) repair();
     if (e.code === 'KeyE') { const it = findInteract(); if (it) it.act(); }
     if (e.code === 'KeyF') eat();
-    if (e.code === 'KeyQ') usePower();
+    if (e.code === 'KeyQ') { if (st.buildMode) { if (!radial && !e.repeat) openRadial(); } else usePower(); }
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = +e.code.slice(5), n = d === 0 ? 9 : d - 1;
       if (st.buildMode) { st.pieceIdx = n; }
@@ -1142,6 +1143,7 @@ export function createGame(ctx) {
   }
   function onMouseDown(e) {
     if (st.dead || st.paused || st.uiOpen) return;
+    if (radial) { closeRadial(e.button === 0); return; }
     if (e.button === 0) { if (st.buildMode) placePiece(); else if (weapon().ranged || weapon().fishing || weapon().chop > 1 && aimResource() || weapon().mine && aimResource()) swing(); else { P.charging = true; P.chargeT = 0; } }
     if (e.button === 2 && !st.buildMode) { P.blocking = true; P.blockStart = performance.now() / 1000; if (!st.tips.has('block')) tip('block'); }
   }
@@ -1149,7 +1151,38 @@ export function createGame(ctx) {
     if (e.button === 2) P.blocking = false;
     if (e.button === 0 && P.charging) { P.charging = false; const h = P.chargeT >= .38; P.chargeT = 0; if (st.dead || st.paused || st.uiOpen) return; swing(h); }
   }
+  // ---------- radial build menu: hold Q, move mouse (inner ring = category, outer = piece), release ----------
+  let radial = null;
+  function radialData() {
+    const list = availablePieces(), cats = [...new Set(list.map(p => p.cat))];
+    return { list, cats };
+  }
+  function openRadial() {
+    const { list, cats } = radialData(), n = list.length, cur = list[((st.pieceIdx % n) + n) % n];
+    radial = { x: 0, y: 0, ci: Math.max(0, cats.indexOf(cur.cat)), ii: -1 };
+    drawRadial(); AU.sfx('ui');
+  }
+  function radialItems(cats, list) { return list.map((p, i) => ({ p, i })).filter(o => o.p.cat === cats[radial.ci]); }
+  function drawRadial() {
+    const { list, cats } = radialData(), items = radialItems(cats, list);
+    UI.radial({ cats, ci: radial.ci, items: items.map(o => ({ n: o.p.n, cost: costStr(o.p.cost), ok: canPay(o.p.cost) })), ii: radial.ii, cursor: [radial.x, radial.y] });
+  }
+  function radialMove(dx, dy) {
+    const R = 240; radial.x += dx; radial.y += dy;
+    const d = Math.hypot(radial.x, radial.y); if (d > R) { radial.x *= R / d; radial.y *= R / d; }
+    const r = Math.hypot(radial.x, radial.y), ang = (Math.atan2(radial.x, -radial.y) + Math.PI * 2) % (Math.PI * 2);
+    const { list, cats } = radialData();
+    if (r < 40) radial.ii = -1;
+    else if (r < 150) { const ci = Math.round(ang / (Math.PI * 2 / cats.length)) % cats.length; if (ci !== radial.ci) { radial.ci = ci; AU.sfx('ui'); } radial.ii = -1; }
+    else { const k = radialItems(cats, list).length; radial.ii = Math.round(ang / (Math.PI * 2 / k)) % k; }
+    drawRadial();
+  }
+  function closeRadial(apply) {
+    if (apply && radial.ii >= 0) { const { list, cats } = radialData(), it = radialItems(cats, list)[radial.ii]; if (it) { st.pieceIdx = it.i; st.blueprint = null; AU.sfx('ui'); } }
+    radial = null; UI.radial(null);
+  }
   function onMouseMove(e) {
+    if (radial) { radialMove(e.movementX, e.movementY); return; }
     cam.yaw -= e.movementX * .0024 * settings.sens;
     cam.pitch = clamp(cam.pitch + e.movementY * .0024 * settings.sens, -.45, 1.3);
   }
