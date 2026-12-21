@@ -134,7 +134,7 @@ export function createGame(ctx) {
       let e = replicas.get(nid);
       if (!e) { e = makeReplica(type, x, z, stars, size); if (!e) continue; e.nid = nid; replicas.set(nid, e); e.g.position.set(x, y, z); e.g.rotation.y = ry; e.tgt = new V3(); }
       e.tgt.set(x, y, z); e.tgtRy = ry; e.hp = hpf * e.maxHp; e.ratk = atk; e.rsp = spd;
-      e.aggro = !!(fl & 1); e.tame = !!(fl & 2); e.trader = !!(fl & 4); e.mini = fl & 16 ? 1 : 0; e.stairsGuard = !!(fl & 32); e.guardian = !!(fl & 64); e.hitT = e.aggro ? 1 : 0;
+      e.aggro = !!(fl & 1); e.tame = !!(fl & 2); e.trader = !!(fl & 4); e.mini = fl & 16 ? 1 : 0; e.stairsGuard = !!(fl & 32); e.guardian = !!(fl & 64); e.ruinGuard = !!(fl & 128); e.hitT = e.aggro ? 1 : 0;
       if (name && e.def.n !== name) e.def = { ...e.def, n: name }; if (pet) e.petName = pet;
     }
     for (const nid of [...replicas.keys()]) if (!seen.has(nid)) dropReplica(nid, false);
@@ -255,7 +255,7 @@ export function createGame(ctx) {
         const l = [];
         for (const e of enemies) {
           const p = e.g.position; if (!near.some(r => Math.hypot(r.pos.x - p.x, r.pos.z - p.z) < 140)) continue;
-          l.push([e.nid, e.bossDef ? e.bossDef.id : e.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), e.stars || 0, +(e.netAtk || 0).toFixed(2), +(e.netSp || 0).toFixed(1), (e.aggro ? 1 : 0) | (e.tame ? 2 : 0) | (e.trader ? 4 : 0) | (e.mini ? 16 : 0) | (e.stairsGuard ? 32 : 0) | (e.guardian ? 64 : 0), +e.size.toFixed(2), e.def.n, e.tame ? e.petName : 0]);
+          l.push([e.nid, e.bossDef ? e.bossDef.id : e.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), e.stars || 0, +(e.netAtk || 0).toFixed(2), +(e.netSp || 0).toFixed(1), (e.aggro ? 1 : 0) | (e.tame ? 2 : 0) | (e.trader ? 4 : 0) | (e.mini ? 16 : 0) | (e.stairsGuard ? 32 : 0) | (e.guardian ? 64 : 0) | (e.ruinGuard ? 128 : 0), +e.size.toFixed(2), e.def.n, e.tame ? e.petName : 0]);
         }
         NW.guests({ t: 'en', sp, l });
       }
@@ -479,6 +479,10 @@ export function createGame(ctx) {
   const dying = []; let hitStop = 0;
   function killEnemy(e) {
     const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1);
+    if (e.ruinGuard && !enemies.some(x => x.ruinGuard && x.ruinId === e.ruinId)) {
+      st.flags.ruinGuards ||= {}; st.flags.ruinGuards[e.ruinId] = true;
+      UI.banner('✔ Скарб звільнено', 'Охорону руїн переможено', '#7fe08a');
+    }
     if (NW.role === 'host') NW.guests({ t: 'edie', nid: e.nid });
     if (NW.role === 'host' && D && (e.mini || e.guardian)) { NW.guests({ t: 'mini', m: e.mini, sp: mySpace() }); if (e.lastHit) { if (e.mini) minibossLoot(e); if (e.guardian) guardianDown(); } }
     if (e.champion && NW.role === 'host') { NW.guests({ t: 'champ', id: e.champion.id }); if (e.lastHit) championDown(e); }
@@ -1135,8 +1139,14 @@ export function createGame(ctx) {
   // ---------- input ----------
   function onKey(e, down) {
     keys[e.code] = down;
+    if (e.code === 'KeyQ' && st.buildMode) {
+      if (!down) { if (radial) closeRadial(true); return; }
+      if (e.repeat || st.dead || st.paused || st.uiOpen) return;
+      if (!radial) openRadial();
+      return;
+    }
     if (!down || st.dead || st.paused) return;
-    if (e.code === 'KeyB') { st.blueprint = null; st.buildMode = !st.buildMode; builder.setIntegrityView(st.buildMode); if (!st.buildMode) { UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 40)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
+    if (e.code === 'KeyB') { if (radial) closeRadial(false); st.blueprint = null; st.buildMode = !st.buildMode; builder.setIntegrityView(st.buildMode); if (!st.buildMode) { UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 40)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
     if (e.code === 'KeyR' && st.buildMode) st.rotIdx = (st.rotIdx + 1) % 4;
     if (st.buildMode && ['KeyZ', 'KeyC', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code) || (st.buildMode && /^Digit/.test(e.code))) st.blueprint = null;
     if (!st.buildMode && e.code === 'KeyZ') quickStack();
@@ -1151,7 +1161,7 @@ export function createGame(ctx) {
     if (e.code === 'KeyT' && st.buildMode) repair();
     if (e.code === 'KeyE') { const it = findInteract(); if (it) it.act(); }
     if (e.code === 'KeyF') eat();
-    if (e.code === 'KeyQ') { if (st.buildMode) { if (!e.repeat) radial ? closeRadial(true) : openRadial(); } else usePower(); }
+    if (e.code === 'KeyQ' && !st.buildMode) usePower();
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = +e.code.slice(5), n = d === 0 ? 9 : d - 1;
       if (st.buildMode) { st.pieceIdx = n; }
@@ -1168,7 +1178,7 @@ export function createGame(ctx) {
     if (e.button === 2) P.blocking = false;
     if (e.button === 0 && P.charging) { P.charging = false; const h = P.chargeT >= .38; P.chargeT = 0; if (st.dead || st.paused || st.uiOpen) return; swing(h); }
   }
-  // ---------- radial build menu: tap Q to open or apply; mouse selects ----------
+  // ---------- radial build menu: hold Q, aim, release to apply ----------
   // radial groups are finer than PIECES.cat so no ring is crowded
   const RGROUP = { floor: 'Каркас', pillar: 'Каркас', beam: 'Каркас', roof: 'Каркас', stairs: 'Каркас', wall: 'Стіни', halfwall: 'Стіни', window: 'Стіни', door: 'Стіни', fence: 'Стіни', table: 'Декор', stool: 'Декор' };
   const rgroup = p => RGROUP[p.id] || p.cat;
@@ -1483,6 +1493,11 @@ export function createGame(ctx) {
     return true;
   }
   function openWorldChest(id, tier, big, title, obj) {
+    if (id[0] === 'r') {
+      const guards = enemies.filter(e => e.ruinGuard && e.hp > 0 && (e.ruinId === id || (e.remote && obj && Math.hypot(e.g.position.x - obj.parent.position.x, e.g.position.z - obj.parent.position.z) < 10)));
+      if (guards.length) { UI.toast(`Перемож охорону скарбу: ще ${guards.length}`, 'gold'); return; }
+      st.flags.ruinGuards ||= {}; st.flags.ruinGuards[id] = true;
+    }
     if (!st.chests[id] && (id[0] === 'r' ? !st.flags.ruin || Math.random() < .5 : big)) addRumor(!st.flags.ruin);
     if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big); }
     openChestUI(title, st.chests[id], obj, () => {
@@ -1759,6 +1774,25 @@ export function createGame(ctx) {
   }
   // ---- traders, enemy camps, meteors, blood moon ----
   const events = []; let tEvent = 150;
+  const ruinGuardSpawned = new Set();
+  function updateRuinGuards() {
+    if (NW.role === 'guest' || D) return;
+    st.flags.ruinGuards ||= {};
+    for (const sv of sites) {
+      if (sv.kind !== 'ruin' || st.flags.ruinGuards[sv.id] || st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length || ruinGuardSpawned.has(sv.id)) continue;
+      if (Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z) > 48) continue;
+      ruinGuardSpawned.add(sv.id);
+      const foes = (SPAWNS[sv.biome] || []).filter(([t]) => ENEMIES[t]?.beh === 'hostile').map(([t]) => t);
+      if (!foes.length) foes.push('boar');
+      const count = 2 + (sv.tier >= 4 ? 1 : 0);
+      for (let k = 0; k < count; k++) {
+        const a = k / count * Math.PI * 2 + .4;
+        const e = spawnEnemy(pick(foes), sv.x + Math.cos(a) * (4.5 + k % 2), sv.z + Math.sin(a) * (4.5 + k % 2), { stars: sv.tier >= 3 && k === 0 ? 1 : 0 });
+        e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
+      }
+      UI.toast('⚔️ Вороги охороняють скарб у руїнах', 'gold');
+    }
+  }
   const OFFERS = [['arrow', 20, 8], ['cooked', 3, 6], ['bread', 2, 9], ['carrot_seeds', 3, 5], ['barley_seeds', 3, 5], ['leather', 3, 8], ['copper', 5, 15], ['iron', 4, 24], ['treasure_map', 1, 20], ['rumor', 1, 12], ['mead', 2, 12]];
   function openTrade(e) {
     UI.trade({ offers: OFFERS, inv: st.inv, buy: i => {
@@ -1912,7 +1946,7 @@ export function createGame(ctx) {
     heroXp(40 * e.mini);
   }
   function updateFeatures(dt) {
-    updateArrows(dt); updateFishing(dt); updateEvents(dt); updateCompanions(dt); updatePets(dt); if (!slot.menu) updateWeather(dt);
+    updateArrows(dt); updateFishing(dt); updateEvents(dt); updateRuinGuards(); updateCompanions(dt); updatePets(dt); if (!slot.menu) updateWeather(dt);
     if (!st.daily || st.daily.day !== st.day) genDaily();
   }
 
@@ -2492,6 +2526,7 @@ export function createGame(ctx) {
     _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
+    closeBuildRadial: (apply = false) => { if (radial) closeRadial(apply); },
   };
   return game;
 }

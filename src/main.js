@@ -159,6 +159,7 @@ let panel = null; // 'inv' | 'pause' | 'map' | 'help' | 'settings'
 const locked = () => document.pointerLockElement === renderer.domElement;
 function lock() { if (mode === 'play' && !DEMO) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }
 function openPanel(p) {
+  game.closeBuildRadial?.(false);
   closePanels(true);
   panel = p; game.st.uiOpen = p;
   if (p === 'inv') { $('#inv').style.display = 'flex'; UI.renderInv(true); }
