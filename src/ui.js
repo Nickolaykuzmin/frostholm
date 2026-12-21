@@ -101,7 +101,7 @@ export function labels(list, camera) {
     e.style.transform = `translate(${(v.x * .5 + .5) * w}px,${(-v.y * .5 + .5) * h}px) translate(-50%,-100%)`;
     const nm = it.name + (it.stars ? ' ' + '★'.repeat(it.stars) : '');
     if (e._n !== nm) { e._n = nm; e.firstChild.textContent = nm; e.firstChild.className = 'en' + (it.stars ? ' star' : ''); }
-    e.lastChild.style.display = it.hp == null ? 'none' : ''; if (it.hp != null) e.lastChild.firstChild.style.width = (it.hp * 100).toFixed(0) + '%';
+    e.lastChild.style.display = it.hp == null ? 'none' : ''; if (e._a !== !!it.ally) { e._a = !!it.ally; e.lastChild.firstChild.style.background = it.ally ? '#6fd87f' : ''; } if (it.hp != null) e.lastChild.firstChild.style.width = (it.hp * 100).toFixed(0) + '%';
   });
   for (let i = floats.length - 1; i >= 0; i--) {
     const f = floats[i]; f.t += 1 / 60; f.pos.y += .02;
@@ -195,6 +195,7 @@ function compass(d) {
   const poi = (x, z, cls, ch) => { const a = (Math.atan2(x - d.pos.x, -(z - d.pos.z)) * 180 / Math.PI + 360) % 360; const rel = ((a - heading + 540) % 360) - 180; if (Math.abs(rel) < 70) html += `<span class="cp ${cls}" style="left:${50 + rel / 1.4}%">${ch}</span>`; };
   for (const a of d.altars) if (d.discovered.has(a.boss)) poi(a.x, a.z, d.bosses.has(a.boss) ? 'done' : 'alt', '◆');
   if (!d.dungeon) for (const m of d.marks) if (m.compass || m.target) poi(m.x, m.z, m.target ? 'tgt' : 'mk', m.icon);
+  for (const f of G.netDots?.() || []) poi(f.x, f.z, 'mk', '🧑');
   if (c._h !== html) { c._h = html; c.innerHTML = html; }
 }
 // one label point per biome: the explored-friendly spot on a fixed bearing inside that biome
@@ -228,9 +229,20 @@ function drawDungeonMap(ctx, size, d) {
   { const [x, y] = P(g.exit.x, g.exit.z); ctx.fillText('☀️', x, y); }
   if (g.down) { const [x, y] = P(g.down.x, g.down.z); ctx.fillText('⬇️', x, y); }
   for (const e of G.enemies) { if (!e.dungeon) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#ff5544'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
-  for (const f of G.netDots?.() || []) { const [x, y] = P(f.x, f.z); ctx.fillStyle = f.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); ctx.stroke(); }
+  drawFriends(ctx, P, size, size > 400);
   const [px, py] = P(d.pos.x, d.pos.z);
   ctx.save(); ctx.translate(px, py); ctx.rotate(-d.yaw); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 7); ctx.lineTo(0, 3); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+// friends: always on the map. On the round minimap a far friend sticks to the edge, pointing the way
+function drawFriends(ctx, P, size, big) {
+  for (const f of G.netDots?.() || []) {
+    let [x, y] = P(f.x, f.z), edge = false; const c = size / 2, r = c - 9, d = Math.hypot(x - c, y - c);
+    if (!big && d > r) { x = c + (x - c) / d * r; y = c + (y - c) / d * r; edge = true; }
+    ctx.globalAlpha = f.dead ? .5 : 1; ctx.fillStyle = f.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, big ? 8 : edge ? 5 : 6, 0, 7); ctx.fill(); ctx.stroke();
+    if (big) { ctx.font = '700 14px Inter, system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const t = f.name + (f.dead ? ' 💀' : f.under ? ' (у кургані)' : ''); ctx.strokeText(t, x, y - 18); ctx.fillStyle = '#fff'; ctx.fillText(t, x, y - 18); }
+    ctx.globalAlpha = 1;
+  }
 }
 function drawMap(ctx, size, cx, cz, span, d, big) {
   if (d.dungeon) return drawDungeonMap(ctx, size, d);
@@ -275,7 +287,7 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
   }
   if (big) for (const e of G.enemies) { if (!e.bossDef) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#ff4433'; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); }
   else for (const e of G.enemies) { if (!e.aggro && !e.bossDef) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#ff5544'; ctx.beginPath(); ctx.arc(x, y, e.bossDef ? 5 : 2.5, 0, 7); ctx.fill(); }
-  for (const f of G.netDots?.() || []) { const [x, y] = P(f.x, f.z); ctx.fillStyle = f.c; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); ctx.stroke(); }
+  drawFriends(ctx, P, size, big);
   const [px, py] = P(d.pos.x, d.pos.z);
   ctx.translate(px, py); ctx.rotate(-d.yaw);
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
@@ -387,6 +399,8 @@ export function fps(v, q) { const f = $('#fps'); const t = `${v} FPS · ${q}`; i
 // ---------- chest panel ----------
 let CH = null;
 export function chest(ctx) { CH = ctx; renderChest(); }
+// a friend changed a chest: redraw it if it is open right now (but not while its name is being typed)
+export function chestChanged(items) { if (CH?.items === items && $('#chest').style.display === 'flex' && document.activeElement?.id !== 'chLabel') renderChest(); }
 export function renderChest() {
   if (!CH) return;
   const name = k => ITEMS[k] ? ITEMS[k] : EQUIP[k] ? { n: EQUIP[k].n, i: EQUIP[k].i } : { n: k, i: '?' };
