@@ -186,7 +186,11 @@ export function createGame(ctx) {
     for (const p of builder.pieces) { const k = keyOf(p); if (p._nk !== undefined && p._nk !== k) NW.send({ t: 'pcu', u: p.uid, c: p.items || null, h: p.hp, cr: p.crop || null, lb: p.label || null }); p._nk = k; }
     for (const id in st.chests) { const k = JSON.stringify(st.chests[id]); if (chestKeys[id] !== k) NW.send({ t: 'wch', id, items: st.chests[id] }); chestKeys[id] = k; }
   }
-  function worldSnapshot() { return { removed: [...removed], builds: builder.serialize(), chests: st.chests, empty: [...emptyBushes].map(r => r.id) }; }
+  function worldSnapshot() { return { removed: [...removed], builds: builder.serialize(), chests: st.chests, boats: boats.map(b => ({ type: b.type, x: b.x, z: b.z, rot: b.rot })), empty: [...emptyBushes].map(r => r.id) }; }
+  function syncChestVisual(id, open) {
+    const obj = sites.find(sv => sv.id === id)?.g.userData.chest || D?.chests.find(c => c.id === id)?.obj;
+    if (open) openChestAnim(obj);
+  }
   function netApplyEmpty(ids) { for (const id of ids || []) { const r = world.resources[id]; if (r && r.full) { NW.applying = true; world.setBush(r, false); NW.applying = false; r.regrow = 240; emptyBushes.add(r); } } }
   // ---- messages ----
   function onNet(m, from) {
@@ -200,7 +204,8 @@ export function createGame(ctx) {
         case 'pc-': { for (const u of m.us) { const p = pieceByUid(u); if (p) NW.B.remove(p); } builder.solve(); updateLights(); break; }
         case 'door': { const p = pieceByUid(m.u); if (p) { NW.B.setDoor(p, m.open); snd('door', p); } break; }
         case 'pcu': { const p = pieceByUid(m.u); if (!p) break; p.items = m.c || undefined; if (m.h != null) p.hp = m.h; p.crop = m.cr || null; p._stg = undefined; p.label = m.lb || undefined; p._nk = keyOf(p); builder.retint(); UI.markDirty(); break; }
-        case 'wch': { st.chests[m.id] = m.items; chestKeys[m.id] = JSON.stringify(m.items); UI.markDirty(); break; }
+        case 'wch': { st.chests[m.id] = m.items; chestKeys[m.id] = JSON.stringify(m.items); if (!Object.keys(m.items || {}).length) syncChestVisual(m.id, true); UI.markDirty(); break; }
+        case 'coopworld': applyCoopWorld(m); break;
         // host -> guest
         case 'en': onEnemies(m); break;
         case 'edie': dropReplica(m.nid, true); break;
@@ -261,6 +266,7 @@ export function createGame(ctx) {
       }
     }
     if (pieceT <= 0) { pieceT = .5; syncDirty(); }
+    if (NW.role === 'host') { worldSyncT -= dt; if (worldSyncT <= 0) { worldSyncT = .5; sendCoopWorld(); } }
   }
   const altars = world.altars.map(a => { const def = ALL_BOSSES.find(b => b.id === a.boss); const g = makeAltar(def); g.position.set(a.x, a.y - .1, a.z); scene.add(g); if (a.lord) for (const r of world.query(a.x, a.z, 7, [])) if (!RES[r.kind].pickup) world.hideRes(r); return { ...a, def, g }; });
   // ruins & barrow entrances
@@ -1779,6 +1785,57 @@ export function createGame(ctx) {
   }
   // ---- traders, enemy camps, meteors, blood moon ----
   const events = []; let tEvent = 150;
+  const remoteEvents = new Map();
+  function makeCampVisual(x, z) {
+    const g = new THREE.Group(); g.position.set(x, world.groundY(x, z), z); scene.add(g);
+    const tentM = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 1, flatShading: true });
+    for (const [dx, dz] of [[-3, 0], [3, 1]]) { const t = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 4), tentM); t.position.set(dx, 1.3, dz); t.castShadow = true; g.add(t); }
+    const chest = makeChest(true); chest.position.set(0, 0, -2.5); g.add(chest);
+    const fireM = new THREE.Mesh(new THREE.ConeGeometry(.3, .8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a2a).multiplyScalar(5) })); fireM.position.set(0, .4, 1); g.add(fireM);
+    return { g, chest };
+  }
+  function applyCoopWorld(m) {
+    if (NW.role !== 'guest') return;
+    if (m.day != null) { st.day = m.day; st.t = m.tm; st.blood = !!m.blood; }
+    if (m.wx) st.wx = m.wx;
+    const wanted = new Set();
+    for (const s of m.events || []) {
+      wanted.add(s.id); let ev = remoteEvents.get(s.id);
+      if (!ev && s.kind === 'camp') {
+        const o = makeCampVisual(s.x, s.z);
+        ev = { ...s, ...o, _remote: true, items: null }; remoteEvents.set(s.id, ev); events.push(ev);
+      } else if (!ev && s.kind === 'meteor') {
+        ev = { ...s, _remote: true, fall: new THREE.Mesh(new THREE.SphereGeometry(.8, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a3a).multiplyScalar(6) })) };
+        scene.add(ev.fall); remoteEvents.set(s.id, ev); events.push(ev);
+      }
+      if (!ev) continue;
+      Object.assign(ev, { x: s.x, z: s.z, tier: s.tier, done: !!s.done, landed: !!s.landed, t: s.t || 0 });
+      if (ev.kind === 'camp' && ev.done) openChestAnim(ev.chest);
+      if (ev.kind === 'meteor') {
+        if (s.landed) {
+          ev.fall.visible = false;
+          if (!ev.rock) { ev.rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: 0x3a2a30, emissive: new THREE.Color(0xff5a1a), emissiveIntensity: .9, flatShading: true })); scene.add(ev.rock); }
+          ev.rock.position.set(s.x, world.groundY(s.x, s.z) + .4, s.z);
+        } else { ev.fall.visible = true; ev.fall.position.set(s.fx, s.fy, s.fz); }
+      }
+    }
+    for (const [id, ev] of remoteEvents) if (!wanted.has(id)) { scene.remove(ev.g); scene.remove(ev.fall); scene.remove(ev.rock); events.splice(events.indexOf(ev), 1); remoteEvents.delete(id); }
+    const current = new Set();
+    for (const b of m.boats || []) {
+      const id = `hostboat${b.id}`; current.add(id);
+      let boat = boats.find(q => q.remoteId === id);
+      if (!boat) { boat = addBoat(b.type, b.x, b.z, b.rot); boat.remoteId = id; boat.remote = true; }
+      boat.type = b.type; boat.x = b.x; boat.z = b.z; boat.rot = b.rot; boat.g.position.set(b.x, 0, b.z); boat.g.rotation.y = b.rot;
+    }
+    for (const b of boats.slice()) if (b.remote && !current.has(b.remoteId)) { scene.remove(b.g); boats.splice(boats.indexOf(b), 1); }
+  }
+  let worldSyncT = 0;
+  function sendCoopWorld() {
+    const wireEvents = events.filter(e => e.kind === 'camp' || e.kind === 'meteor').map(e => e.kind === 'camp'
+      ? { id: e.id, kind: e.kind, x: e.x, z: e.z, tier: e.tier, done: e.done }
+      : { id: e.id, kind: e.kind, x: e.x, z: e.z, tier: e.tier, landed: e.landed, t: e.t, fx: e.fall.position.x, fy: e.fall.position.y, fz: e.fall.position.z });
+    NW.guests({ t: 'coopworld', day: st.day, tm: st.t, blood: st.blood, wx: st.wx, events: wireEvents, boats: boats.map((b, id) => ({ id, type: b.type, x: b.x, z: b.z, rot: b.rot })) });
+  }
   const ruinGuardSpawned = new Set();
   function updateRuinGuards() {
     if (NW.role === 'guest' || D) return;
@@ -1836,11 +1893,7 @@ export function createGame(ctx) {
   }
   function spawnCamp() {
     const s = findSpot(90, 140, true); if (!s) return;
-    const g = new THREE.Group(); g.position.set(s.x, s.y, s.z); scene.add(g);
-    const tentM = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 1, flatShading: true });
-    for (const [dx, dz] of [[-3, 0], [3, 1]]) { const t = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 4), tentM); t.position.set(dx, 1.3, dz); t.castShadow = true; g.add(t); }
-    const ch = makeChest(true); ch.position.set(0, 0, -2.5); g.add(ch);
-    const fireM = new THREE.Mesh(new THREE.ConeGeometry(.3, .8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a2a).multiplyScalar(5) })); fireM.position.set(0, .4, 1); g.add(fireM);
+    const { g, chest: ch } = makeCampVisual(s.x, s.z);
     const tier = BIOMES[P.biome].tier, ev = { kind: 'camp', x: s.x, z: s.z, g, chest: ch, tier, items: null, done: false, id: 'camp' + Math.floor(Math.random() * 1e6) };
     const foes = SPAWNS[P.biome].filter(([t]) => ENEMIES[t].beh === 'hostile').map(([t]) => t); if (!foes.length) foes.push('boar');
     const n = 3 + Math.floor(tier / 2);
@@ -1852,7 +1905,7 @@ export function createGame(ctx) {
     const s = findSpot(60, 110, false); if (!s) return;
     const fall = new THREE.Mesh(new THREE.SphereGeometry(.8, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a3a).multiplyScalar(6) }));
     fall.position.set(s.x + 80, s.y + 140, s.z + 50); scene.add(fall);
-    const ev = { kind: 'meteor', x: s.x, z: s.z, fall, t: 0, landed: false, tier: Math.min(5, BIOMES[P.biome].tier + 1) };
+    const ev = { kind: 'meteor', id: 'meteor' + Math.floor(Math.random() * 1e9), x: s.x, z: s.z, fall, t: 0, landed: false, tier: Math.min(5, BIOMES[P.biome].tier + 1) };
     events.push(ev); UI.toast('☄️ Дивись у небо! Падає метеорит…', 'gold');
   }
   function updateEvents(dt) {
@@ -1892,6 +1945,7 @@ export function createGame(ctx) {
   }
   function eventInteract(res) {
     for (const ev of events) {
+      if (ev._remote) continue; // mirrored event props are visual; the host owns their interactions
       if (ev.kind === 'trader' && !ev.e.wanderer) { const dd = ev.e.g.position.distanceTo(P.pos); if (dd < 3.2) res.push({ d: dd, text: 'торгувати з мандрівником 🧺', act: () => openTrade(ev.e) }); }
       if (ev.kind === 'camp' && !ev.done) {
         const cp = ev.chest.getWorldPosition(new V3()), dd = Math.hypot(cp.x - P.pos.x, cp.z - P.pos.z);
@@ -1910,6 +1964,7 @@ export function createGame(ctx) {
         } });
       }
     }
+    if (NW.role === 'guest') for (const e of enemies) if (e.remote && e.trader) { const dd = e.g.position.distanceTo(P.pos); if (dd < 3.2) res.push({ d: dd, text: 'торгувати з мандрівником 🧺', act: () => openTrade(e) }); }
   }
   function eventMarks(m) {
     for (const ev of events) {
@@ -2101,6 +2156,7 @@ export function createGame(ctx) {
     if (announce && changed) UI.toast(`${WEATHER[t].i} ${WEATHER[t].n}`, t === 'clear' ? 'dim' : '');
   }
   function updateWeather(dt) {
+    if (NW.role === 'guest') return; // weather rolls on the host and is mirrored in net time packets
     if (!st.wx) rollWeather(false);
     st.wx.t -= dt;
     if (st.wx.t <= 0 || (st.wx.b !== P.biome && !D)) rollWeather(true);
@@ -2218,7 +2274,7 @@ export function createGame(ctx) {
   function boatVisuals() { for (const b of boats) { b.g.position.set(b.x, -.05 + Math.sin(clock * 1.6 + b.x) * .06, b.z); b.g.rotation.set(Math.sin(clock * 1.3 + b.z) * .03, b.rot, Math.sin(clock * 1.1) * .04); } }
   function seaInteract(res) {
     if (boatRide) { res.push({ d: 0, text: 'зійти на берег', act: leaveBoat }); return true; }
-    for (const b of boats) { const dd = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (dd < 4.5) { res.push({ d: dd, text: `сісти в ${BOATS[b.type].n.toLowerCase()} ⛵`, act: () => boardBoat(b) }); res.push({ d: dd + .02, text: `забрати ${BOATS[b.type].n.toLowerCase()} в інвентар`, act: () => { scene.remove(b.g); boats.splice(boats.indexOf(b), 1); give(b.type, 1); } }); } }
+    for (const b of boats) { if (b.remote) continue; const dd = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (dd < 4.5) { res.push({ d: dd, text: `сісти в ${BOATS[b.type].n.toLowerCase()} ⛵`, act: () => boardBoat(b) }); res.push({ d: dd + .02, text: `забрати ${BOATS[b.type].n.toLowerCase()} в інвентар`, act: () => { scene.remove(b.g); boats.splice(boats.indexOf(b), 1); give(b.type, 1); } }); } }
     for (const t of ['drakkar', 'raft']) if (has(t)) { const w = waterAhead(); if (w) { res.push({ d: 3, text: `спустити ${BOATS[t].n.toLowerCase()} на воду 🌊`, act: () => { st.inv[t]--; const b = addBoat(t, w.x, w.z, P.facing); boardBoat(b); UI.markDirty(); } }); break; } }
     return false;
   }

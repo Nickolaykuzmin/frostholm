@@ -125,7 +125,7 @@ function onData(from, d, viaHost) {
     r.p.blocking = !!d.bl; if (d.rl > r.p.rollT + .05) r.p.rollT = d.rl;
     if (d.lk) { const lk = JSON.stringify(d.lk); if (lk !== r.lookKey) { r.lookKey = lk; applyLook(r.model, d.lk); r.eqKey = ''; } }
     const eqKey = JSON.stringify(d.eq || {}); if (eqKey !== r.eqKey) { r.eqKey = eqKey; dressPlayer(r.model, d.eq || {}, EQUIP); }
-    if (d.day != null && net.role === 'guest') net.time = { day: d.day, t: d.tm, blood: !!d.bm };
+    if (d.day != null && net.role === 'guest') net.time = { day: d.day, t: d.tm, blood: !!d.bm, wx: d.wx || null };
     if (!r.seen) { r.seen = true; r.model.position.copy(r.target); }
   } else if (d.w || d.rq || d.to) { if (net.role === 'guest') net.onWorld?.(d, from);
   } else if (d.t === 'c') { net.onChat?.(clean(d.n), String(d.text || '').slice(0, 200), colorOf(d.id || from)); }
@@ -181,10 +181,10 @@ export function update(dt, g) {
     sendT = 1 / SEND_HZ;
     const m = { t: 's', id: net.myId, n: net.name, x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2), f: +P.facing.toFixed(3), vx: +P.vel.x.toFixed(2), vz: +P.vel.z.toFixed(2), g: P.onGround ? 1 : 0,
       sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), eq: g.st.equip, lk: net.look, sp: space, hp: +(P.hp / g.maxHp()).toFixed(2) };
-    if (net.role === 'host') { m.day = g.st.day; m.tm = +g.st.t.toFixed(5); m.bm = g.st.blood ? 1 : 0; }
+    if (net.role === 'host') { m.day = g.st.day; m.tm = +g.st.t.toFixed(5); m.bm = g.st.blood ? 1 : 0; m.wx = g.st.wx || null; }
     send(m);
   }
-  if (net.role === 'guest' && net.time) { const T = net.time; net.time = null; if (T.day !== g.st.day || Math.abs(T.t - g.st.t) > .002) { g.st.day = T.day; g.st.t = T.t; } g.st.blood = T.blood; }
+  if (net.role === 'guest' && net.time) { const T = net.time; net.time = null; if (T.day !== g.st.day || Math.abs(T.t - g.st.t) > .002) { g.st.day = T.day; g.st.t = T.t; } g.st.blood = T.blood; if (T.wx) g.st.wx = T.wx; }
   const now = performance.now();
   for (const r of net.remotes.values()) {
     if (now - r.last > 15000) { dropPeer(r.id, net.role === 'host'); continue; }
