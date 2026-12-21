@@ -100,7 +100,7 @@ NET.net.onEvent = (ev, name) => {
   if (ev === 'hostLeft') { game.net.role = null; for (const e of game.enemies.slice()) if (e.remote) { scene.remove(e.g); game.enemies.splice(game.enemies.indexOf(e), 1); } UI.banner('🤝 Хост вийшов з гри', 'Ти граєш далі сам у своїй копії світу', '#ff9d7a'); updateCoopChip(); }
 };
 // friends' characters are saved inside the host's world
-const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'rested', 'spawn', 'graves', 'discovered', 'stats', 'ach'];
+const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'story', 'rested', 'spawn', 'graves', 'discovered', 'stats', 'ach'];
 NET.net.onProgress = (name, data) => { if (!data || typeof data !== 'object') return; (slot.coopGuests ||= {})[name] = Object.fromEntries(PROG_KEYS.filter(k => k in data).map(k => [k, data[k]])); slot.coopGuests[name].at = Date.now(); };
 setInterval(() => { if (NET.net.role === 'guest' && !game.st.dead) { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }, 15000);
 addEventListener('beforeunload', () => { if (NET.net.role === 'guest') { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }, { capture: true });

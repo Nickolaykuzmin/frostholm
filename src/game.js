@@ -10,6 +10,7 @@ import { createIslands, makeBoat, BOATS } from './islands.js';
 import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
+import { STORY, storyContext } from './story.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 
@@ -83,9 +84,10 @@ export function createGame(ctx) {
     hero: Object.assign({ lvl: 1, xp: 0, points: 0 }, slot.hero || {}), talents: Object.assign(Object.fromEntries(Object.keys(TALENTS).map(k => [k, 0])), slot.talents || {}),
     daily: slot.daily || null, blood: false,
     cleared: new Set(slot.cleared || []), waypoint: slot.waypoint || null, ores: new Set(slot.ores || []),
-    quest: slot.quest || 0, flags: Object.assign({}, slot.flags || {}), stats: Object.assign({ trees: 0, kills: 0, built: 0, chests: 0, fish: 0, pets: 0, comps: 0, cooked: 0, portals: 0, islands: 0, camps: 0, storms: 0 }, slot.stats || {}),
+    quest: slot.quest || 0, story: Number.isInteger(slot.story) ? clamp(slot.story, 0, STORY.length) : 0, flags: Object.assign({}, slot.flags || {}), stats: Object.assign({ trees: 0, kills: 0, built: 0, chests: 0, fish: 0, pets: 0, comps: 0, cooked: 0, portals: 0, islands: 0, camps: 0, storms: 0 }, slot.stats || {}),
     upg: Object.assign({}, slot.upg || {}), ach: new Set(slot.ach || []), wx: slot.wx || null, chests: Object.assign({}, slot.chests || {}), sitesSeen: new Set(slot.sitesSeen || []),
   };
+  let storyReady = Number.isInteger(slot.story);
   const P = {
     obj: makePlayerModel(), pos: new V3(0, 0, 0), vel: new V3(), facing: 0, onGround: false, hp: 25, st: 50, phase: 0,
     swingT: 0, swingDur: .45, hitPending: 0, combo: 0, blocking: false, blockStart: 0, rollT: 0, rollDir: new V3(), iframes: 0,
@@ -1349,10 +1351,12 @@ export function createGame(ctx) {
     const g = [];
     if (st.daily) { const left = st.daily.tasks.filter(t => !t.done); const t = left[0]; g.push(`📅 <b>Завдання дня ${3 - left.length}/3</b>${t ? `<small class="how">${DAILY_TXT(t)}: ${t.have}/${t.need}</small>` : ' ✔'}`); }
     if (st.blood) g.unshift('🩸 <b>Кривавий місяць</b>: вороги сильніші, здобич ×2');
+    const story = STORY[st.story];
+    if (story) g.push(`<b>📖 Сага ${st.story + 1}/${STORY.length}: ${story.title}</b><small class="how">${story.goal}</small>`);
     if (st.waypoint) g.push(`📍 <b>Мітка:</b> ${dirText(st.waypoint.x, st.waypoint.z)}`);
     for (const gr of st.graves) g.push(`⚰️ <b>Твої речі тут:</b> ${dirText(gr.x, gr.z)} (E біля могили)`);
     const q = QUESTS[st.quest];
-    if (q) { g.push(`<b>📜 Крок ${st.quest + 1}/${QUESTS.length}: ${q.t}</b>${q.prog ? ' · ' + q.prog() : ''}<small class="how">${q.how}</small>`); if (q.target) { const t = q.target(); if (t) g.push(`Ціль: ${dirText(t.x, t.z)}`); } if (raid) g.unshift(`⚔️ Набіг: лишилось ворогів ${raid.left}`); return g; }
+    if (q) { g.push(`<b>📜 Крок ${st.quest + 1}/${QUESTS.length}: ${q.t}</b>${q.prog ? ' · ' + q.prog() : ''}<small class="how">${q.how}</small>`); if (q.target) { const t = q.target(); if (t) g.push(`Ціль: ${dirText(t.x, t.z)}`); } if (raid) g.unshift(`⚔️ Набіг: лишилось ворогів ${raid.left}`); return g.slice(0, 5); }
     if (D) g.push('⛬ Підземелля: знайди скрині, вихід — сходи зі світлом');
     if (false) g.push(`Збери гілки (E) і збудуй верстак (B): 🪵 ${Math.min(st.inv.wood || 0, 10)}/10`);
     else if (!st.owned.has('axe')) g.push(`Створи кам'яну сокиру (Tab): 🪵 ${Math.min(st.inv.wood || 0, 5)}/5 🪨 ${Math.min(st.inv.stone || 0, 4)}/4`);
@@ -1401,6 +1405,22 @@ export function createGame(ctx) {
       const n = QUESTS[st.quest];
       UI.guide(n ? `Чудово! Далі: ${n.t}. ${n.how}` : 'Навчання пройдено! Далі — боси, нові біоми й підземелля. Удачі, вікінгу!');
     }
+  }
+  function checkStory() {
+    if (!storyReady) {
+      // Older saves join the saga at their first unfinished milestone, without
+      // replaying chapters whose events they already completed.
+      const ctx = storyContext(st, piecesOf('fire').length > 0);
+      while (STORY[st.story]?.done(ctx)) st.story++;
+      storyReady = true;
+    }
+    const beat = STORY[st.story];
+    if (!beat || !beat.done(storyContext(st, piecesOf('fire').length > 0))) return;
+    st.story++;
+    UI.toast(`📖 Розділ відкрито: ${beat.title}`, 'gold');
+    UI.guide(beat.text);
+    AU.sfx('victory', { vol: .35 });
+    try { saveSlot(serialize()); } catch (e) { console.warn('Story autosave failed', e); }
   }
 
   // ---------- map & compass markers ----------
@@ -2293,7 +2313,7 @@ export function createGame(ctx) {
     if (tSlow <= 0) {
       tSlow = .5;
       const b = D ? P.biome : world.biomeAt(P.pos.x, P.pos.z);
-      checkQuest(); checkAch(); st.comfortNow = comfortAt(); updateIslands();
+      checkQuest(); checkStory(); checkAch(); st.comfortNow = comfortAt(); updateIslands();
       if (b !== P.biome || P.lastBiome < 0) {
         if (P.lastBiome >= 0) { tSpawn = Math.max(tSpawn, 20); // breathing room after entering a new biome
           const ready = st.bosses.size + 1; if (BIOMES[b].tier > ready) UI.toast(`⚠️ ${BIOMES[b].name} — небезпечний край (рівень ${BIOMES[b].tier}). Спершу переможи боса попереднього біому й зроби краще спорядження.`); }
@@ -2442,7 +2462,7 @@ export function createGame(ctx) {
   // ---------- save ----------
   function serialize() {
     return Object.assign(slot, {
-      v: 2, t: st.t, day: st.day, playTime: st.playTime, fresh: false,
+      v: 2, t: st.t, day: st.day, playTime: st.playTime, fresh: false, story: st.story,
       player: D ? { x: D.ret.x, y: D.ret.y, z: D.ret.z, hp: P.hp, st: P.st, yaw: cam.yaw } : { x: P.pos.x, y: P.pos.y, z: P.pos.z, hp: P.hp, st: P.st, yaw: cam.yaw },
       boats: boats.map(b => ({ type: b.type, x: b.x, z: b.z, rot: b.rot })), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,
