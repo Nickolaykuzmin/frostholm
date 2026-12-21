@@ -1,0 +1,350 @@
+// All game content lives here: biomes, items, recipes, building pieces, enemies, bosses, difficulty.
+
+export const DAY_LEN = 720; // legacy
+// weapon categories for the hotbar: only the best (or the equipped) item of each kind is shown
+export const wcat = e => e.fishing ? 'rod' : e.ranged ? 'bow' : e.model === 'pick' ? 'pick' : e.model === 'axe' ? 'axe' : 'melee';
+export const WCAT = { melee: { n: 'Зброя', i: '⚔️' }, axe: { n: 'Сокира', i: '🪓' }, pick: { n: 'Кайло', i: '⛏️' }, bow: { n: 'Лук', i: '🏹' }, rod: { n: 'Вудка', i: '🎣' } };
+export const wscore = e => wcat(e) === 'axe' ? e.chop * 100 + e.dmg : wcat(e) === 'pick' ? e.mine * 100 + e.dmg : e.dmg;
+// real-time length of daylight and of night (seconds); daylight runs slower than night
+export const DAY_PRESETS = {
+  short: { n: 'Коротка', d: 'день 8 хв, ніч 3 хв', day: 480, night: 180 },
+  normal: { n: 'Звичайна', d: 'день 20 хв, ніч 6 хв', day: 1200, night: 360 },
+  long: { n: 'Довга', d: 'день 30 хв, ніч 7 хв', day: 1800, night: 420 },
+};
+
+export const BIOMES = [
+  { id: 0, name: 'Зелені Пагорби', tier: 1, ground: [.34, .52, .19], grass: [.40, .66, .22], grassDens: 1.0, fog: [.72, .82, .9], fogK: 1.0 },
+  { id: 1, name: 'Сутінковий Бір', tier: 2, ground: [.21, .31, .13], grass: [.24, .42, .15], grassDens: .55, fog: [.45, .55, .5], fogK: 1.5 },
+  { id: 2, name: 'Гнилі Топи', tier: 3, ground: [.25, .24, .14], grass: [.38, .40, .18], grassDens: .65, fog: [.42, .47, .38], fogK: 2.6, weather: 'rain' },
+  { id: 3, name: 'Крижані Вершини', tier: 4, ground: [.46, .47, .45], grass: [.46, .52, .38], grassDens: .2, fog: [.85, .89, .95], fogK: 1.8, weather: 'snow', cold: true },
+  { id: 4, name: 'Згарища', tier: 5, ground: [.43, .31, .19], grass: [.66, .55, .24], grassDens: .5, fog: [.62, .45, .35], fogK: 1.6, weather: 'ash' },
+];
+
+export const ITEMS = {
+  wood: { n: 'Деревина', i: '🪵' }, stone: { n: 'Камінь', i: '🪨' }, berries: { n: 'Ягоди', i: '🫐' }, mushroom: { n: 'Гриби', i: '🍄' },
+  meat: { n: "Сире м'ясо", i: '🥩' }, cooked: { n: "Смажене м'ясо", i: '🍖' }, stew: { n: 'Рагу', i: '🍲' }, leather: { n: 'Шкура', i: '🟫' },
+  tusk: { n: 'Ікло кабана', i: '🦷' }, gland: { n: 'Павуча залоза', i: '🕸️' }, bone: { n: 'Кістка', i: '🦴' }, slime: { n: 'Есенція слизу', i: '🟢' },
+  iceheart: { n: 'Крижане серце', i: '💠' }, totem: { n: 'Тотем', i: '🗿' }, copper: { n: 'Мідь', i: '🟠' }, iron: { n: 'Залізо', i: '⚙️' },
+  silver: { n: 'Срібло', i: '🥈' }, obsidian: { n: 'Обсидіан', i: '🔮' }, crystal: { n: 'Кристал', i: '💎' },
+  coin: { n: 'Монети', i: '🪙' }, raft: { n: 'Пліт', i: '🛶' }, drakkar: { n: 'Драккар', i: '⛵' }, arrow: { n: 'Стріли', i: '🏹' }, fish: { n: 'Сира риба', i: '🐟' }, fish_cooked: { n: 'Смажена риба', i: '🍣' },
+  carrot_seeds: { n: 'Насіння моркви', i: '🌱' }, barley_seeds: { n: 'Зерно ячменю', i: '🌾' }, carrot: { n: 'Морква', i: '🥕' }, barley: { n: 'Ячмінь', i: '🌾' },
+  bread: { n: 'Хліб', i: '🍞' }, carrot_soup: { n: 'Морквяна юшка', i: '🥘' }, mead: { n: 'Медовуха', i: '🍺' }, treasure_map: { n: 'Мапа скарбів', i: '🗺️' },
+  skewer: { n: 'Шашлик', i: '🍢' }, soup: { n: 'Грибна юшка', i: '🥣' }, mors: { n: 'Ягідний морс', i: '🧃' },
+  t1: { n: 'Громове ікло', i: '⚡' }, t2: { n: 'Шовкова корона', i: '👑' }, t3: { n: 'Око Гідри', i: '👁️' }, t4: { n: 'Корона Інею', i: '❄️' }, t5: { n: 'Корона Змія', i: '🔥' },
+};
+
+// where to get each item and what it is for (shown when hovering items)
+export const ITEM_INFO = {
+  raft: ['Верстак: 30 деревини + 4 шкури', 'Стань біля води з плотом і натисни E — спустити на воду. Пливе до інших островів'],
+  drakkar: ['Кузня: 60 деревини, 8 заліза, 10 шкур', 'Швидкий корабель з вітрилом (Shift — підняти вітрило)'],
+  coin: ['Скрині, вороги, щоденні завдання, табори ворогів', 'Купівля в мандрівного торговця'],
+  arrow: ['Верстак: 3 деревини + 1 камінь = 10 стріл; торговець', 'Постріли з лука'],
+  fish: ['Риболовля вудкою біля води', 'Смаж на вогнищі'],
+  fish_cooked: ['Вогнище: сира риба', 'Їжа'],
+  carrot_seeds: ['Дика морква в Сутінковому Бору (E), торговець', 'Посади на грядці (E)'],
+  barley_seeds: ['Дикий ячмінь у Зелених Пагорбах (E), торговець', 'Посади на грядці (E)'],
+  carrot: ['Урожай із грядки', 'Їжа, морквяна юшка'], barley: ['Урожай із грядки', 'Хліб, медовуха'],
+  bread: ['Вогнище: 3 ячменю', 'Ситна їжа на витривалість'], carrot_soup: ['Вогнище: 2 моркви + гриб', 'Ситна їжа'], mead: ['Вогнище: 2 ячменю + 3 ягоди', 'Їжа: дуже багато витривалості'],
+  treasure_map: ['Торговець', 'Відкриває на карті найближчий незнайдений скарб чи курган (з\'являється одразу)'],
+  wood: ['Гілки на землі (E), дерева — сокирою', 'Будівництво, верстак, зброя, вогнище'],
+  stone: ['Камінці на землі (E), скелі — кайлом', 'Вогнище, сокира, кам\'яні будівлі, кузня'],
+  berries: ['Кущі з ягодами (E) у Зелених Пагорбах', 'Їжа (F), морс, грибна юшка'],
+  mushroom: ['Червоні гриби в траві та лісі (E)', 'Їжа (F), шашлик, юшка, рагу'],
+  meat: ['Олені, кабани, вовки', 'Смаж на вогнищі (E біля вогню)'],
+  cooked: ['Смаження м\'яса на вогнищі', 'Ситна їжа (F), рагу'],
+  stew: ['Вогнище: смажене м\'ясо + гриби + ягоди', 'Найситніша їжа'],
+  skewer: ['Вогнище: 2 м\'яса + гриб', 'Їжа: багато здоров\'я'],
+  soup: ['Вогнище: 3 гриби + ягода', 'Їжа: витривалість'],
+  mors: ['Вогнище: 4 ягоди', 'Їжа: багато витривалості'],
+  leather: ['Олені, кабани, вовки; скрині', 'Броня, щит, ліжко, плащ'],
+  tusk: ['Кабани в Зелених Пагорбах; скрині', 'Підношення Вепру-Громовику (3 шт.)'],
+  gland: ['Павуки в Сутінковому Бору', 'Підношення Королеві Павутини (4 шт.)'],
+  bone: ['Кістяки й утопленики, підземелля', 'Кістяна броня'],
+  slime: ['Слизні й жаби в Гнилих Топях', 'Підношення Гідрі Трясовини (4 шт.)'],
+  iceheart: ['Сніжні големи в Крижаних Вершинах', 'Підношення Ярлу Інею (3 шт.)'],
+  totem: ['Черепоголови й шамани в Згарищах', 'Підношення Попелястому Змію'],
+  copper: ['Скелі з помаранчевими жилами в Сутінковому Бору (Кайло I); скрині', 'Кузня, мідні меч, сокира, щит, броня, Кайло II'],
+  iron: ['Чорні скелі з іржавими жилами в Гнилих Топях (Кайло II); утопленики', 'Залізні меч, сокира, щит, броня, плащ, Кайло III'],
+  silver: ['Світлі скелі в Крижаних Вершинах (Кайло III)', 'Срібні меч і броня, Кайло IV'],
+  crystal: ['Кристали в горах (Кайло III), сніжні големи', 'Срібний меч'],
+  obsidian: ['Фіолетові скелі в Згарищах (Кайло IV), вогняні жуки', 'Обсидіановий клинок, підношення Змію'],
+  t1: ['Трофей Вепра-Громовика', 'Кайло I на верстаку'], t2: ['Трофей Королеви Павутини', 'Кайло II в кузні'],
+  t3: ['Трофей Гідри Трясовини', 'Кайло III в кузні'], t4: ['Трофей Ярла Інею', 'Кайло IV в кузні'], t5: ['Трофей Попелястого Змія', 'Перемога!'],
+};
+export const FOODS = {
+  berries: { hp: 12, st: 20, dur: 300 },
+  mushroom: { hp: 16, st: 14, dur: 360 },
+  cooked: { hp: 30, st: 12, dur: 600 },
+  stew: { hp: 45, st: 40, dur: 900 },
+  skewer: { hp: 34, st: 18, dur: 720 },
+  fish_cooked: { hp: 26, st: 26, dur: 660 },
+  carrot: { hp: 10, st: 16, dur: 360 },
+  bread: { hp: 28, st: 42, dur: 900 },
+  carrot_soup: { hp: 32, st: 30, dur: 840 },
+  mead: { hp: 12, st: 50, dur: 720 },
+  soup: { hp: 20, st: 28, dur: 560 },
+  mors: { hp: 8, st: 36, dur: 480 },
+};
+
+export const EQUIP = {
+  fists: { n: 'Кулаки', i: '✊', slot: 'weapon', dmg: 6, chop: 1, mine: 0, model: null },
+  club: { n: 'Дубина', i: '🏏', slot: 'weapon', dmg: 11, chop: 1, mine: 0, model: 'club' },
+  axe: { n: "Кам'яна сокира", i: '🪓', slot: 'weapon', dmg: 13, chop: 3, mine: 0, model: 'axe' },
+  club_stone: { n: "Кам'яна булава", i: '🔨', slot: 'weapon', dmg: 17, chop: 1, mine: 0, model: 'club', color: 0x8a8a86 },
+  axe_cu: { n: 'Мідна сокира', i: '🪓', slot: 'weapon', dmg: 19, chop: 4, mine: 0, model: 'axe', color: 0xd2783a },
+  axe_fe: { n: 'Залізна сокира', i: '🪓', slot: 'weapon', dmg: 26, chop: 5, mine: 0, model: 'axe', color: 0xa9b2bc },
+  pick1: { n: 'Кайло I', i: '⛏️', slot: 'weapon', dmg: 9, chop: 1, mine: 1, model: 'pick', color: 0x8a8a86 },
+  pick2: { n: 'Кайло II', i: '⛏️', slot: 'weapon', dmg: 12, chop: 1, mine: 2, model: 'pick', color: 0xd2783a },
+  pick3: { n: 'Кайло III', i: '⛏️', slot: 'weapon', dmg: 16, chop: 1, mine: 3, model: 'pick', color: 0x9aa3ad },
+  pick4: { n: 'Кайло IV', i: '⛏️', slot: 'weapon', dmg: 20, chop: 1, mine: 4, model: 'pick', color: 0xe8eef5 },
+  sword_cu: { n: 'Мідний меч', i: '🗡️', slot: 'weapon', dmg: 22, chop: 1, mine: 0, model: 'sword', color: 0xd2783a },
+  sword_fe: { n: 'Залізний меч', i: '⚔️', slot: 'weapon', dmg: 34, chop: 1, mine: 0, model: 'sword', color: 0xa9b2bc },
+  sword_ag: { n: 'Срібний меч', i: '⚔️', slot: 'weapon', dmg: 48, chop: 1, mine: 0, model: 'sword', color: 0xeef4fa },
+  sword_ob: { n: 'Обсидіановий клинок', i: '🗡️', slot: 'weapon', dmg: 66, chop: 1, mine: 0, model: 'sword', color: 0x6a2a9a },
+  bow: { n: 'Мисливський лук', i: '🏹', slot: 'weapon', dmg: 16, chop: 1, mine: 0, model: 'bow', ranged: true },
+  bow_fe: { n: 'Залізний лук', i: '🏹', slot: 'weapon', dmg: 30, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0x6a6f76 },
+  rod: { n: 'Вудка', i: '🎣', slot: 'weapon', dmg: 3, chop: 1, mine: 0, model: 'rod', fishing: true },
+  axe_guard: { n: 'Сокира Стража', i: '🪓', slot: 'weapon', dmg: 21, chop: 4, mine: 0, model: 'axe', color: 0x7fd8ff, unique: 1 },
+  sword_bone: { n: 'Кістяний меч', i: '🗡️', slot: 'weapon', dmg: 30, chop: 1, mine: 0, model: 'sword', color: 0xe8dcc0, unique: 2, fx: 'bleed' },
+  sword_venom: { n: 'Отруйний клинок', i: '🗡️', slot: 'weapon', dmg: 40, chop: 1, mine: 0, model: 'sword', color: 0x7cff3a, unique: 3, fx: 'poison' },
+  axe_frost: { n: 'Морозна сокира', i: '🪓', slot: 'weapon', dmg: 52, chop: 5, mine: 0, model: 'axe', color: 0xbfefff, unique: 4, fx: 'frost' },
+  sword_flame: { n: "Полум'яний клинок", i: '🔥', slot: 'weapon', dmg: 72, chop: 1, mine: 0, model: 'sword', color: 0xff6a1a, unique: 5, fx: 'fire' },
+  shield_wood: { n: "Дерев'яний щит", i: '🛡️', slot: 'shield', block: .6 },
+  shield_cu: { n: 'Мідний щит', i: '🛡️', slot: 'shield', block: .72 },
+  shield_fe: { n: 'Залізний щит', i: '🛡️', slot: 'shield', block: .82 },
+  armor_lea: { n: 'Шкіряна броня', i: '🦺', slot: 'armor', armor: .12, color: 0x7a5a3a },
+  armor_bone: { n: 'Кістяна броня', i: '🦴', slot: 'armor', armor: .18, color: 0xd8d0bc },
+  armor_cu: { n: 'Мідна броня', i: '🦺', slot: 'armor', armor: .22, color: 0xb86a3a },
+  armor_fe: { n: 'Залізна броня', i: '🦺', slot: 'armor', armor: .34, color: 0x8a9298 },
+  armor_ag: { n: 'Срібна броня', i: '🦺', slot: 'armor', armor: .46, color: 0xd8e0ea },
+  cloak: { n: 'Хутряний плащ', i: '🧥', slot: 'cloak', cold: true },
+};
+
+export const RECIPES = [
+  { id: 'club', station: null, cost: { wood: 5 } },
+  { id: 'axe', station: 'bench', cost: { wood: 5, stone: 4 } },
+  { id: 'bow', station: 'bench', cost: { wood: 12, leather: 3 } },
+  { id: 'raft', station: 'bench', cost: { wood: 30, leather: 4 }, item: true },
+  { id: 'drakkar', station: 'forge', cost: { wood: 60, iron: 8, leather: 10 }, item: true },
+  { id: 'arrow', station: 'bench', cost: { wood: 3, stone: 1 }, item: true, qty: 10 },
+  { id: 'rod', station: 'bench', cost: { wood: 4, leather: 1 } },
+  { id: 'bow_fe', station: 'forge', cost: { wood: 10, iron: 4, leather: 2 } },
+  { id: 'club_stone', station: 'bench', cost: { wood: 4, stone: 6 } },
+  { id: 'shield_wood', station: 'bench', cost: { wood: 8, leather: 2 } },
+  { id: 'armor_bone', station: 'bench', cost: { bone: 6, leather: 2 } },
+  { id: 'armor_lea', station: 'bench', cost: { leather: 6 } },
+  { id: 'pick1', station: 'bench', cost: { wood: 6, stone: 4, t1: 1 } },
+  { id: 'sword_cu', station: 'forge', cost: { copper: 8, wood: 2 } },
+  { id: 'axe_cu', station: 'forge', cost: { copper: 6, wood: 3 } },
+  { id: 'shield_cu', station: 'forge', cost: { copper: 6, wood: 4 } },
+  { id: 'armor_cu', station: 'forge', cost: { copper: 12, leather: 4 } },
+  { id: 'pick2', station: 'forge', cost: { copper: 8, wood: 2, t2: 1 } },
+  { id: 'sword_fe', station: 'forge', cost: { iron: 10, wood: 2 } },
+  { id: 'axe_fe', station: 'forge', cost: { iron: 8, wood: 3 } },
+  { id: 'armor_fe', station: 'forge', cost: { iron: 14, leather: 4 } },
+  { id: 'shield_fe', station: 'forge', cost: { iron: 6, wood: 6 } },
+  { id: 'cloak', station: 'forge', cost: { leather: 8, iron: 2 } },
+  { id: 'pick3', station: 'forge', cost: { iron: 8, wood: 2, t3: 1 } },
+  { id: 'sword_ag', station: 'forge', cost: { silver: 10, crystal: 2 } },
+  { id: 'armor_ag', station: 'forge', cost: { silver: 14, leather: 4 } },
+  { id: 'pick4', station: 'forge', cost: { silver: 8, wood: 2, t4: 1 } },
+  { id: 'sword_ob', station: 'forge', cost: { obsidian: 10, silver: 4 } },
+  { id: 'fish_cooked', station: 'fire', cost: { fish: 1 }, item: true },
+  { id: 'bread', station: 'fire', cost: { barley: 3 }, item: true },
+  { id: 'carrot_soup', station: 'fire', cost: { carrot: 2, mushroom: 1 }, item: true },
+  { id: 'mead', station: 'fire', cost: { barley: 2, berries: 3 }, item: true },
+  { id: 'skewer', station: 'fire', cost: { meat: 2, mushroom: 1 }, item: true },
+  { id: 'soup', station: 'fire', cost: { mushroom: 3, berries: 1 }, item: true },
+  { id: 'mors', station: 'fire', cost: { berries: 4 }, item: true },
+  { id: 'stew', station: 'fire', cost: { cooked: 1, mushroom: 2, berries: 2 }, item: true },
+];
+export const STATION_NAMES = { bench: 'Верстак', forge: 'Кузня', fire: 'Вогнище' };
+
+// Building pieces. mat: wood/stone/prop. Stability: wood loses more horizontally, stone is strong vertically.
+export const PIECES = [
+  { id: 'bench', n: 'Верстак', cat: 'Ремесло', cost: { wood: 10 }, mat: 'prop', noBench: true },
+  { id: 'fire', n: 'Вогнище', cat: 'Ремесло', cost: { wood: 4, stone: 3 }, mat: 'prop', noBench: true },
+  { id: 'chest', n: 'Скриня', cat: 'Ремесло', cost: { wood: 10 }, mat: 'prop' },
+  { id: 'garden', n: 'Грядка', cat: 'Ремесло', cost: { wood: 3, stone: 2 }, mat: 'prop', noBench: true },
+  { id: 'torch', n: 'Факел', cat: 'Ремесло', cost: { wood: 2 }, mat: 'prop' },
+  { id: 'bed', n: 'Ліжко', cat: 'Ремесло', cost: { wood: 8 }, mat: 'prop' },
+  { id: 'forge', n: 'Кузня', cat: 'Ремесло', cost: { stone: 12, wood: 6, copper: 4 }, mat: 'prop', req: 'b1' },
+  { id: 'floor', n: 'Підлога', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
+  { id: 'wall', n: 'Стіна', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
+  { id: 'window', n: 'Стіна з вікном', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
+  { id: 'door', n: 'Двері', cat: 'Дерево', cost: { wood: 4 }, mat: 'wood' },
+  { id: 'pillar', n: 'Стовп', cat: 'Дерево', cost: { wood: 1 }, mat: 'wood' },
+  { id: 'beam', n: 'Балка', cat: 'Дерево', cost: { wood: 1 }, mat: 'wood' },
+  { id: 'roof', n: 'Дах 45°', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
+  { id: 'stairs', n: 'Сходи', cat: 'Дерево', cost: { wood: 3 }, mat: 'wood' },
+  { id: 'fence', n: 'Паркан', cat: 'Дерево', cost: { wood: 1 }, mat: 'wood' },
+  { id: 'table', n: 'Стіл', cat: 'Дерево', cost: { wood: 4 }, mat: 'prop' },
+  { id: 'stool', n: 'Табурет', cat: 'Дерево', cost: { wood: 2 }, mat: 'prop' },
+  { id: 'rug', n: 'Килим', cat: 'Декор', cost: { leather: 3 }, mat: 'prop' },
+  { id: 'banner', n: 'Банер', cat: 'Декор', cost: { leather: 2, wood: 2 }, mat: 'prop' },
+  { id: 'barrel', n: 'Бочка', cat: 'Декор', cost: { wood: 4 }, mat: 'prop' },
+  { id: 'shelf', n: 'Полиця', cat: 'Декор', cost: { wood: 3 }, mat: 'prop' },
+  { id: 'lantern', n: 'Ліхтар', cat: 'Декор', cost: { wood: 2, copper: 1 }, mat: 'prop' },
+  { id: 'brazier', n: 'Жаровня', cat: 'Декор', cost: { stone: 4, copper: 2 }, mat: 'prop' },
+  { id: 'trophy', n: 'Трофей на стіну', cat: 'Декор', cost: { tusk: 1, wood: 2 }, mat: 'prop' },
+  { id: 'portal', n: 'Портальний камінь', cat: 'Ремесло', cost: { stone: 15, copper: 4, wood: 6 }, mat: 'prop', req: 'b1' },
+  { id: 'hut', n: 'Хатина', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🛖', size: '4×4 м', d: 'Найменший будиночок: двері, вікно, дах. Влазять ліжко й скриня.' },
+  { id: 'camp', n: 'Табір', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🔥', size: '5×5 м', d: 'Вогнище, стіл, табурети, скриня й факели — швидкий привал.' },
+  { id: 'workshop', n: 'Майстерня', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🔨', size: '4×4 м', d: 'Навіс на стовпах з верстаком, вогнищем і скринею.' },
+  { id: 'house6', n: 'Хата', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🏠', size: '6×6 м', d: 'Простора хата з дверима посередині та вікнами.' },
+  { id: 'house6f', n: 'Обжита хата', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🏡', size: '6×6 м', d: 'Хата з ліжком, скринею, столом, табуретами й вогнищем усередині.' },
+  { id: 'house2', n: 'Двоповерховий дім', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🏘️', size: '6×6 м', d: 'Два поверхи, сходи всередині.' },
+  { id: 'longhouse', n: 'Довгий дім', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🏚️', size: '6×10 м', d: 'Класичний довгий дім для великої бази.' },
+  { id: 'greathall', n: 'Великий зал', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🏛️', size: '10×14 м', d: 'Величезний зал для всього клану.' },
+  { id: 'tower', n: 'Сторожова вежа', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🗼', size: '4×4 м', d: 'Поміст на висоті 2 м зі сходами, парканом і дахом.' },
+  { id: 'barn', n: 'Повітка з парканом', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🐖', size: '10×12 м', d: 'Навіс і огороджене подвір\'я з воротами.' },
+  { id: 'palisade', n: 'Частокіл', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🧱', size: '12×12 м', d: 'Стіна навколо бази з дверима — захист від набігів.' },
+  { id: 'stonehouse', n: "Кам'яний дім", cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, req: 'b1', icon: '🏰', size: '6×6 м', d: 'Міцні кам\'яні стіни, дерев\'яний дах.' },
+  { id: 'sfloor', n: "Кам'яна підлога", cat: 'Камінь', cost: { stone: 4 }, mat: 'stone', req: 'b1' },
+  { id: 'swall', n: "Кам'яна стіна", cat: 'Камінь', cost: { stone: 5 }, mat: 'stone', req: 'b1' },
+  { id: 'spillar', n: "Кам'яна колона", cat: 'Камінь', cost: { stone: 3 }, mat: 'stone', req: 'b1' },
+];
+// ---------- character progression ----------
+// skills grow from use (level 1–100); every skill level also gives hero XP
+export const SKILLS = {
+  combat: { n: 'Бій', i: '⚔️', d: '+0,5% шкоди за рівень' },
+  wood: { n: 'Рубання', i: '🪓', d: '+1% сили рубання за рівень' },
+  mine: { n: 'Добування', i: '⛏️', d: '+1% сили кайла за рівень' },
+  block: { n: 'Блок', i: '🛡️', d: 'блок забирає менше витривалості' },
+  run: { n: 'Біг', i: '🏃', d: 'біг швидший і менш втомливий' },
+  swim: { n: 'Плавання', i: '🏊', d: 'плавання менш втомливе' },
+  jump: { n: 'Стрибки', i: '🦘', d: 'вищі стрибки' },
+  build: { n: 'Будівництво', i: '🔨', d: 'деталі міцніші' },
+};
+// talents bought with points from hero levels (max 10 each)
+export const TALENTS = {
+  str: { n: 'Сила', i: '💪', d: '+4% шкоди' },
+  hp: { n: 'Здоров\'я', i: '❤️', d: '+5 макс. здоров\'я' },
+  st: { n: 'Витривалість', i: '⚡', d: '+6 макс. витривалості' },
+  agi: { n: 'Спритність', i: '🌀', d: '−4% витрат витривалості' },
+  gath: { n: 'Збиральник', i: '🎒', d: '+8% шанс подвійних ресурсів' },
+  arm: { n: 'Загартування', i: '🪨', d: '−3% отриманої шкоди' },
+};
+export const TALENT_MAX = 10;
+export const ACHIEVEMENTS = [
+  { id: 'wood1', i: '🪓', n: 'Лісоруб', d: 'Зрубай 25 дерев', t: s => s.trees >= 25, coin: 15 },
+  { id: 'wood2', i: '🌲', n: 'Гроза лісу', d: 'Зрубай 150 дерев', t: s => s.trees >= 150, coin: 60 },
+  { id: 'kill1', i: '⚔️', n: 'Перша кров', d: 'Переможи 10 ворогів', t: s => s.kills >= 10, coin: 10 },
+  { id: 'kill2', i: '💀', n: 'Берсерк', d: 'Переможи 150 ворогів', t: s => s.kills >= 150, coin: 80 },
+  { id: 'boss1', i: '⚡', n: 'Убивця Вепра', d: 'Переможи першого боса', t: (s, st) => st.bosses.size >= 1, coin: 30 },
+  { id: 'boss3', i: '👁️', n: 'Легенда Топів', d: 'Переможи трьох босів', t: (s, st) => st.bosses.size >= 3, coin: 100 },
+  { id: 'boss5', i: '👑', n: 'Володар Frostholm', d: 'Переможи всіх босів', t: (s, st) => st.bosses.size >= 5, coin: 300 },
+  { id: 'build1', i: '🔨', n: 'Тесляр', d: 'Збудуй 50 деталей', t: s => s.built >= 50, coin: 20 },
+  { id: 'build2', i: '🏰', n: 'Зодчий', d: 'Збудуй 300 деталей', t: s => s.built >= 300, coin: 80 },
+  { id: 'chest1', i: '📦', n: 'Шукач скарбів', d: 'Відкрий 10 скринь', t: s => s.chests >= 10, coin: 25 },
+  { id: 'dung1', i: '⛬', n: 'Розкрадач курганів', d: 'Зачисть 3 кургани', t: (s, st) => [...st.cleared].filter(x => x[0] === 'd').length >= 3, coin: 60 },
+  { id: 'fish1', i: '🎣', n: 'Рибалка', d: 'Злови 10 риб', t: s => s.fish >= 10, coin: 20 },
+  { id: 'pet1', i: '❤', n: 'Друг звірів', d: 'Приручи тварину', t: s => s.pets >= 1, coin: 15 },
+  { id: 'comp1', i: '🧔', n: 'Ватажок', d: 'Найми двох товаришів', t: s => s.comps >= 2, coin: 25 },
+  { id: 'day10', i: '🌅', n: 'Виживальник', d: 'Проживи 10 днів', t: (s, st) => st.day >= 10, coin: 40 },
+  { id: 'lvl10', i: '⭐', n: 'Досвідчений', d: 'Досягни 10 рівня героя', t: (s, st) => st.hero.lvl >= 10, coin: 50 },
+  { id: 'ore1', i: '⛏️', n: 'Рудокоп', d: 'Знайди 20 рудних жил', t: (s, st) => st.ores.size >= 20, coin: 20 },
+  { id: 'cook1', i: '🍲', n: 'Кухар', d: 'Приготуй 20 страв', t: s => s.cooked >= 20, coin: 20 },
+  { id: 'upg1', i: '⬆', n: 'Коваль', d: 'Покращ предмет до +3', t: (s, st) => Object.values(st.upg).some(v => v >= 3), coin: 40 },
+  { id: 'port1', i: '🌀', n: 'Мандрівник порталами', d: 'Скористайся порталом', t: s => s.portals >= 1, coin: 15 },
+  { id: 'sea1', i: '⛵', n: 'Мореплавець', d: 'Допливи до іншого острова', t: s => s.islands >= 1, coin: 50 },
+  { id: 'sea4', i: '🗺️', n: 'Відкривач', d: 'Побувай на всіх островах', t: s => s.islands >= 4, coin: 150 },
+  { id: 'camp1', i: '⚔️', n: 'Гроза таборів', d: 'Зачисть 3 табори ворогів', t: s => s.camps >= 3, coin: 40 },
+  { id: 'storm', i: '⛈️', n: 'Під грозою', d: 'Переживи грозу надворі', t: s => s.storms >= 1, coin: 10 },
+];
+export const PIECE_HP = { wood: 90, stone: 220, prop: 60 };
+export const STABILITY = { wood: { v: .125, h: .22 }, stone: { v: .05, h: .5 }, prop: { v: .1, h: .3 } };
+
+// World resources (instanced). hp: hits; chop: needs axe power; tier: pick tier for ore.
+export const RES = {
+  birch: { tree: true, hp: 3, drop: { wood: 3 }, r: .35 },
+  oak: { tree: true, hp: 9, drop: { wood: 8 }, r: .75, needChop: 3 },
+  pine: { tree: true, hp: 4, drop: { wood: 4 }, r: .4 },
+  pine_dark: { tree: true, hp: 5, drop: { wood: 5 }, r: .45 },
+  pine_snow: { tree: true, hp: 5, drop: { wood: 4 }, r: .4 },
+  dead: { tree: true, hp: 3, drop: { wood: 3 }, r: .35 },
+  ash_tree: { tree: true, hp: 4, drop: { wood: 3 }, r: .4 },
+  bush: { bush: true, r: .45 },
+  mushroom: { pickup: { mushroom: 1 }, r: 0, label: 'зібрати гриби 🍄' },
+  branch: { pickup: { wood: 1 }, r: 0, label: 'підібрати гілку 🪵' },
+  flower: { deco: true, r: 0 },
+  wild_carrot: { pickup: { carrot_seeds: 2, carrot: 1 }, r: 0, label: 'зібрати дику моркву 🥕' },
+  wild_barley: { pickup: { barley_seeds: 2 }, r: 0, label: 'зібрати дикий ячмінь 🌾' },
+  pebble: { pickup: { stone: 1 }, r: 0, label: 'підібрати камінці 🪨' },
+  rock: { rock: true, hp: 6, drop: { stone: 4 }, r: 1, tier: 0 },
+  ore_cu: { rock: true, hp: 10, drop: { copper: 3, stone: 1 }, r: 1, tier: 1 },
+  ore_fe: { rock: true, hp: 12, drop: { iron: 3 }, r: 1, tier: 2 },
+  ore_ag: { rock: true, hp: 14, drop: { silver: 3 }, r: 1, tier: 3 },
+  crystal: { rock: true, hp: 6, drop: { crystal: 2 }, r: .8, tier: 3 },
+  ore_ob: { rock: true, hp: 16, drop: { obsidian: 3 }, r: 1, tier: 4 },
+};
+// per-biome density table for resources
+export const BIOME_RES = {
+  0: [['birch', .30], ['oak', .10], ['bush', .07], ['rock', .05], ['mushroom', .02]],
+  1: [['pine', .55], ['pine_dark', .45], ['rock', .07], ['ore_cu', .035], ['mushroom', .07]],
+  2: [['dead', .25], ['ore_fe', .03], ['rock', .02], ['mushroom', .03]],
+  3: [['pine_snow', .22], ['rock', .10], ['ore_ag', .035], ['crystal', .03]],
+  4: [['ash_tree', .07], ['rock', .07], ['ore_ob', .035]],
+};
+
+export const ENEMIES = {
+  deer: { n: 'Олень', shape: 'deer', hp: 20, dmg: 0, speed: 7.5, size: 1, c1: 0x9b6a3c, c2: 0xe9dcc5, eyes: 0x111111, beh: 'passive', drops: [['meat', 1, 2, 1], ['leather', 1, 2, 1]] },
+  boar: { n: 'Кабан', shape: 'boar', hp: 34, dmg: 7, speed: 5.5, size: 1, c1: 0x5a4030, c2: 0x2e2219, eyes: 0x221100, beh: 'neutral', atk: 'charge', drops: [['meat', 1, 2, 1], ['leather', 1, 1, .7], ['tusk', 1, 1, .55]] },
+  shade: { n: 'Тіньовий вовк', shape: 'wolf', hp: 38, dmg: 8, speed: 6.3, size: 1, c1: 0x2c2f38, c2: 0x16181d, eyes: 0xff3a22, beh: 'hostile', fearFire: true, night: true, drops: [['meat', 1, 2, 1], ['leather', 0, 1, .6]] },
+  spider: { n: 'Павук', shape: 'spider', hp: 45, dmg: 11, speed: 6.5, size: 1, c1: 0x2b2422, c2: 0x7a2a1a, eyes: 0x66ff44, beh: 'hostile', drops: [['gland', 1, 1, .6]] },
+  skeleton: { n: 'Кістяк', shape: 'biped', hp: 55, dmg: 13, speed: 4.4, size: 1, c1: 0xd8d0bc, c2: 0x6a6458, eyes: 0x55ccff, beh: 'hostile', weapon: 'sword', bony: true, drops: [['bone', 1, 2, 1]] },
+  mossgiant: { n: 'Мохобород', shape: 'biped', hp: 240, dmg: 30, speed: 3.1, size: 2.3, c1: 0x3e5a2a, c2: 0x5a4630, eyes: 0xffe066, beh: 'hostile', atk: 'slam', drops: [['wood', 6, 10, 1], ['copper', 2, 4, .5]] },
+  slime: { n: 'Слизень', shape: 'blob', hp: 64, dmg: 12, speed: 3.6, size: 1.2, c1: 0x6a9a2a, c2: 0x3a5a1a, eyes: 0x111111, beh: 'hostile', poison: true, split: true, drops: [['slime', 1, 1, .8]] },
+  drowned: { n: 'Утопленик', shape: 'biped', hp: 95, dmg: 19, speed: 4.2, size: 1.05, c1: 0x5b6b5a, c2: 0x2f3a2c, eyes: 0xb8ff66, beh: 'hostile', weapon: 'axe', drops: [['bone', 1, 2, 1], ['iron', 0, 2, .4]] },
+  frog: { n: 'Жаба-плювака', shape: 'frog', hp: 58, dmg: 14, speed: 4, size: 1, c1: 0x4a6a2a, c2: 0xb8a050, eyes: 0xff9900, beh: 'hostile', atk: 'ranged', proj: { color: 0x9cff3a, speed: 16, poison: true }, drops: [['slime', 0, 1, .5]] },
+  icewolf: { n: 'Крижаний вовк', shape: 'wolf', hp: 115, dmg: 23, speed: 7.6, size: 1.15, c1: 0xdfe8f2, c2: 0x9fb0c6, eyes: 0x66ccff, beh: 'hostile', drops: [['leather', 1, 2, 1], ['meat', 1, 2, 1]] },
+  golem: { n: 'Сніжний голем', shape: 'golem', hp: 330, dmg: 34, speed: 3, size: 2.1, c1: 0xa9b8c8, c2: 0x6d7f93, eyes: 0x88eeff, beh: 'hostile', atk: 'ranged', proj: { color: 0xcff4ff, speed: 20, size: .55, slow: true }, drops: [['iceheart', 1, 1, .6], ['crystal', 1, 2, .8]] },
+  savage: { n: 'Черепоголов', shape: 'biped', hp: 230, dmg: 38, speed: 5, size: 1.25, c1: 0x8a4a30, c2: 0xe8dcc0, eyes: 0xff5522, beh: 'hostile', weapon: 'club', skull: true, drops: [['totem', 0, 1, .35], ['leather', 1, 2, 1]] },
+  shaman: { n: 'Шаман', shape: 'biped', hp: 160, dmg: 30, speed: 4, size: 1.1, c1: 0x6a3a5a, c2: 0xe8dcc0, eyes: 0xff33ff, beh: 'hostile', atk: 'ranged', proj: { color: 0xff6a1a, speed: 18, fire: true }, weapon: 'staff', skull: true, drops: [['totem', 1, 1, .6]] },
+  bandit: { n: 'Розбійник', shape: 'biped', hp: 60, dmg: 11, speed: 5, size: 1, c1: 0x6a4a3a, c2: 0x3a2a1a, eyes: 0xffaa66, beh: 'hostile', weapon: 'axe', drops: [['coin', 2, 6, .9], ['leather', 0, 1, .5], ['arrow', 2, 5, .4]] },
+  bandit_archer: { n: 'Розбійник-лучник', shape: 'biped', hp: 45, dmg: 10, speed: 5, size: 1, c1: 0x4a5a3a, c2: 0x3a2a1a, eyes: 0xffaa66, beh: 'hostile', atk: 'ranged', proj: { color: 0xd8c090, speed: 26 }, weapon: 'staff', drops: [['coin', 2, 6, .9], ['arrow', 4, 8, .8]] },
+  greywolf: { n: 'Сірий вовк', shape: 'wolf', hp: 45, dmg: 9, speed: 7, size: .95, c1: 0x6a6a6a, c2: 0x4a4a4a, eyes: 0xffd040, beh: 'hostile', drops: [['meat', 1, 2, 1], ['leather', 1, 1, .7]] },
+  seaserpent: { n: 'Морський змій', shape: 'serpent', hp: 260, dmg: 18, speed: 9, size: 1.5, c1: 0x1a4a5a, c2: 0x3aa0b0, eyes: 0xffee33, glow: 0x6af0ff, beh: 'hostile', drops: [['coin', 10, 25, 1], ['crystal', 1, 2, .6]] },
+  trader: { n: 'Мандрівний торговець', shape: 'biped', hp: 9999, dmg: 0, speed: 0, size: 1, c1: 0x5a3a7a, c2: 0x8a6a3a, eyes: 0x222222, beh: 'passive', weapon: 'staff', proj: { color: 0xffd27a }, drops: [] },
+  beetle: { n: 'Вогняний жук', shape: 'beetle', hp: 125, dmg: 26, speed: 6, size: 1, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, beh: 'hostile', drops: [['obsidian', 0, 1, .4]] },
+};
+export const SPAWNS = {
+  0: [['deer', 4], ['boar', 4], ['bandit', .6]],
+  1: [['spider', 3], ['skeleton', 3], ['mossgiant', .8], ['deer', 1], ['greywolf', 1.5]],
+  2: [['slime', 3], ['drowned', 3], ['frog', 2]],
+  3: [['icewolf', 3], ['golem', 1]],
+  4: [['savage', 3], ['shaman', 2], ['beetle', 2]],
+};
+export const TIER_ENEMIES = { 1: ['boar', 'shade'], 2: ['spider', 'skeleton'], 3: ['drowned', 'slime', 'frog'], 4: ['icewolf', 'golem'], 5: ['savage', 'shaman', 'beetle'] };
+
+export const BOSSES = [
+  { id: 'b1', n: 'Вепр-Громовик', biome: 0, shape: 'boar', size: 3.4, hp: 600, dmg: 22, speed: 6.5, c1: 0x3a3f55, c2: 0x1b1d29, eyes: 0x7fd8ff, glow: 0x7fd8ff, offer: { tusk: 3 }, attacks: ['charge', 'stomp', 'bolts'], trophy: 't1', power: 'p1', unlock: 'Кайло I (верстак) і кам\'яні будівлі' },
+  { id: 'b2', n: 'Королева Павутини', biome: 1, shape: 'spider', size: 3.6, hp: 1400, dmg: 30, speed: 6, c1: 0x1d1414, c2: 0x9a2a2a, eyes: 0xff2222, glow: 0xff4444, offer: { gland: 4 }, attacks: ['bite', 'web', 'summon'], summon: 'spider', trophy: 't2', power: 'p2', unlock: 'Кайло II — добування заліза' },
+  { id: 'b3', n: 'Гідра Трясовини', biome: 2, shape: 'hydra', size: 2.6, hp: 2400, dmg: 36, speed: 2.4, c1: 0x3d5a2a, c2: 0x8fae4a, eyes: 0xffee33, glow: 0x9cff3a, offer: { slime: 4 }, attacks: ['spit', 'sweep', 'spit'], trophy: 't3', power: 'p3', unlock: 'Кайло III — срібло і кристали' },
+  { id: 'b4', n: 'Ярл Інею', biome: 3, shape: 'biped', size: 4, hp: 3600, dmg: 46, speed: 4, c1: 0xbcd2e8, c2: 0x5d7da8, eyes: 0x9ff0ff, glow: 0x9ff0ff, weapon: 'axe', crown: true, offer: { iceheart: 3 }, attacks: ['shards', 'nova', 'melee'], trophy: 't4', power: 'p4', unlock: 'Кайло IV — обсидіан' },
+  { id: 'b5', n: 'Попелястий Змій', biome: 4, shape: 'serpent', size: 3, hp: 5200, dmg: 58, speed: 5, c1: 0x2a1410, c2: 0xff6a1a, eyes: 0xffdd33, glow: 0xff6a1a, offer: { obsidian: 5, totem: 2 }, attacks: ['breath', 'meteor', 'summon'], summon: 'beetle', trophy: 't5', power: 'p5', unlock: 'Перемога!' },
+];
+
+export const POWERS = {
+  p1: { n: 'Руна Вітру', i: '🌪️', d: 'Витривалість відновлюється вдвічі швидше', dur: 300, cd: 900 },
+  p2: { n: 'Руна Тіні', i: '🌑', d: '+35% швидкості руху', dur: 300, cd: 900 },
+  p3: { n: 'Руна Трясовини', i: '🐍', d: 'Імунітет до отрути, +2 HP/с', dur: 300, cd: 900 },
+  p4: { n: 'Руна Морозу', i: '🧊', d: '−40% отриманої шкоди, без холоду', dur: 300, cd: 900 },
+  p5: { n: "Руна Полум'я", i: '🔥', d: '+50% шкоди', dur: 300, cd: 900 },
+};
+
+export const DIFFS = {
+  peaceful: { n: 'Мирна', d: 'Вороги нападають лише у відповідь, без набігів', dmg: .5, hp: .75, raids: 0, death: 'keep', stars: 0, passive: true },
+  easy: { n: 'Легка', d: 'Слабші вороги, речі не губляться', dmg: .5, hp: .75, raids: .15, death: 'keep', stars: .03 },
+  normal: { n: 'Нормальна', d: 'Як задумано: могила з речами після смерті', dmg: 1, hp: 1, raids: .3, death: 'grave', stars: .08 },
+  hard: { n: 'Складна', d: 'Шкода ×1.5, HP ×1.5, частіші набіги та ★-вороги', dmg: 1.5, hp: 1.5, raids: .5, death: 'grave', stars: .18 },
+  hardcore: { n: 'Хардкор', d: 'Шкода ×2, HP ×2, речі після смерті зникають', dmg: 2, hp: 2, raids: .7, death: 'lose', stars: .25 },
+};
+
+export const QUALITY = {
+  ultra: { n: 'Ультра', pr: 2, ao: true, msaa: 4, shadow: 4096, shadowEvery: 1, grass: 90000, grassNearR: 24, grassFar: 70000, grassR: 64, view: 520, bloom: true },
+  high: { n: 'Висока', pr: 1.35, ao: false, msaa: 4, shadow: 2048, shadowEvery: 2, grass: 55000, grassNearR: 20, grassFar: 40000, grassR: 50, view: 430, bloom: true },
+  medium: { n: 'Середня', pr: 1.15, ao: false, msaa: 2, shadow: 2048, shadowEvery: 2, grass: 36000, grassNearR: 17, grassFar: 24000, grassR: 40, view: 340, bloom: true },
+  low: { n: 'Низька', pr: 1, ao: false, msaa: 0, shadow: 1024, shadowEvery: 3, grass: 18000, grassNearR: 14, grassFar: 10000, grassR: 30, view: 260, bloom: false },
+};
+export const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
