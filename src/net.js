@@ -86,7 +86,9 @@ function onData(from, d, viaHost) {
   if (net.role === 'host') { // relay guests' messages to the other guests
     if (d.t === 'join') { const r = remote(from); r.name = clean(d.name); const c = net.conns.get(from);
       c?.send({ ...c._hello(r.name), t: 'hello', hostName: net.name, you: from }); net.onEvent?.('join', r.name); send({ t: 'sys', text: `${r.name} приєднався` }, from); return; }
-    d.id = from; if (d.t === 's' || d.t === 'c') send(d, from);
+    if (d.t === 's' || d.t === 'c' || d.t === 'bye') { d.id = from; send(d, from); }
+    if (d.w) { send(d, from); net.onWorld?.(d, from); return; }
+    if (d.rq) { net.onWorld?.(d, from); return; } // guest -> host request (hit, summon, stun…)
     if (d.t === 'prog') { const r = net.remotes.get(from); if (r) net.onProgress?.(r.name, d.data); return; }
   }
   if (d.t === 's') {
@@ -95,8 +97,9 @@ function onData(from, d, viaHost) {
     if (d.sw > r.p.swingT + .05) { r.p.swingT = d.sw; r.p.swingDur = d.sd || .45; r.p.combo = d.cb || 0; }
     r.p.blocking = !!d.bl; if (d.rl > r.p.rollT + .05) r.p.rollT = d.rl;
     const eqKey = JSON.stringify(d.eq || {}); if (eqKey !== r.eqKey) { r.eqKey = eqKey; dressPlayer(r.model, d.eq || {}, EQUIP); }
-    if (d.day != null && net.role === 'guest') net.time = { day: d.day, t: d.tm };
+    if (d.day != null && net.role === 'guest') net.time = { day: d.day, t: d.tm, blood: !!d.bm };
     if (!r.seen) { r.seen = true; r.model.position.copy(r.target); }
+  } else if (d.w || d.rq || d.to) { if (net.role === 'guest') net.onWorld?.(d, from);
   } else if (d.t === 'c') { net.onChat?.(clean(d.n), String(d.text || '').slice(0, 200), colorOf(d.id || from)); }
   else if (d.t === 'sys') net.onChat?.(null, d.text);
   else if (d.t === 'bye') dropPeer(d.id || from, net.role === 'host');
@@ -128,6 +131,14 @@ export function chat(text) {
   send({ t: 'c', n: net.name, text, id: net.myId });
   net.onChat?.(net.name, text, COLORS[0]);
 }
+// shared world: w = broadcast op (everyone applies), rq = request to the host only, to = host -> one guest
+export function sendWorld(msg) { if (!net.role) return; msg.w = 1; send(msg); }
+export function sendHost(msg) { if (net.role !== 'guest') return; msg.rq = 1; send(msg); }
+export function sendTo(id, msg) { const c = net.conns.get(id); if (c?.open) { msg.to = id; c.send(msg); } }
+export function sendGuests(msg) { if (net.role === 'host') { msg.to = '*'; send(msg); } }
+// players the host's enemies can target
+export function players() { return [...net.remotes.values()].map(r => ({ id: r.id, pos: r.target, vel: r.vel, space: r.space, blocking: r.p.blocking, dead: r.hp <= 0 })); }
+export function hostSpace() { if (net.role !== 'guest') return null; const r = net.remotes.get(net.hostId); return r ? r.space : 'surface'; }
 // guest -> host: my character's progress, stored in the host's world save
 export function sendProgress(data) { if (net.role === 'guest') send({ t: 'prog', data }); }
 export function leave() { if (!net.role) return; send({ t: 'bye', id: net.myId }); setTimeout(dropAll, 50); }
@@ -142,10 +153,10 @@ export function update(dt, g) {
     sendT = 1 / SEND_HZ;
     const m = { t: 's', id: net.myId, n: net.name, x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2), f: +P.facing.toFixed(3), vx: +P.vel.x.toFixed(2), vz: +P.vel.z.toFixed(2), g: P.onGround ? 1 : 0,
       sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), eq: g.st.equip, sp: space, hp: +(P.hp / g.maxHp()).toFixed(2) };
-    if (net.role === 'host') { m.day = g.st.day; m.tm = +g.st.t.toFixed(5); }
+    if (net.role === 'host') { m.day = g.st.day; m.tm = +g.st.t.toFixed(5); m.bm = g.st.blood ? 1 : 0; }
     send(m);
   }
-  if (net.role === 'guest' && net.time) { const T = net.time; net.time = null; if (T.day !== g.st.day || Math.abs(T.t - g.st.t) > .002) { g.st.day = T.day; g.st.t = T.t; } }
+  if (net.role === 'guest' && net.time) { const T = net.time; net.time = null; if (T.day !== g.st.day || Math.abs(T.t - g.st.t) > .002) { g.st.day = T.day; g.st.t = T.t; } g.st.blood = T.blood; }
   const now = performance.now();
   for (const r of net.remotes.values()) {
     if (now - r.last > 15000) { dropPeer(r.id, net.role === 'host'); continue; }

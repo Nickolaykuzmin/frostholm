@@ -414,6 +414,7 @@ export function createBuilder(ctx) {
     g.traverse(o => { if (o.isMesh) o.userData.base = o.material; });
     group.add(g); g.updateMatrixWorld(true);
     const p = { id, g, x, y, z, rot, open: false, ...extra };
+    p.uid ||= Math.random().toString(36).slice(2, 10); // stable id for co-op sync
     p.top = y + TOP[id];
     p.maxHp = PIECE_HP[PIECES.find(d => d.id === id)?.mat] || 60; if (p.hp == null) p.hp = p.maxHp;
     g.userData.piece = p;
@@ -533,8 +534,8 @@ export function createBuilder(ctx) {
   function footprint(id, ri) { const pf = PREFABS[id], hw = ri % 2 ? pf.l : pf.w, hl = ri % 2 ? pf.w : pf.l, out = []; for (let u = -hw; u <= hw + .01; u += Math.max(1, hw / 2)) for (let v = -hl; v <= hl + .01; v += Math.max(1, hl / 2)) out.push([u, v]); return out; }
   function pieceAt(camera, player) { const a = aim(camera, player, 9); return a?.piece || null; }
 
-  function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}) })); }
-  function load(list) { for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}) }); solveStability(pieces); applyTint(); }
+  function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
+  function load(list) { for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
   return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { solveStability(pieces); applyTint(); }, serialize, load, get integrity() { return showIntegrity; } };
 }

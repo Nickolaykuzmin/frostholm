@@ -33,6 +33,7 @@ if (params.get('join')) {
     const id = 'coop' + hello.seed;
     slot = loadSlot(id) || { v: 2, id, name: `🤝 Світ гравця ${hello.hostName}`, seed: hello.seed, diff: hello.diff, dayLen: hello.dayLen, created: Date.now(), playTime: 0, fresh: true };
     if (hello.prog) Object.assign(slot, hello.prog, { fresh: false }); // character progress kept in the host's world
+    if (hello.world) Object.assign(slot, { removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests }); // the host's world: trees, buildings, chests
     Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen }); saveSlot(slot); mode = 'play';
   } catch (e) { alert('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }
 }
@@ -82,9 +83,16 @@ NET.net.onChat = (who, text, color) => {
   setTimeout(() => line.classList.add('old'), 14000);
   if (who && who !== NET.net.name) AU.sfx('ui');
 };
+// shared world: the game sends world changes through these
+function wireNet() {
+  const N = game.net; N.role = NET.net.role;
+  Object.assign(N, { send: NET.sendWorld, host: NET.sendHost, guests: NET.sendGuests, to: NET.sendTo, players: NET.players, hostSpace: NET.hostSpace });
+  game.netPrime();
+}
+NET.net.onWorld = (m, from) => game.onNet(m, from);
 NET.net.onEvent = (ev, name) => {
   if (ev === 'join') { UI.banner(`🤝 ${name} приєднався`, 'Enter — написати в чат', '#7fd8ff'); updateCoopChip(); }
-  if (ev === 'hostLeft') { UI.banner('🤝 Хост вийшов з гри', 'Ти граєш далі сам у своїй копії світу', '#ff9d7a'); updateCoopChip(); }
+  if (ev === 'hostLeft') { game.net.role = null; for (const e of game.enemies.slice()) if (e.remote) { scene.remove(e.g); game.enemies.splice(game.enemies.indexOf(e), 1); } UI.banner('🤝 Хост вийшов з гри', 'Ти граєш далі сам у своїй копії світу', '#ff9d7a'); updateCoopChip(); }
 };
 // friends' characters are saved inside the host's world
 const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'rested', 'spawn', 'graves', 'discovered', 'stats', 'ach'];
@@ -102,8 +110,8 @@ async function startHosting() {
   const name = settings.playerName || 'Вікінг';
   $('#coopInfo').innerHTML = '<div class="dim">Створюю код…</div>'; $('#coop').style.display = 'flex';
   try {
-    await NET.host(name, guest => ({ seed: slot.seed, diff: slot.diff, dayLen: slot.dayLen || 'normal', day: game.st.day, tm: game.st.t, x: game.P.pos.x, z: game.P.pos.z, prog: slot.coopGuests?.[guest] || null }));
-    showCoop(); updateCoopChip();
+    await NET.host(name, guest => ({ world: game.worldSnapshot(), seed: slot.seed, diff: slot.diff, dayLen: slot.dayLen || 'normal', day: game.st.day, tm: game.st.t, x: game.P.pos.x, z: game.P.pos.z, prog: slot.coopGuests?.[guest] || null }));
+    wireNet(); showCoop(); updateCoopChip();
   } catch (e) { $('#coopInfo').innerHTML = `<div class="warn">Не вдалося: ${e.message || e.type || e}</div>`; }
 }
 function showCoop() {
@@ -410,6 +418,7 @@ else {
   else { $('#clickToPlay').style.display = 'flex'; $('#clickToPlay').onclick = () => { $('#clickToPlay').style.display = 'none'; lock(); }; }
   world.updateChunks(game.P.pos.x, game.P.pos.z, Q.view);
 }
+if (hello) { wireNet(); game.netApplyEmpty(hello.world?.empty); }
 if (hello && !hello.prog?.player) { const P = game.P, x = hello.x + 2, z = hello.z + 2; P.pos.set(x, world.groundY(x, z) + .2, z); P.vel.set(0, 0, 0); world.updateChunks(x, z, Q.view); updateCoopChip(); }
 if (hello) { updateCoopChip(); UI.banner(`🤝 Ти в світі гравця ${hello.hostName}`, hello.prog ? 'Прогрес твого героя збережено в цьому світі · Enter — чат' : 'Enter або T — чат · Esc — меню', '#7fd8ff'); }
 window.NET = NET;
