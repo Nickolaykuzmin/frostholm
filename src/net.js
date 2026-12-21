@@ -7,6 +7,7 @@ import { EQUIP } from './config.js';
 const PREFIX = 'frostholm-v1-', CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_GUESTS = 3, SEND_HZ = 15;
 const VER = 2;               // bump when messages change: both players must run the same version
 const SILENCE = 12000;       // no data for this long = the connection is gone
+const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the world stands still meanwhile
 const LOADING = 90000;       // a friend who has just joined is still generating the world
 const RETRY_FOR = 120000;    // how long a guest tries to come back
 const VOLATILE = new Set(['s', 'en', 'coopworld', 'boat']); // only the newest one matters: skipped when the channel is clogged
@@ -143,7 +144,7 @@ async function connect(code, name) {
       if (d?.t === 'hello') {
         if (settled) return; settled = true; clearTimeout(t);
         net.conns.clear(); net.conns.set(conn.peer, conn);
-        Object.assign(net, { role: 'guest', code, name: d.yourName || name, peer, myId: peer.id, hostId: conn.peer, ready: false, queue: [], lastHost: performance.now() });
+        Object.assign(net, { role: 'guest', code, name: d.yourName || name, peer, myId: peer.id, hostId: conn.peer, ready: false, queue: [], lastHost: performance.now(), lastWorld: performance.now() });
         res(d); return;
       }
       if (net.conns.get(conn.peer) === conn) onData(conn.peer, d);
@@ -152,7 +153,7 @@ async function connect(code, name) {
   });
 }
 // the game is built (or re-synced): deliver what arrived in the meantime
-export function setReady() { net.ready = true; const q = net.queue; net.queue = []; for (const d of q) net.onWorld?.(d, net.hostId); }
+export function setReady() { net.ready = true; const q = net.queue; net.queue = []; for (const d of q) try { net.onWorld?.(d, net.hostId); } catch (e) { console.error('queued', d.t, e); } }
 let retryId = 0;
 async function lostHost() {
   if (net.role !== 'guest' || net.lost) return;
@@ -204,6 +205,7 @@ function onData(from, d) {
     r.seen = true;
   } else if (d.w || d.rq || d.to) {
     if (net.role !== 'guest') return;
+    if (d.t === 'coopworld') net.lastWorld = performance.now();
     if (net.ready) net.onWorld?.(d, from); else if (!VOLATILE.has(d.t)) net.queue.push(d); // still loading: keep the world changes for later
   } else if (d.t === 'c') { net.onChat?.(clean(d.n), String(d.text || '').slice(0, 200), colorOf(d.id || from)); }
   else if (d.t === 'sys') net.onChat?.(null, String(d.text || '').slice(0, 200));
@@ -258,7 +260,7 @@ export function update(dt, g) {
   if (!net.role) return;
   const now = performance.now(), gap = now - lastTick; lastTick = now;
   // this page itself was frozen (laptop sleep, heavy loading): that silence is ours, not the friends'
-  if (gap > 1500) { for (const r of net.remotes.values()) r.last += gap; net.lastHost += gap; }
+  if (gap > 1500) { for (const r of net.remotes.values()) r.last += gap; net.lastHost += gap; net.lastWorld += gap; }
   const P = g.P, D = g.dungeon(), space = D ? `${D.site.id}:${D.floor}:${D.heat}` : 'surface';
   sendT -= dt; fullT -= dt; pingT -= dt;
   if (sendT <= 0 && net.conns.size) {
@@ -271,7 +273,7 @@ export function update(dt, g) {
   }
   if (net.role === 'guest' && !net.lost) {
     if (pingT <= 0) { pingT = 2; send({ t: 'pi', ts: now }); }
-    if (now - net.lastHost > SILENCE) { lostHost(); return; }
+    if (now - net.lastHost > HOST_SILENCE) { lostHost(); return; }
   }
   for (const r of [...net.remotes.values()]) {
     if (net.role === 'host' && now - r.last > (r.seen ? SILENCE : LOADING)) { dropPeer(r.id, 'втратив зв’язок'); continue; }
@@ -282,6 +284,12 @@ export function update(dt, g) {
     r.p.swingT = Math.max(0, r.p.swingT - dt); r.p.rollT = Math.max(0, r.p.rollT - dt);
     animatePlayer(r.model, r.p, dt);
   }
+}
+// guest: why does the shared world stand still? null = it doesn't
+export function stall() {
+  if (net.role !== 'guest' || net.lost || !net.ready) return null;
+  const now = performance.now();
+  return now - net.lastHost > 2500 ? 'link' : now - net.lastWorld > 4000 ? 'host' : null;
 }
 // name tags, party list, map dots for the game's HUD
 export function labels() {

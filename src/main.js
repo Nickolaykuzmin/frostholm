@@ -69,10 +69,20 @@ const post = makePost(renderer, scene, camera, hideList, Q.msaa);
 renderer.shadowMap.autoUpdate = false; let frameN = 0;
 post.gtao.enabled = Q.ao; post.bloom.enabled = Q.bloom;
 
+// An error must never freeze the picture: keep going, tell the player once, and remember it for a bug report.
+const crashes = new Map();
+function crash(err, where) {
+  const msg = `${where}: ${err?.message || err}`, n = (crashes.get(msg) || 0) + 1; crashes.set(msg, n);
+  if (n > 1) return; // the same error can repeat every frame
+  console.error('[Frostholm]', where, err);
+  try { const l = JSON.parse(localStorage.fh_errors || '[]'); l.push({ at: new Date().toISOString(), msg, stack: String(err?.stack || '').slice(0, 1500), role: NET.net.role }); localStorage.fh_errors = JSON.stringify(l.slice(-10)); } catch { /* storage full */ }
+  UI.toast(`⚠️ Збій (${msg.slice(0, 90)}). Гра продовжується — надішли скриншот`, 'gold');
+}
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); crash(new Error('графіку скинуто, відновлюю'), 'webgl'); });
 const game = createGame({ renderer, scene, camera, world, post, sky, water, weather, grassRef, settings, slot });
 game.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 UI.init(game, world); UI.bindInv(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels()); UI.bindBlueprints(id => { closePanels(); game.selectBlueprint(id); }, () => closePanels());
-game.openPanel = openPanel; game.closePanels = () => closePanels();
+game.onCrash = crash; game.openPanel = openPanel; game.closePanels = () => closePanels();
 // hero look (each player gets a random one the first time, so friends don't look the same)
 if (!settings.look) { settings.look = randomLook(); saveSettings(settings); }
 function refreshLook() { applyLook(game.P.obj, settings.look); dressPlayer(game.P.obj, game.st.equip, EQUIP); NET.net.look = settings.look; }
@@ -103,7 +113,8 @@ NET.net.onEvent = (ev, name, back) => {
     $('#coopLost').style.display = 'flex'; updateCoopChip();
   }
   if (ev === 'back') { // name = the host's fresh hello
-    game.resync(name.world || {}); unfreeze(); wireNet(); updateCoopChip();
+    try { game.resync(name.world || {}); } catch (e) { crash(e, 'resync'); }
+    unfreeze(); wireNet(); updateCoopChip();
     UI.banner('🤝 Зв’язок відновлено', `Ти знову у світі гравця ${name.hostName}`, '#7fd8ff');
   }
   if (ev === 'hostLeft') { game.goSolo(); unfreeze(); UI.banner('🤝 Хост вийшов з гри', 'Ти граєш далі сам у своїй копії світу', '#ff9d7a'); updateCoopChip(); }
@@ -116,8 +127,8 @@ NET.net.onProgress = (name, data) => { if (!data || typeof data !== 'object') re
 function pushProgress() { if (NET.net.role === 'guest' && !NET.net.lost && !game.st.dead) { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }
 setInterval(pushProgress, 15000);
 addEventListener('beforeunload', pushProgress, { capture: true });
-function updateCoopChip() { const c = $('#coopChip'); c.style.display = NET.net.active ? '' : 'none'; c.textContent = NET.net.role === 'host' ? `🤝 Код: ${NET.net.code} · гравців ${NET.net.count}` : NET.net.lost ? '🔌 Зв’язок втрачено, перепідключаюсь…' : `🤝 У гостях · гравців ${NET.net.count}${NET.net.ping != null ? ` · ${NET.net.ping} мс` : ''}`; }
-setInterval(() => NET.net.active && updateCoopChip(), 2000);
+function updateCoopChip() { const c = $('#coopChip'); c.style.display = NET.net.active ? '' : 'none'; c.textContent = NET.net.role === 'host' ? `🤝 Код: ${NET.net.code} · гравців ${NET.net.count}` : NET.net.lost ? '🔌 Зв’язок втрачено, перепідключаюсь…' : NET.stall() === 'link' ? '⏳ Зв’язок із хостом переривається…' : NET.stall() === 'host' ? '⏳ Гра хоста не відповідає…' : `🤝 У гостях · гравців ${NET.net.count}${NET.net.ping != null ? ` · ${NET.net.ping} мс` : ''}`; }
+setInterval(() => NET.net.active && updateCoopChip(), 700);
 function openChat() { if (!NET.net.active) return; game.releaseKeys(); chatIn.style.display = 'block'; chatIn.value = ''; chatIn.focus(); chatLog.classList.add('open'); }
 function closeChat() { chatIn.style.display = 'none'; chatIn.blur(); chatLog.classList.remove('open'); }
 chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') { NET.chat(chatIn.value); closeChat(); } if (e.code === 'Escape') { e.preventDefault(); closeChat(); } });
@@ -425,10 +436,10 @@ let capAcc = 0, capLast = performance.now();
 function simulate(dt) {
   lastSim = performance.now();
   const gdt = game.scaleDt(dt), P = game.P, wait = mode === 'play' && $('#clickToPlay').style.display === 'flex' && [P.hp, P.st]; // not in yet: don't freeze, drown or starve
-  NET.update(dt, game);
-  if (DEMO) { const t = game.st.t; game.update(gdt); game.st.t = t; } else game.update(gdt);
+  try { NET.update(dt, game); } catch (e) { crash(e, 'network'); }
+  try { if (DEMO) { const t = game.st.t; game.update(gdt); game.st.t = t; } else game.update(gdt); } catch (e) { crash(e, 'update'); }
   if (wait && !game.st.dead) [P.hp, P.st] = wait;
-  game.updateVisuals(gdt);
+  try { game.updateVisuals(gdt); } catch (e) { crash(e, 'visuals'); }
 }
 // Browsers stop requestAnimationFrame in a hidden or covered window. In co-op that would freeze the enemies, the time
 // and our hero for everybody, so a worker timer (not throttled) keeps the world running, just without drawing.

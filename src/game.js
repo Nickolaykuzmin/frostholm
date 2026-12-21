@@ -788,7 +788,9 @@ export function createGame(ctx) {
   function updateEnemies(dt) {
     const night = isNight(), fires = piecesOf('fire');
     for (let i = enemies.length - 1; i >= 0; i--) {
-      const e = enemies[i], p = e.g.position, def = e.def;
+      const e = enemies[i]; if (!e) continue; // several foes can die within one step
+      try {
+      const p = e.g.position, def = e.def;
       if (e.remote) { replicaStep(e, dt); continue; }
       e.life += dt;
       const T = pickTarget(e);
@@ -844,8 +846,8 @@ export function createGame(ctx) {
               else if (!e.atk.done && e.atkT >= e.atk.wind) {
                 e.atk.done = true;
                 if (e.atk.k === 'melee' && d < 2 + e.size * .7) hurtT(T, e.dmg, p, { melee: true, enemy: e, poison: def.poison });
-                if (e.atk.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, 3.2 * e.size / 2, T => hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
-                if (e.atk.k === 'ranged') shoot(p.clone().add(new V3(0, 1.2 * e.size, 0)).addScaledVector(toP, .8), T.pos.clone().add(new V3(0, 1, 0)).addScaledVector(T.vel, .3), { ...def.proj, dmg: e.dmg, arc: def.shape === 'golem', aoe: def.shape === 'golem' ? 2.2 : 0 });
+                if (e.atk?.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, 3.2 * e.size / 2, T => hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
+                if (e.atk?.k === 'ranged') shoot(p.clone().add(new V3(0, 1.2 * e.size, 0)).addScaledVector(toP, .8), T.pos.clone().add(new V3(0, 1, 0)).addScaledVector(T.vel, .3), { ...def.proj, dmg: e.dmg, arc: def.shape === 'golem', aoe: def.shape === 'golem' ? 2.2 : 0 });
               }
               if (e.atk && e.atk.k !== 'charge' && e.atk.k !== 'leap' && e.atkT > e.atk.wind + .35) { e.atk = null; e.cd = def.atk === 'slam' ? 2.6 : def.atk === 'ranged' ? rand(2, 3) : rand(1, 1.7); }
             } else {
@@ -889,8 +891,15 @@ export function createGame(ctx) {
       e.netSp = dir && sp ? sp : 0; e.netAtk = atkK;
       animateCreature(e.g, dt, dir && sp ? sp : 0, atkK, clock);
       if (def.shape === 'serpent') { e.trail.unshift(p.clone()); if (e.trail.length > 70) e.trail.pop(); updateSerpentTrail(e.g, e.trail); }
+      } catch (err) { // one broken foe must not stop the whole game: report it, and remove it if it keeps failing
+        crash(err, `enemy ${e.type}`);
+        if ((e.errs = (e.errs || 0) + 1) > 20 && !e.tame && !e.bossDef) { if (e.remote) dropReplica(e.nid, false); else { scene.remove(e.g); const k = enemies.indexOf(e); if (k >= 0) enemies.splice(k, 1); } }
+      }
     }
   }
+  // Each part of the frame runs on its own, so an error in one of them never freezes the rest.
+  const crash = (err, where) => game.onCrash ? game.onCrash(err, where) : console.error(where, err);
+  const safe = (where, fn, dt) => { try { fn(dt); } catch (err) { crash(err, where); } };
   const qbuf = [], tmpV = new V3(), emptyBushes = new Set();
 
   function updateProjectiles(dt) {
@@ -2530,8 +2539,8 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    updateFeatures(dt); updateDungeon(dt); netTick(dt); updateWear(dt); updateDefense(dt);
-    updateEnemies(dt); updateProjectiles(dt);
+    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt);
+    safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt);
     if (raid && raid.waves > 0) { raid.nextWave -= dt; if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); }
     for (const r of emptyBushes) { r.regrow -= dt; if (r.regrow <= 0) { world.setBush(r, true); emptyBushes.delete(r); } }
@@ -2539,7 +2548,7 @@ export function createGame(ctx) {
     if (tSlow <= 0) {
       tSlow = .5;
       const b = D ? P.biome : world.biomeAt(P.pos.x, P.pos.z);
-      checkQuest(); checkStory(); checkAch(); st.comfortNow = comfortAt(); updateIslands();
+      safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); safe('islands', updateIslands);
       if (b !== P.biome || P.lastBiome < 0) {
         if (P.lastBiome >= 0) { tSpawn = Math.max(tSpawn, 20); // breathing room after entering a new biome
           const ready = st.bosses.size + 1; if (BIOMES[b].tier > ready) UI.toast(`⚠️ ${BIOMES[b].name} — небезпечний край (рівень ${BIOMES[b].tier}). Спершу переможи боса попереднього біому й зроби краще спорядження.`); }
