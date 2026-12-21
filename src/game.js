@@ -593,20 +593,19 @@ export function createGame(ctx) {
   }
 
   // ---------- enemies ----------
-  // How much stronger foes have become: many small steps from days, barrows, challenges and bosses. 0 at the start, 1 (HP x2, damage x1.45) at most.
-  function threat() {
-    let barrows = 0, heat = 0;
-    for (const id of st.cleared) if (id[0] === 'd') { barrows++; heat += dHeat(id); }
-    return Math.min(1, Math.min(.25, Math.max(0, st.day - 1) * .008) + Math.min(.35, barrows * .04) + Math.min(.15, heat * .015) + Math.min(.4, st.bosses.size * .07));
+  // How much stronger foes are than their base stats. Only the place matters, never the day, the bosses or the barrows cleared:
+  // the biome's tier and the distance from the starting shore. 0 at home, .5 (HP x1.5, damage x1.2) at most.
+  function threat(x, z) {
+    return .05 * (BIOMES[world.biomeAt(x, z)].tier - 1) + .3 * clamp((Math.hypot(x, z) - 150) / 550, 0, 1);
   }
   function spawnEnemy(type, x, z, o = {}) {
     const def = ENEMIES[type];
-    let stars = o.stars ?? (Math.random() < diff.stars * (isNight() ? 1.6 : 1) * (st.blood ? 2.5 : 1) * (1 + st.bosses.size * .15) ? (Math.random() < .3 ? 2 : 1) : 0);
+    let stars = o.stars ?? (Math.random() < diff.stars * (isNight() ? 1.6 : 1) * (st.blood ? 2.5 : 1) * (o.dungeon ? 1 : 1 + threat(x, z)) ? (Math.random() < .3 ? 2 : 1) : 0);
     const size = (o.size || def.size) * (1 + stars * .1);
     const g = makeCreature(def, size);
     g.position.set(x, gY(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
-    // Biome tiers do most of the work; threat() adds slow pressure on top. Barrows have their own tier and floor scaling, so they take half.
-    const hostileK = def.beh === 'hostile' || o.dungeon ? 1 + threat() * (o.dungeon ? .5 : 1) : 1;
+    // Biome tiers do most of the work; threat() adds a little with distance. Barrows have their own tier and floor scaling.
+    const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + threat(x, z) : 1;
     const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
     const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
     const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .45), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
@@ -1189,11 +1188,12 @@ export function createGame(ctx) {
   }
 
   // ---------- building glue ----------
-  function availablePieces() { return PIECES.filter(p => !p.prefab && !p.hidden && (!p.req || st.bosses.has(p.req))); }
+  function availablePieces() { return PIECES.filter(p => !p.prefab && !p.hidden && (!p.req || st.bosses.has(p.req))).sort((a, b) => GROUPS.indexOf(rgroup(a)) - GROUPS.indexOf(rgroup(b))); }
   function selectBlueprint(id) {
     const def = PIECES.find(p => p.id === id); if (!def) return;
     if (def.req && !st.bosses.has(def.req)) return UI.toast('Відкриється після першого боса');
-    st.blueprint = id; st.buildMode = true; builder.setIntegrityView(true); AU.sfx('ui');
+    if (def.prefab) st.blueprint = id; else { st.blueprint = null; st.pieceIdx = availablePieces().findIndex(p => p.id === id); }
+    st.buildMode = true; builder.setIntegrityView(true); AU.sfx('ui');
   }
   let plan = null, planOk = null;
   function updateBuild() {
@@ -1204,7 +1204,7 @@ export function createGame(ctx) {
     planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 40));
     builder.showGhost(plan, planOk.ok);
     const aimP = builder.pieceAt(camera, P);
-    UI.buildbar(list, st.blueprint ? -1 : st.pieceIdx, planOk, costStr, st.blueprint ? `📐 Креслення: ${def.icon} ${def.n} (${def.size})` : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '', st.blueprint ? def : null);
+    UI.buildbar({ list, idx: st.blueprint ? -1 : st.pieceIdx, cur: def, ok: planOk, group: rgroup, groups: GROUPS, thumb: pieceThumb, stock }, st.blueprint ? '' : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '');
   }
   function placePiece() {
     if (!plan || !planOk?.ok) { if (planOk) UI.toast(planOk.why); return; }
@@ -1356,9 +1356,9 @@ export function createGame(ctx) {
     if (st.buildMode && (e.code === 'KeyZ' || e.code === 'ArrowLeft')) st.pieceIdx--;
     if (st.buildMode && (e.code === 'KeyC' || e.code === 'ArrowRight')) st.pieceIdx++;
     if (st.buildMode && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) { // jump between categories
-      const list = availablePieces(), n = list.length, cur = ((st.pieceIdx % n) + n) % n, cats = [...new Set(list.map(p => p.cat))];
-      const ci = (cats.indexOf(list[cur].cat) + (e.code === 'ArrowDown' ? 1 : cats.length - 1)) % cats.length;
-      st.pieceIdx = list.findIndex(p => p.cat === cats[ci]);
+      const list = availablePieces(), n = list.length, cur = ((st.pieceIdx % n) + n) % n, cats = [...new Set(list.map(rgroup))];
+      const ci = (cats.indexOf(rgroup(list[cur])) + (e.code === 'ArrowDown' ? 1 : cats.length - 1)) % cats.length;
+      st.pieceIdx = list.findIndex(p => rgroup(p) === cats[ci]);
     }
     if (e.code === 'KeyX' && st.buildMode) { if (keys.ShiftLeft || keys.ShiftRight) demolishAll(); else demolish(); }
     if (e.code === 'KeyT' && st.buildMode) repair();
@@ -1368,7 +1368,7 @@ export function createGame(ctx) {
     if (e.code === 'KeyQ' && !st.buildMode) usePower();
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = +e.code.slice(5), n = d === 0 ? 9 : d - 1;
-      if (st.buildMode) { st.pieceIdx = n; }
+      if (st.buildMode) { const list = availablePieces(), g = rgroup(list[st.pieceIdx % list.length] || list[0]), i = list.findIndex(p => rgroup(p) === g) + n; if (list[i] && rgroup(list[i]) === g) st.pieceIdx = i; } // the number on the card
       else if (n < 9) { const hb = hotbar(); if (hb[n]) { st.equip.weapon = hb[n]; dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty(); } }
     }
   }
@@ -1385,7 +1385,7 @@ export function createGame(ctx) {
   // ---------- radial build menu: hold Q, aim, release to apply ----------
   // radial groups are finer than PIECES.cat so no ring is crowded
   const RGROUP = { floor: 'Каркас', pillar: 'Каркас', beam: 'Каркас', roof: 'Каркас', gable: 'Каркас', spire: 'Каркас', stairs: 'Каркас', wall: 'Стіни', halfwall: 'Стіни', window: 'Стіни', door: 'Стіни', fence: 'Стіни', table: 'Декор', stool: 'Декор' };
-  const rgroup = p => RGROUP[p.id] || p.cat;
+  const rgroup = p => RGROUP[p.id] || p.cat, GROUPS = ['Каркас', 'Стіни', 'Камінь', 'Оборона', 'Ремесло', 'Декор'];
   const radialLast = {};
   let radial = null;
   function radialData() {
@@ -2684,7 +2684,7 @@ export function createGame(ctx) {
     if (diff.raids <= 0 || raid || D) return;
     const base = builder.pieces.find(p => (p.id === 'bench' || p.id === 'fire') && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 45);
     if (!base || Math.random() > diff.raids * (.55 + st.bosses.size * .15) || st.day < 2) return;
-    const tier = clamp(st.bosses.size + 1, 1, 5);
+    const tier = Math.min(st.bosses.size + 1, BIOMES[world.biomeAt(base.x, base.z)].tier + 1, 5); // raiders fit the place where the base stands
     raid = { base, tier, waves: st.day < 5 ? 1 : 2, nextWave: 25, left: 0, first: true }; // time to run home, shut the gate and light the pits
     AU.sfx('howl', { wet: .6 }); setTimeout(() => AU.sfx('roar', { vol: .5 }), 1200);
     UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[tier - 1].name}) будуть біля бази за 25 секунд. Зачиняй браму!`, '#ff7a5e');
@@ -2844,7 +2844,7 @@ export function createGame(ctx) {
     spawnEnemy, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = P.charging = false; P.chargeT = 0; if (radial) closeRadial(false); }, world, explored: () => st.explored,
-    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
+    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, buildGroups: GROUPS, pieceThumb, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
     _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,

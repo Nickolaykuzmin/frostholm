@@ -113,18 +113,17 @@ export function labels(list, camera) {
 }
 
 // ---------- build bar ----------
-export function buildbar(list, idx, ok, costStr, aimInfo = '', curOverride = null) {
+const costChips = (cost, stock) => Object.entries(cost).map(([k, n]) => `<span class="chip ${stock(k) >= n ? 'got' : 'nope'}" title="${ITEMS[k].n}">${icon(k, 18)} ${stock(k) >= n ? n : `${stock(k)}/${n}`}</span>`).join('');
+export function buildbar(d, aimInfo = '') {
   const b = $('#buildbar');
-  if (!list) { b.style.display = 'none'; b._h = null; return; }
+  if (!d) { b.style.display = 'none'; b._h = null; return; }
   b.style.display = 'block';
-  let cat = null, html = '<div class="bbrow">';
-  list.forEach((p, i) => {
-    if (p.cat !== cat) { cat = p.cat; html += `<span class="bcat">${cat}</span>`; }
-    html += `<span class="bpc${i === idx ? ' sel' : ''}" data-i="${i}">${i < 10 ? `<b>${(i + 1) % 10}</b>` : ''}${p.n}</span>`;
-  });
-  const cur = curOverride || list[idx];
-  html += `</div><div class="binfo"><span class="bname">${cur.n}</span> <span class="bcost">${costStr(cur.cost)}</span> <span class="${ok?.ok ? 'bok' : 'bbad'}">${ok?.ok ? '✓ ЛКМ — поставити' + (ok.sup != null && ok.sup < .99 ? ` · міцність ${Math.round(ok.sup * 100)}%` : '') : '✕ ' + (ok?.why || '')}</span></div>
-    <div class="bkeys">${aimInfo ? `<span class="bok">${aimInfo}</span> · ` : ''}<b>Q</b> — відкрити / підтвердити радіальне меню · V — готові будівлі · Z / C або ← → — деталь · ↑ ↓ — розділ · R — поворот · X — розібрати · Shift+X — знести будову · T — ремонт · B — вийти</div>`;
+  const { list, idx, cur, ok } = d, g = idx < 0 ? null : d.group(cur), first = list.findIndex(p => d.group(p) === g);
+  let html = `<div class="btabs">${d.groups.filter(c => list.some(p => d.group(p) === c)).map(c => `<span class="${c === g ? 'sel' : ''}">${c}</span>`).join('')}<span class="${g ? '' : 'sel'}">📐 Готові <b>V</b></span></div>`;
+  if (g) html += `<div class="bcards">${list.map((p, i) => d.group(p) !== g ? '' : `<div class="bcard${i === idx ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${i - first < 10 ? `<b>${(i - first + 1) % 10}</b>` : ''}<img src="${d.thumb(p.id)}"><span>${p.n}</span></div>`).join('')}</div>`;
+  html += `<div class="binfo">${g ? '' : `<img src="${d.thumb(cur.id)}">`}<div><span class="bname">${cur.n}</span>${cur.size ? ` <span class="bps">${cur.size}</span>` : ''} ${costChips(cur.cost, d.stock)}${cur.d ? `<div class="bpd">${cur.d}</div>` : ''}</div>
+    <span class="bstate ${ok?.ok ? 'bok' : 'bbad'}">${ok?.ok ? '✓ ЛКМ — поставити' + (ok.sup != null && ok.sup < .99 ? ` · міцність ${Math.round(ok.sup * 100)}%` : '') : '✕ ' + (ok?.why || 'Наведи на місце для будівлі')}</span></div>
+    <div class="bkeys">${aimInfo ? `<span class="bok">${aimInfo}</span>` : ''}<span><b>Z</b><b>C</b> деталь</span><span><b>↑</b><b>↓</b> розділ</span><span><b>Q</b> коло</span><span><b>R</b> поворот</span><span><b>X</b> розібрати</span><span><b>⇧X</b> знести все</span><span><b>T</b> ремонт</span><span><b>B</b> вийти</span></div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
 }
 
@@ -456,18 +455,22 @@ export function bindChar(close) {
 }
 
 // ---------- blueprint catalog ----------
-export function renderBlueprints(PIECES, costFmt) {
-  const st = G.st;
-  const cards = PIECES.filter(p => p.prefab).map(p => {
-    const locked = p.req && !st.bosses.has(p.req), can = G.canPay(p.cost);
-    const cost = Object.entries(p.cost).map(([k, n]) => `<span class="chip ${G.stock(k) >= n ? 'got' : 'nope'}" title="${ITEMS[k].n}: є ${G.stock(k)}">${icon(k, 18)} ${n}</span>`).join(' ');
-    return `<div class="bp${locked ? ' locked' : ''}${can && !locked ? ' can' : ''}" data-bp="${p.id}"><div class="bpi">${p.icon}</div><b>${p.n}</b><small class="bps">${p.size}</small><div class="bpd">${p.d}</div><div class="bpc2">${locked ? '🔒 після першого боса' : cost}</div></div>`;
-  }).join('');
-  $('#blue .inner').innerHTML = `<button class="close">✕</button><h2>📐 Готові будівлі</h2><div class="hint">Вибери креслення — з'явиться привид будівлі. Наведи на рівне місце, R — повернути, ЛКМ — поставити. Деревá під будовою прибираються самі. Потрібен верстак поруч.</div><div class="bpgrid">${cards}</div>`;
+let BT = '', BP = null; // open tab ('' = whole buildings), all pieces
+export function renderBlueprints(PIECES) {
+  BP = PIECES; const st = G.st, open = p => !p.req || st.bosses.has(p.req);
+  const items = PIECES.filter(p => BT ? !p.prefab && !p.hidden && G.rgroup(p) === BT : p.prefab);
+  const cards = items.map(p => `<div class="bp${open(p) ? '' : ' locked'}${open(p) && G.canPay(p.cost) ? ' can' : ''}" data-bp="${p.id}"><img class="bpi3" data-th="${p.id}"><b>${p.n}</b>${p.size ? `<small class="bps">${p.size}</small>` : ''}<div class="bpd">${p.d || ''}</div><div class="bpc2">${open(p) ? costChips(p.cost, G.stock) : '🔒 після першого боса'}</div></div>`).join('');
+  $('#blue .inner').innerHTML = `<button class="close">✕</button><h2>🔨 Будівництво</h2><div class="btabs">${['', ...G.buildGroups].map(c => `<button data-bt="${c}" class="${c === BT ? 'sel' : ''}">${c || '📐 Готові будівлі'}</button>`).join('')}</div>
+    <div class="hint">Зелена рамка — ресурсів вистачає. Вибери, наведи на місце, <b>R</b> — повернути, ЛКМ — поставити. Поруч потрібен верстак.</div><div class="bpgrid">${cards}</div>`;
+  // the pictures are drawn one per frame, so the window opens at once
+  const imgs = [...document.querySelectorAll('#blue [data-th]')];
+  const next = () => { const m = imgs.shift(); if (!m?.isConnected) return; m.src = G.pieceThumb(m.dataset.th); setTimeout(next, 0); };
+  next();
 }
 export function bindBlueprints(pick, close) {
   $('#blue').addEventListener('click', e => {
     if (e.target.closest('.close')) return close();
+    const t = e.target.closest('[data-bt]'); if (t) { BT = t.dataset.bt; return renderBlueprints(BP); }
     const c = e.target.closest('[data-bp]'); if (c && !c.classList.contains('locked')) pick(c.dataset.bp);
   });
 }

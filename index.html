@@ -133,10 +133,15 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 .elab .en { font: 600 12px Inter; text-shadow: 0 1px 3px #000; white-space: nowrap; } .elab .en.star { color: var(--gold); }
 .elab .eb { width: 70px; height: 5px; margin: 2px auto 0; border-radius: 3px; background: rgba(0, 0, 0, .6); overflow: hidden; } .elab .eb i { display: block; height: 100%; background: #e5483a; }
 .float { position: absolute; left: 0; top: 0; font: 800 18px Inter; text-shadow: 0 2px 4px #000; will-change: transform; }
-#buildbar { display: none; position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); max-width: 92vw; padding: 10px 14px; }
-.bbrow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.bcat { font: 700 10px Cinzel; color: var(--gold); margin: 0 4px 0 8px; letter-spacing: .1em; }
-.bpc { padding: 4px 9px; border-radius: 8px; background: rgba(255, 255, 255, .06); font-size: 12px; } .bpc b { color: var(--dim); margin-right: 4px; font-size: 10px; }
+#buildbar { display: none; position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: max-content; max-width: min(92vw, 680px); padding: 10px 14px; }
+.btabs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-bottom: 8px; }
+.btabs > * { padding: 4px 12px; border: 1px solid transparent; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--dim); font: 600 12px Inter; } .btabs b { color: var(--gold); }
+.btabs .sel { background: rgba(255,210,122,.2); border-color: var(--gold); color: var(--gold); } #blue .btabs { justify-content: flex-start; margin: 10px 0; } #blue .btabs button { padding: 7px 14px; font-size: 13px; cursor: pointer; }
+.bcards { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.bcard { position: relative; width: 76px; padding: 4px 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05); text-align: center; font-size: 11px; line-height: 1.15; }
+.bcard img { display: block; width: 46px; height: 46px; margin: 0 auto 2px; } .bcard b { position: absolute; left: 6px; top: 3px; font-size: 10px; color: var(--dim); }
+.bcard.no { opacity: .5; } .bcard.sel { opacity: 1; border-color: var(--gold); background: rgba(255,210,122,.18); }
+.bpi3 { width: 100%; height: 120px; object-fit: contain; } .bp .bps { margin: 0; }
 #radial { display: none; position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 30; pointer-events: none; }
 #radial > div { position: absolute; transform: translate(-50%, -50%); }
 #radial .rdisc { left: 0; top: 0; width: 600px; height: 600px; border-radius: 50%; background: radial-gradient(circle, rgba(10,16,12,.78) 0 24%, rgba(10,16,12,.7) 25% 45%, rgba(10,16,12,.6) 46% 100%); box-shadow: 0 0 0 1px rgba(255,210,122,.25) inset; }
@@ -151,8 +156,8 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #radial .rmid span { color: var(--dim); font-size: 11px; }
 #radial .rcur { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #000; }
 .bpc.sel { background: rgba(255, 210, 122, .22); outline: 1px solid var(--gold); }
-.binfo { margin-top: 8px; font-size: 13px; } .bname { font-weight: 700; } .bok { color: #8fe39a; } .bbad { color: #ff7a5e; }
-.bkeys { color: var(--dim); font-size: 11px; margin-top: 4px; }
+.binfo { margin-top: 10px; font-size: 13px; display: flex; align-items: center; gap: 12px; } .binfo > img { width: 64px; height: 64px; } .binfo .chip { margin-left: 4px; } .bstate { margin-left: auto; font-weight: 700; white-space: nowrap; } .bname { font-weight: 700; } .bok { color: #8fe39a; } .bbad { color: #ff7a5e; }
+.bkeys { color: var(--dim); font-size: 11px; margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; } .bkeys b { display: inline-block; min-width: 16px; padding: 0 4px; margin-right: 3px; border-radius: 4px; background: rgba(255,255,255,.12); color: var(--txt); text-align: center; }
 #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s; z-index: 20; } #fade.on { opacity: 1; }
 .panel { display: none; position: fixed; inset: 0; z-index: 25; align-items: center; justify-content: center; background: rgba(4, 6, 10, .45); }
 .panel > .inner, .panel > .glass { position: relative; max-height: 88vh; overflow: auto; padding: 22px 26px; }

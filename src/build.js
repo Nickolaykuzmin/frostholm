@@ -276,7 +276,7 @@ let thumbR = null, thumbS = null, thumbC = null; const thumbCache = {};
 export function pieceThumb(id) {
   if (thumbCache[id]) return thumbCache[id];
   if (!thumbR) {
-    thumbR = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); thumbR.setSize(96, 96);
+    thumbR = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); thumbR.setSize(192, 192);
     thumbS = new THREE.Scene(); thumbS.add(new THREE.HemisphereLight(0xfff4e0, 0x404858, 2.2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 5, 4); thumbS.add(sun);
     thumbC = new THREE.PerspectiveCamera(30, 1, .1, 100);
@@ -285,7 +285,8 @@ export function pieceThumb(id) {
   const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 1;
   const dir = new THREE.Vector3(1, .8, 1.3).normalize(); thumbC.position.copy(c).addScaledVector(dir, r / Math.sin(15 * Math.PI / 180) * 1.05); thumbC.lookAt(c);
   thumbR.render(thumbS, thumbC); thumbS.remove(m);
-  return thumbCache[id] = thumbR.domElement.toDataURL();
+  const raw = atob(thumbR.domElement.toDataURL().split(',')[1]); // a short blob: link; the menus compare their HTML every frame
+  return thumbCache[id] = URL.createObjectURL(new Blob([Uint8Array.from(raw, c => c.charCodeAt(0))], { type: 'image/png' }));
 }
 
 // a wall of five boxes becomes two meshes with shared geometry: big buildings stay cheap to draw
