@@ -544,21 +544,23 @@ export function createGame(ctx) {
   }
 
   // ---------- enemies ----------
+  // How much stronger foes have become: many small steps from days, barrows, challenges and bosses. 0 at the start, 1 (HP x2, damage x1.45) at most.
+  function threat() {
+    let barrows = 0, heat = 0;
+    for (const id of st.cleared) if (id[0] === 'd') { barrows++; heat += dHeat(id); }
+    return Math.min(1, Math.min(.25, Math.max(0, st.day - 1) * .008) + Math.min(.35, barrows * .04) + Math.min(.15, heat * .015) + Math.min(.4, st.bosses.size * .07));
+  }
   function spawnEnemy(type, x, z, o = {}) {
     const def = ENEMIES[type];
     let stars = o.stars ?? (Math.random() < diff.stars * (isNight() ? 1.6 : 1) * (st.blood ? 2.5 : 1) * (1 + st.bosses.size * .15) ? (Math.random() < .3 ? 2 : 1) : 0);
     const size = (o.size || def.size) * (1 + stars * .1);
     const g = makeCreature(def, size);
     g.position.set(x, gY(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
-    // Gentle long-term pressure, with a small milestone bump after each boss.
-    // Biome tiers still do most of the work, so long saves stay challenging
-    // without turning ordinary enemies into damage sponges.
-    const hostileK = def.beh === 'hostile' && !o.dungeon
-      ? 1 + Math.min(.2, Math.max(0, st.day - 1) * .006) + Math.min(.2, st.bosses.size * .04)
-      : 1;
+    // Biome tiers do most of the work; threat() adds slow pressure on top. Barrows have their own tier and floor scaling, so they take half.
+    const hostileK = def.beh === 'hostile' || o.dungeon ? 1 + threat() * (o.dungeon ? .5 : 1) : 1;
     const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
     const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
-    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .6), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
+    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .45), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
     if (stars > 0 && !o.dungeon && !o.replica && def.beh === 'hostile' && Math.random() < .6) {
       e.affix = pick(['swift', 'tough', 'vampire', 'burning']);
       if (e.affix === 'tough') { e.hp *= 1.6; e.maxHp *= 1.6; } if (e.affix === 'burning') e.dmg *= 1.35;
@@ -1682,7 +1684,7 @@ export function createGame(ctx) {
   function guardianDown(fromNet) {
     const id = fromNet ? fromNet.id : D.site.id, h = fromNet ? fromNet.h : D.heat, floors = fromNet ? fromNet.floors : D.floors, tier = fromNet ? fromNet.tier : D.site.tier;
     if (!fromNet && NW.role) NW.send({ t: 'dclear', id, h, floors, tier });
-    if (!st.cleared.has(id)) { st.cleared.add(id); heroXp(25 + 15 * floors); UI.banner('✔ Курган підкорено', `Страж повалений. Тепер тут відкрито Виклик ★ — ворожі зірки й кращий лут`, '#7fe08a'); }
+    if (!st.cleared.has(id)) { st.cleared.add(id); heroXp(25 + 15 * floors); UI.banner('✔ Курган підкорено', `Страж повалений. Тепер тут відкрито Виклик ★ — ворожі зірки й кращий лут`, '#7fe08a'); UI.toast('⚔️ Вороги у світі стали трохи сильнішими'); }
     else if (h > dHeat(id)) { (st.flags.dheat ||= {})[id] = h; give('coin', 40 * h * tier); heroXp(60 * h); UI.banner(`🏆 Виклик ${'★'.repeat(h)} пройдено!`, h < 3 ? `Відкрито Виклик ${'★'.repeat(h + 1)}` : 'Курган скорено повністю', '#ffd27a'); }
   }
   function dungeonInteract(res) {
