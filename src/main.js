@@ -125,6 +125,7 @@ function showCoop() {
   $('#coopInfo').innerHTML = `<div class="code">${NET.net.code}</div>
     <div>Скажи другові цей код: він відкриває гру → «🤝 Приєднатися до друга» → вводить код.</div>
     <div class="dim">Або посилання: <code>${link}</code></div>
+    ${['localhost', '127.0.0.1', '::1'].includes(location.hostname) ? '<div class="warn">Гра відкрита лише на цьому пристрої. Для кооперативу обом потрібне посилання на опубліковану HTTPS версію гри; localhost-посилання другові не працюватиме.</div>' : ''}
     <div class="dim">Гравців зараз: ${NET.net.count} з 4. Гра не стає на паузу, поки ти в меню.</div>`;
 }
 

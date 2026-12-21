@@ -44,14 +44,28 @@ export async function host(name, getHello) {
   Object.assign(net, { role: 'host', code, name, peer, myId: peer.id });
   peer.on('connection', conn => {
     log('connection', conn.peer, conn.open);
+    const greet = guestName => {
+      const r = remote(conn.peer); r.name = clean(guestName); conn._pendingJoin = null;
+      try {
+        conn.send({ ...getHello(r.name), t: 'hello', hostName: net.name, you: conn.peer });
+        net.onEvent?.('join', r.name); send({ t: 'sys', text: `${r.name} приєднався` }, conn.peer);
+      } catch (e) { log('hello failed', e?.message || String(e)); conn.close(); dropPeer(conn.peer, false); }
+    };
     const onOpen = () => {
       log('open', conn.peer);
       if (conn._fhOpen) return; conn._fhOpen = true;
       if (net.conns.size >= MAX_GUESTS) { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 300); return; }
-      net.conns.set(conn.peer, conn); conn._hello = getHello;
+      net.conns.set(conn.peer, conn);
+      if (conn._pendingJoin) greet(conn._pendingJoin);
     };
     conn.on('open', onOpen); if (conn.open) onOpen();
-    conn.on('data', d => onData(conn.peer, d, true));
+    conn.on('data', d => {
+      if (d?.t === 'join') {
+        if (net.conns.get(conn.peer) !== conn) { conn._pendingJoin = d.name; return; }
+        greet(d.name); return;
+      }
+      onData(conn.peer, d, true);
+    });
     conn.on('close', () => dropPeer(conn.peer, true));
     conn.on('error', e => { log('conn error', String(e?.type || e)); dropPeer(conn.peer, true); });
   });
@@ -61,20 +75,30 @@ export async function host(name, getHello) {
 
 // ---------- guest ----------
 export async function join(code, name) {
+  code = String(code || '').trim().toUpperCase();
+  if (!/^[A-HJ-NP-Z2-9]{4}$/.test(code)) throw new Error('Код має містити 4 символи (без I, O, 0 та 1).');
   const Peer = await loadPeer();
   const peer = await newPeer(Peer);
-  Object.assign(net, { role: 'guest', code: code.toUpperCase(), name, peer, myId: peer.id });
+  Object.assign(net, { role: 'guest', code, name, peer, myId: peer.id });
   return new Promise((res, rej) => {
     const conn = peer.connect(PREFIX + net.code, { reliable: true });
-    const t = setTimeout(() => rej(new Error('Друг не відповідає. Перевір код і чи відкрита в нього гра.')), 15000);
-    peer.on('error', e => { clearTimeout(t); rej(e.type === 'peer-unavailable' ? new Error(`Світу з кодом ${net.code} не знайдено. Перевір код.`) : e); });
+    let settled = false;
+    const fail = err => {
+      if (settled) return; settled = true; clearTimeout(t);
+      log('join failed', err?.type || err?.message || String(err));
+      peer.destroy(); net.role = null; net.peer = null; net.conns.clear(); net.remotes.clear();
+      rej(err);
+    };
+    const t = setTimeout(() => fail(new Error('Друг не відповідає. З’єднання з ним не встановилося: перевірте, що обидва відкрили гру з однакової публічної HTTPS адреси, а хост залишив вікно гри відкритим.')), 15000);
+    peer.on('error', e => fail(e.type === 'peer-unavailable' ? new Error(`Світу з кодом ${net.code} не знайдено. Перевір код і чи хост уже створив кімнату.`) : new Error(`Мережева помилка (${e.type || 'PeerJS'}). Перевірте інтернет і спробуйте ще раз.`)));
+    conn.on('error', e => fail(new Error(`Не вдалося з’єднатися з хостом (${e.type || 'канал даних'}). Спробуйте іншу мережу або перезапустіть кімнату.`)));
     conn.on('open', () => conn.send({ t: 'join', name }));
     conn.on('data', d => {
-      if (d.t === 'full') { clearTimeout(t); rej(new Error('У цьому світі вже максимум гравців (4)')); return; }
-      if (d.t === 'hello') { clearTimeout(t); net.conns.set(conn.peer, conn); net.hostId = conn.peer; res(d); return; }
+      if (d.t === 'full') { fail(new Error('У цьому світі вже максимум гравців (4).')); return; }
+      if (d.t === 'hello') { if (settled) return; settled = true; clearTimeout(t); net.conns.set(conn.peer, conn); net.hostId = conn.peer; res(d); return; }
       onData(conn.peer, d, false);
     });
-    conn.on('close', () => { if (net.role) { net.onEvent?.('hostLeft'); dropAll(); } });
+    conn.on('close', () => { if (!settled) fail(new Error('Хост закрив з’єднання до завершення входу. Перевірте, що він у грі й кімната ще відкрита.')); else if (net.role) { net.onEvent?.('hostLeft'); dropAll(); } });
   });
 }
 
@@ -84,8 +108,7 @@ function onData(from, d, viaHost) {
   if (d?.t !== 's') log('data', from, d);
   if (!d || typeof d !== 'object') return;
   if (net.role === 'host') { // relay guests' messages to the other guests
-    if (d.t === 'join') { const r = remote(from); r.name = clean(d.name); const c = net.conns.get(from);
-      c?.send({ ...c._hello(r.name), t: 'hello', hostName: net.name, you: from }); net.onEvent?.('join', r.name); send({ t: 'sys', text: `${r.name} приєднався` }, from); return; }
+    if (d.t === 'join') return; // handled when the host-side DataConnection opens
     if (d.t === 's' || d.t === 'c' || d.t === 'bye') { d.id = from; send(d, from); }
     if (d.w) { send(d, from); net.onWorld?.(d, from); return; }
     if (d.rq) { net.onWorld?.(d, from); return; } // guest -> host request (hit, summon, stun…)
