@@ -679,6 +679,7 @@ export function createGame(ctx) {
       const T = pickTarget(e);
       const toP = new V3(T.pos.x - p.x, 0, T.pos.z - p.z), d = toP.length() || .001; toP.divideScalar(d);
       if (!e.bossDef && !e.tame && !e.trader && d > 150) { scene.remove(e.g); enemies.splice(i, 1); continue; }
+      if (d > 80 && !e.aggro && !e.bossDef && !e.tame && !e.raid && !e.champion && e.flash <= 0) continue; // optimisation: idle foes far away don't think
       if (e.dot) { e.dot.t -= dt; e.hp -= e.dot.dps * dt; e.dot.tick -= dt; if (e.dot.tick <= 0) { e.dot.tick = .5; burst(p.clone().add(new V3(0, e.size, 0)), e.dot.c, 3, 2, .4, true); } if (e.hp <= 0) { killEnemy(e); continue; } if (e.dot.t <= 0) e.dot = null; }
       if (e.slowT > 0) e.slowT -= dt;
       if (e.bossDef && d > 220) { UI.toast(def.n + ' повернувся до вівтаря'); scene.remove(e.g); enemies.splice(i, 1); boss = null; UI.bossBar(null); for (const k in def.offer) give(k, def.offer[k], true); continue; }

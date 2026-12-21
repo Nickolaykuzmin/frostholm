@@ -230,6 +230,7 @@ function fillSettings() {
     <label>Музика <input type="range" id="setMus" min="0" max="1" step=".05" value="${settings.musicVol}"></label>
     <label>Звуки <input type="range" id="setSfx" min="0" max="1" step=".05" value="${settings.sfxVol}"></label>
     <label><input type="checkbox" id="setFps" ${settings.showFps ? 'checked' : ''}> Показувати FPS</label>
+    <label>Обмеження FPS <select id="setCap">${[[30, '30'], [60, '60'], [120, '120'], [0, 'Без обмеження']].map(([v, n]) => `<option value="${v}" ${settings.fpsCap === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <h3 style="margin:14px 0 4px">🧔 Зовнішність героя</h3>
     <label>Шкіра <select id="lkSkin">${LOOK.skinN.map((n, i) => `<option value="${i}" ${settings.look.skin === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>Волосся й борода <select id="lkHair">${LOOK.hairN.map((n, i) => `<option value="${i}" ${settings.look.hair === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -244,6 +245,7 @@ function fillSettings() {
   s.querySelector('#setMus').oninput = e => { settings.musicVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
   s.querySelector('#setSfx').oninput = e => { settings.sfxVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
   s.querySelector('#setFps').onchange = e => { settings.showFps = e.target.checked; $('#fps').style.display = settings.showFps ? '' : 'none'; saveSettings(settings); };
+  s.querySelector('#setCap').onchange = e => { settings.fpsCap = +e.target.value; saveSettings(settings); };
   const setLook = (k, v) => { settings.look[k] = v; saveSettings(settings); refreshLook(); };
   s.querySelector('#lkSkin').onchange = e => setLook('skin', +e.target.value);
   s.querySelector('#lkHair').onchange = e => setLook('hair', +e.target.value);
@@ -394,8 +396,12 @@ function demoSetup() {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, lowT = 0, menuA = 0;
+settings.fpsCap ??= 60;
+let capAcc = 0, capLast = performance.now();
 function frame() {
   requestAnimationFrame(frame);
+  // FPS cap: skip display refreshes until enough time has passed (saves battery and heat)
+  if (settings.fpsCap) { const now = performance.now(); capAcc += now - capLast; capLast = now; const step = 1000 / settings.fpsCap; if (capAcc < step - 1) return; capAcc = Math.min(capAcc - step, step); }
   const dt = Math.min(clock.getDelta(), 1 / 20);
   if (mode === 'menu') {
     game.st.t = .3 + Math.sin(performance.now() / 60000) * .02;
