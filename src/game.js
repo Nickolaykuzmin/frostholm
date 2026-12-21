@@ -100,7 +100,7 @@ export function createGame(ctx) {
   // broadcast and kept in the host's save. Guests mirror the host's enemies and send their hits to the host.
   const NW = { role: null, eid: 0, applying: false, lastRM: false, B: null,
     send: () => {}, host: () => {}, guests: () => {}, to: () => {}, players: () => [], hostSpace: () => 'surface',
-    remoteMode: () => NW.role === 'guest' && !D && NW.hostSpace() === 'surface' };
+    remoteMode: () => NW.role === 'guest' && NW.hostSpace() === mySpace() };
   const mySpace = () => D ? `${D.site.id}:${D.floor}:${D.heat}` : 'surface';
   const LOCAL = { local: true, get pos() { return P.pos; }, get vel() { return P.vel; }, get blocking() { return P.blocking; }, get dead() { return st.dead; } };
   function targets() { if (NW.role !== 'host') return [LOCAL]; const sp = mySpace(); return [LOCAL, ...NW.players().filter(r => r.space === sp)]; }
@@ -130,7 +130,7 @@ export function createGame(ctx) {
       let e = replicas.get(nid);
       if (!e) { e = makeReplica(type, x, z, stars, size); if (!e) continue; e.nid = nid; replicas.set(nid, e); e.g.position.set(x, y, z); e.g.rotation.y = ry; e.tgt = new V3(); }
       e.tgt.set(x, y, z); e.tgtRy = ry; e.hp = hpf * e.maxHp; e.ratk = atk; e.rsp = spd;
-      e.aggro = !!(fl & 1); e.tame = !!(fl & 2); e.trader = !!(fl & 4); e.mini = fl & 16 ? 1 : 0; e.hitT = e.aggro ? 1 : 0;
+      e.aggro = !!(fl & 1); e.tame = !!(fl & 2); e.trader = !!(fl & 4); e.mini = fl & 16 ? 1 : 0; e.stairsGuard = !!(fl & 32); e.guardian = !!(fl & 64); e.hitT = e.aggro ? 1 : 0;
       if (name && e.def.n !== name) e.def = { ...e.def, n: name }; if (pet) e.petName = pet;
     }
     for (const nid of [...replicas.keys()]) if (!seen.has(nid)) dropReplica(nid, false);
@@ -201,15 +201,28 @@ export function createGame(ctx) {
         case 'en': onEnemies(m); break;
         case 'edie': dropReplica(m.nid, true); break;
         case 'hurt': hurt(m.amount, m.sx != null ? { x: m.sx, z: m.sz } : null, { melee: m.melee, poison: m.poison, slow: m.slow, fire: m.fire, enemy: replicas.get(m.nid) }); break;
-        case 'proj': shoot(new V3(...m.f), new V3(...m.to), { ...m.o, dmg: 0, visual: true }); break;
-        case 'tel': if (!D) telegraph(m.x, m.z, m.r, m.time, m.c); break;
-        case 'beam': if (!D) beam(m.x, m.z, m.c); break;
+        case 'proj': if (m.sp === mySpace()) shoot(new V3(...m.f), new V3(...m.to), { ...m.o, dmg: 0, visual: true }); break;
+        case 'tel': if (m.sp === mySpace()) telegraph(m.x, m.z, m.r, m.time, m.c); break;
+        case 'beam': if (m.sp === mySpace()) beam(m.x, m.z, m.c); break;
         case 'loot': { for (const k in m.items) give(k, m.items[k]); heroXp(m.xp); skillXp('combat', 2); dailyEvent('kill', m.kill, 1); st.stats.kills++; break; }
         case 'bossdown': { const def = ALL_BOSSES.find(b => b.id === m.id); if (def) bossDefeated({ bossDef: def, g: { position: new V3(m.x, 0, m.z) } }); break; }
         // guest -> host
         case 'hit': { const e = enemies.find(x => x.nid === m.nid); if (e && !e.tame && !e.trader) damageEnemy(e, m.dmg, { x: m.x, z: m.z }, { player: m.player, heavy: m.heavy, by: from }); break; }
         case 'fx': { const e = enemies.find(x => x.nid === m.nid); if (e) applyFx(e, { fx: m.fx }, m.dmg); break; }
         case 'stun': { const e = enemies.find(x => x.nid === m.nid); if (e) { e.stun = 1.8; e.atk = null; } break; }
+        // shared barrows
+        case 'dop': if (D && m.sp === mySpace()) ({ lever: pullLever, brazier: lightBrazier, shrine: useShrine, ambush: triggerAmbush })[m.k]?.(m.i, true); break;
+        case 'dclear': guardianDown(m); break;
+        case 'mini': if (m.m && m.sp === mySpace()) minibossLoot({ mini: m.m }); break;
+        case 'adopt': { // a friend was here first: take over their floor as it is
+          if (!D || m.sp !== mySpace() || performance.now() - D.t0 > 6000) break;
+          for (const e of enemies.slice()) if (e.dungeon) { scene.remove(e.g); enemies.splice(enemies.indexOf(e), 1); }
+          for (const [x, z, hpf, el, gd, stg] of m.foes) { const e = spawnDungeonFoe({ x, z, elite: !!el, guardian: !!gd, stairs: !!stg }, true); e.hp = e.maxHp * hpf; }
+          for (const i of m.lv) pullLever(i, true); for (const i of m.sh) { const s2 = D.shrines[i]; if (s2) { s2.used = true; s2.rune.material = s2.rune.material.clone(); s2.rune.material.color.setScalar(.3); } }
+          for (const i of m.am) if (D.ambushes[i]) D.ambushes[i].done = true;
+          if (m.bz) { D.braziers.forEach(b => { b.lit = 1e9; b.flame.visible = true; }); const ch = D.chests.find(c => c.hidden); if (ch) { ch.hidden = false; ch.obj.visible = true; } }
+          UI.toast('🤝 Друг уже розчистив частину цього поверху', 'gold'); break;
+        }
         case 'summon': { const alt = altars.find(a => a.boss === m.id); if (alt && !boss && !D) summonBoss(alt, true); break; }
       }
     } finally { NW.applying = false; }
@@ -221,6 +234,10 @@ export function createGame(ctx) {
       const rm = NW.remoteMode();
       if (rm !== NW.lastRM) {
         NW.lastRM = rm;
+        if (rm && D) { // the host just joined my floor: hand it over as it is
+          const foes = enemies.filter(e => e.dungeon && !e.remote).map(e => [+e.g.position.x.toFixed(2), +e.g.position.z.toFixed(2), +(e.hp / e.maxHp).toFixed(3), e.stars === 2 && e.size > ENEMIES[e.type].size * 1.2 ? 1 : 0, e.guardian ? 1 : 0, e.stairsGuard ? 1 : 0]);
+          NW.host({ t: 'adopt', sp: mySpace(), foes, lv: D.levers.map((l, i) => l.on ? i : -1).filter(i => i >= 0), sh: D.shrines.map((x, i) => x.used ? i : -1).filter(i => i >= 0), am: D.ambushes.map((a, i) => a.done ? i : -1).filter(i => i >= 0), bz: D.braziers.length > 0 && D.braziers.every(b => b.lit > 1e8) });
+        }
         if (rm) { for (const e of enemies.slice()) if (!e.tame && !e.remote) { scene.remove(e.g); enemies.splice(enemies.indexOf(e), 1); } if (boss) { boss = null; UI.bossBar(null); } }
         else for (const nid of [...replicas.keys()]) dropReplica(nid, false);
       }
@@ -233,7 +250,7 @@ export function createGame(ctx) {
         const l = [];
         for (const e of enemies) {
           const p = e.g.position; if (!near.some(r => Math.hypot(r.pos.x - p.x, r.pos.z - p.z) < 140)) continue;
-          l.push([e.nid, e.bossDef ? e.bossDef.id : e.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), e.stars || 0, +(e.netAtk || 0).toFixed(2), +(e.netSp || 0).toFixed(1), (e.aggro ? 1 : 0) | (e.tame ? 2 : 0) | (e.trader ? 4 : 0) | (e.mini ? 16 : 0), +e.size.toFixed(2), e.def.n, e.tame ? e.petName : 0]);
+          l.push([e.nid, e.bossDef ? e.bossDef.id : e.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), e.stars || 0, +(e.netAtk || 0).toFixed(2), +(e.netSp || 0).toFixed(1), (e.aggro ? 1 : 0) | (e.tame ? 2 : 0) | (e.trader ? 4 : 0) | (e.mini ? 16 : 0) | (e.stairsGuard ? 32 : 0) | (e.guardian ? 64 : 0), +e.size.toFixed(2), e.def.n, e.tame ? e.petName : 0]);
         }
         NW.guests({ t: 'en', sp, l });
       }
@@ -366,7 +383,7 @@ export function createGame(ctx) {
   }
   const ringGeo = new THREE.RingGeometry(.9, 1, 48).rotateX(-Math.PI / 2), discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
   function telegraph(x, z, r, time, color = 0xff3322) {
-    if (NW.role === 'host') NW.guests({ t: 'tel', x, z, r, time, c: color });
+    if (NW.role === 'host') NW.guests({ t: 'tel', x, z, r, time, c: color, sp: mySpace() });
     const m1 = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.5), transparent: true, opacity: .9, depthWrite: false });
     const m2 = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.5), transparent: true, opacity: .25, depthWrite: false });
     const g = new THREE.Group(); const ring = new THREE.Mesh(ringGeo, m1), disc = new THREE.Mesh(discGeo, m2);
@@ -374,7 +391,7 @@ export function createGame(ctx) {
     const t = { g, disc, time, max: time, done: false }; telegraphs.push(t); return t;
   }
   function beam(x, z, color = 0xaee8ff) {
-    if (NW.role === 'host') NW.guests({ t: 'beam', x, z, c: color });
+    if (NW.role === 'host') NW.guests({ t: 'beam', x, z, c: color, sp: mySpace() });
     const m = new THREE.Mesh(new THREE.CylinderGeometry(.12, .3, 40, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.4), transparent: true, opacity: .9, depthWrite: false }));
     m.position.set(x, gY(x, z) + 20, z); scene.add(m); fx.push({ o: m, life: .35, max: .35, kind: 'beam' });
     burst(new V3(x, gY(x, z) + .3, z), color, 10, 6, .6, true);
@@ -382,7 +399,7 @@ export function createGame(ctx) {
   }
   const projGeo = new THREE.SphereGeometry(.22, 8, 6);
   function shoot(from, to, opt) {
-    if (NW.role === 'host' && !opt.visual) NW.guests({ t: 'proj', f: [from.x, from.y, from.z], to: [to.x, to.y, to.z], o: { color: opt.color, speed: opt.speed, size: opt.size, arc: opt.arc, aoe: opt.aoe } });
+    if (NW.role === 'host' && !opt.visual) NW.guests({ t: 'proj', sp: mySpace(), f: [from.x, from.y, from.z], to: [to.x, to.y, to.z], o: { color: opt.color, speed: opt.speed, size: opt.size, arc: opt.arc, aoe: opt.aoe } });
     snd('shoot', from, { pitch: opt.slow ? .6 : 1 });
     const m = new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(opt.color).multiplyScalar(5) }));
     m.scale.setScalar(opt.size ? opt.size / .22 : 1);
@@ -446,6 +463,7 @@ export function createGame(ctx) {
   function killEnemy(e) {
     const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1);
     if (NW.role === 'host') NW.guests({ t: 'edie', nid: e.nid });
+    if (NW.role === 'host' && D && (e.mini || e.guardian)) { NW.guests({ t: 'mini', m: e.mini, sp: mySpace() }); if (e.lastHit) { if (e.mini) minibossLoot(e); if (e.guardian) guardianDown(); } }
     if (e.lastHit && NW.role === 'host' && !e.bossDef) return lootToGuest(e);
     dying.push({ g: e.g, t: 0, side: Math.random() < .5 ? -1 : 1 });
     burst(e.g.position.clone().add(new V3(0, 1, 0)), e.def.c1, 18, 6, .9);
@@ -1322,7 +1340,7 @@ export function createGame(ctx) {
       for (const e of enemies.slice()) { if (e.tame || e.dungeon) continue; scene.remove(e.g); enemies.splice(enemies.indexOf(e), 1); }
       P.pos.set(D.start.x, 0, D.start.z); P.vel.set(0, 0, 0); cam.yaw = 0; cam.pitch = .25;
       for (const e of enemies) if (e.tame && e.order !== 'home' && e.order !== 'wait') e.g.position.set(D.start.x + 1, 0, D.start.z + 1);
-      for (const sp of D.spawns) spawnDungeonFoe(sp);
+      D.t0 = performance.now(); if (!NW.remoteMode()) for (const sp of D.spawns) spawnDungeonFoe(sp);
       for (const c of D.chests) { const o = makeChest(c.big); o.position.set(c.x, 0, c.z); o.rotation.y = Math.PI; o.visible = !c.hidden; D.group.add(o); c.obj = o; if (st.chests[c.id] && !Object.keys(st.chests[c.id]).length) openChestAnim(o); }
       world.updateChunks(P.pos.x, P.pos.z, settings.view);
       UI.fade(false);
@@ -1350,10 +1368,11 @@ export function createGame(ctx) {
     if (!silent) { P.pos.copy(r); P.vel.set(0, 0, 0); for (const e of enemies) if (e.tame && e.order !== 'home') e.g.position.set(r.x + 1.5, gY(r.x + 1.5, r.z + 1), r.z + 1); UI.toast('☀️ Ти вийшов на поверхню'); }
     world.updateChunks(P.pos.x, P.pos.z, settings.view); updateLights();
   }
-  function guardianDown() {
-    const id = D.site.id, h = D.heat;
-    if (!st.cleared.has(id)) { st.cleared.add(id); heroXp(25 + 15 * D.floors); UI.banner('✔ Курган підкорено', `Страж повалений. Тепер тут відкрито Виклик ★ — ворожі зірки й кращий лут`, '#7fe08a'); }
-    else if (h > dHeat(id)) { (st.flags.dheat ||= {})[id] = h; give('coin', 40 * h * D.site.tier); heroXp(60 * h); UI.banner(`🏆 Виклик ${'★'.repeat(h)} пройдено!`, h < 3 ? `Відкрито Виклик ${'★'.repeat(h + 1)}` : 'Курган скорено повністю', '#ffd27a'); }
+  function guardianDown(fromNet) {
+    const id = fromNet ? fromNet.id : D.site.id, h = fromNet ? fromNet.h : D.heat, floors = fromNet ? fromNet.floors : D.floors, tier = fromNet ? fromNet.tier : D.site.tier;
+    if (!fromNet && NW.role) NW.send({ t: 'dclear', id, h, floors, tier });
+    if (!st.cleared.has(id)) { st.cleared.add(id); heroXp(25 + 15 * floors); UI.banner('✔ Курган підкорено', `Страж повалений. Тепер тут відкрито Виклик ★ — ворожі зірки й кращий лут`, '#7fe08a'); }
+    else if (h > dHeat(id)) { (st.flags.dheat ||= {})[id] = h; give('coin', 40 * h * tier); heroXp(60 * h); UI.banner(`🏆 Виклик ${'★'.repeat(h)} пройдено!`, h < 3 ? `Відкрито Виклик ${'★'.repeat(h + 1)}` : 'Курган скорено повністю', '#ffd27a'); }
   }
   function dungeonInteract(res) {
     const d = Math.hypot(D.exit.x - P.pos.x, D.exit.z - P.pos.z); if (d < 3) res.push({ d, text: 'піднятися на поверхню ☀️', act: () => leaveDungeon() });
@@ -1364,19 +1383,31 @@ export function createGame(ctx) {
     for (const c of D.chests) { if (c.hidden) continue; const dc = Math.hypot(c.x - P.pos.x, c.z - P.pos.z); if (dc < 2.4) {
       if (c.locked) res.push({ d: dc, text: `сховище замкнене руною: потягни важелі (${D.levers.filter(l => l.on).length}/${D.levers.length}) 🔒`, act: () => UI.toast('Важелі — у сусідніх кімнатах (світяться фіолетовим)') });
       else res.push({ d: dc, text: c.big ? 'відкрити велику скриню 👑' : 'відкрити скриню 📦', act: () => openWorldChest(c.id, dTier(c), c.big, c.big ? 'Скарб кургану' : 'Скриня в кургані', c.obj) }); } }
-    for (const l of D.levers) { const dl = Math.hypot(l.x - P.pos.x, l.z - P.pos.z); if (dl < 2.2 && !l.on) res.push({ d: dl, text: 'потягнути важіль 🔩', act: () => {
+    D.levers.forEach((l, i) => { const dl = Math.hypot(l.x - P.pos.x, l.z - P.pos.z); if (dl < 2.2 && !l.on) res.push({ d: dl, text: 'потягнути важіль 🔩', act: () => pullLever(i) }); });
+    D.braziers.forEach((b, i) => { const db = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (db < 2 && b.lit <= 0) res.push({ d: db, text: 'запалити жаровню 🔥', act: () => lightBrazier(i) }); });
+    D.shrines.forEach((s, i) => { const ds = Math.hypot(s.x - P.pos.x, s.z - P.pos.z); if (ds < 2.4 && !s.used) res.push({ d: ds, text: 'помолитися біля святилища ✨', act: () => useShrine(i) }); });
+  }
+  // puzzle actions: applied locally and sent to everyone on the same floor (fromNet = it came from a friend)
+  const dop = (k, i) => { if (NW.role && !NW.applying) NW.send({ t: 'dop', sp: mySpace(), k, i }); };
+  function pullLever(i, fromNet) {
+    const l = D.levers[i]; if (!l || l.on) return; dop('lever', i);
+    {
       l.on = true; l.handle.rotation.x = .6; AU.sfx('door', { pitch: 1.4 });
       const n = D.levers.filter(x => x.on).length;
       if (n === D.levers.length && D.vault) { D.vault.chest.locked = false; D.vault.open = 0; UI.banner('🔓 Рунний замок знято', 'Ґрати сховища опускаються', '#c9a4ff'); AU.sfx('victory', { vol: .5 }); }
-      else UI.toast(`🔩 Важіль ${n}/${D.levers.length}: десь клацнув механізм`); } }); }
-    for (const b of D.braziers) { const db = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (db < 2 && b.lit <= 0) res.push({ d: db, text: 'запалити жаровню 🔥', act: () => {
+      else UI.toast(`🔩 Важіль ${n}/${D.levers.length}${fromNet ? ' (потягнув друг)' : ''}: десь клацнув механізм`); } }
+  function lightBrazier(i, fromNet) {
+    const b = D.braziers[i]; if (!b || b.lit > 0) return; dop('brazier', i);
+    {
       if (D.braziers.every(x => x.lit <= 0)) UI.toast(`🔥 Запали всі ${D.braziers.length} жаровні, поки перша не згасла!`, 'gold');
       b.lit = 14; b.flame.visible = true; AU.sfx('fireup');
       if (D.braziers.every(x => x.lit > 0)) { D.braziers.forEach(x => x.lit = 1e9); const ch = D.chests.find(c => c.hidden); if (ch) { ch.hidden = false; ch.obj.visible = true; burst(new V3(ch.x, 1, ch.z), 0xffc060, 30, 5, 1, true); } UI.banner('🔥 Загадку розгадано', 'З-під плит піднялася скриня', '#ffd27a'); AU.sfx('victory', { vol: .5 }); }
-    } }); }
-    for (const s of D.shrines) { const ds = Math.hypot(s.x - P.pos.x, s.z - P.pos.z); if (ds < 2.4 && !s.used) res.push({ d: ds, text: 'помолитися біля святилища ✨', act: () => {
-      s.used = true; s.rune.material = s.rune.material.clone(); s.rune.material.color.setScalar(.3); P.hp = maxHp(); P.st = maxSt();
-      burst(new V3(P.pos.x, 1.2, P.pos.z), 0x7fe08a, 26, 4, 1, true); UI.banner('✨ Благословення предків', 'Здоров\'я та витривалість відновлено', '#7fe08a'); AU.sfx('victory', { vol: .4 }); } }); }
+    } }
+  // the shrine blesses everyone on the floor
+  function useShrine(i, fromNet) {
+    const s = D.shrines[i]; if (!s || s.used) return; dop('shrine', i);
+    s.used = true; s.rune.material = s.rune.material.clone(); s.rune.material.color.setScalar(.3); P.hp = maxHp(); P.st = maxSt();
+    burst(new V3(P.pos.x, 1.2, P.pos.z), 0x7fe08a, 26, 4, 1, true); UI.banner('✨ Благословення предків', `Здоров'я та витривалість відновлено${NW.role ? ' всім на поверсі' : ''}`, '#7fe08a'); AU.sfx('victory', { vol: .4 });
   }
   function updateDungeon(dt) {
     if (!D) return;
@@ -1393,8 +1424,12 @@ export function createGame(ctx) {
     if (D.braziers.length && !anyLit && D.braziers.some(b => b.wasLit)) UI.toast('Жаровні згасли — спробуй швидше');
     D.braziers.forEach(b => b.wasLit = b.lit > 0 && b.lit < 1e8);
     if (D.vault && D.vault.open != null && D.vault.open < 1) { D.vault.open = Math.min(1, D.vault.open + dt * .5); D.vault.cage.position.y = -2.2 * D.vault.open; }
-    for (const a of D.ambushes) if (!a.done && P.pos.x > a.x0 + 1 && P.pos.x < a.x1 - 1 && P.pos.z > a.z0 + 1 && P.pos.z < a.z1 - 1) {
-      a.done = true; for (let k = 0; k < a.n; k++) { const p = a.pts[k % a.pts.length]; const e = spawnDungeonFoe(p, true); burst(new V3(p.x, .5, p.z), 0x5a4a3a, 14, 3, .7); }
+    D.ambushes.forEach((a, i) => { if (!a.done && targets().some(T => T.pos.x > a.x0 + 1 && T.pos.x < a.x1 - 1 && T.pos.z > a.z0 + 1 && T.pos.z < a.z1 - 1)) triggerAmbush(i); });
+  }
+  function triggerAmbush(i, fromNet) {
+    const a = D.ambushes[i]; if (!a || a.done) return; dop('ambush', i);
+    {
+      a.done = true; if (!NW.remoteMode()) for (let k = 0; k < a.n; k++) { const p = a.pts[k % a.pts.length]; const e = spawnDungeonFoe(p, true); burst(new V3(p.x, .5, p.z), 0x5a4a3a, 14, 3, .7); }
       UI.toast('⚠️ Засідка! Мертві повстають з-під плит', ''); AU.sfx('howl', { vol: .5, pitch: .6 });
     }
   }
