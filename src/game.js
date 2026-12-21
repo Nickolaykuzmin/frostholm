@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { gearOf, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
-import { createBuilder, prefabParts, pieceThumb } from './build.js';
+import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
 import { generateSites, buildSiteMesh, buildDungeon, rollLoot, makeChest, openChestAnim, WALL_H, STYLE_NAMES, ROOM_ROLES, dungeonFloors } from './dungeon.js';
 import { mulberry } from './noise.js';
 import { createIslands, makeBoat, BOATS } from './islands.js';
@@ -73,7 +73,7 @@ export function createGame(ctx) {
   // ---------- state ----------
   const st = {
     t: slot.t ?? .3, day: slot.day ?? 1, playTime: slot.playTime || 0,
-    inv: Object.assign({}, slot.inv || {}), owned: new Set(slot.owned || ['fists']),
+    inv: Object.assign({}, slot.inv || {}), owned: new Set((slot.owned || ['fists']).filter(id => EQUIP[id])),
     equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null }, slot.equip || {}),
     foods: (slot.foods || []).slice(), bosses: new Set(slot.bosses || []), powers: (slot.powers || []).slice(), activePower: slot.activePower || null, powerCd: slot.powerCd || 0,
     status: { rested: slot.rested || 0, poison: 0, slow: 0, wet: 0, cold: false, hungry: (slot.foodlessT || 0) >= 120, power: null },
@@ -1038,6 +1038,25 @@ export function createGame(ctx) {
     if (!r.full) return UI.toast('Ягоди ще не дозріли');
     world.setBush(r, false); r.regrow = 240; emptyBushes.add(r); gather('b' + r.id, { berries: 3 });
   }
+  function consume(id, cur) {
+    const hp0 = P.hp, st0 = P.st;
+    if (cur) cur.left = FOODS[id].dur; else st.foods.push({ id, left: FOODS[id].dur });
+    st.foodlessT = 0; st.status.hungry = false;
+    // eating heals a part of the food value right away
+    P.hp = Math.min(maxHp(), hp0 + FOODS[id].hp * .5); P.st = Math.min(maxSt(), st0 + FOODS[id].st * .5);
+    st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}: +${FOODS[id].hp} HP, +${FOODS[id].st} витривалості`);
+    tip('food'); UI.markDirty();
+  }
+  // a click on food in the bag: the player chose it, so with a full stomach it replaces the dish that ends first
+  function eatItem(id) {
+    if (st.dead) return;
+    if (id === 'meat' || id === 'fish') return UI.toast(id === 'meat' ? "Сире м'ясо треба посмажити: E біля вогнища" : 'Сиру рибу треба приготувати на вогнищі (Tab)');
+    if (!FOODS[id] || !has(id)) return;
+    const cur = st.foods.find(f => f.id === id);
+    if (cur && cur.left > FOODS[id].dur * .75) return UI.toast(`${ITEMS[id].i} ${ITEMS[id].n} ще діє: ${Math.ceil(cur.left / 60)} хв. З'їж іншу страву`);
+    if (!cur && st.foods.length >= 3) st.foods.splice(st.foods.indexOf(st.foods.reduce((a, b) => a.left < b.left ? a : b)), 1);
+    consume(id, cur);
+  }
   function eat() {
     const order = Object.keys(FOODS).sort((a, b) => FOODS[b].hp - FOODS[a].hp);
     for (const id of order) {
@@ -1046,13 +1065,7 @@ export function createGame(ctx) {
       if (cur && cur.left > FOODS[id].dur * .3) continue;
       // a full stomach only makes room for food whose bonus is already fading (last 25%), so max HP never drops on eating
       if (!cur && st.foods.length >= 3) { const low = st.foods.reduce((a, b) => a.left < b.left ? a : b); if (low.left > FOODS[low.id].dur * .25) continue; st.foods.splice(st.foods.indexOf(low), 1); }
-      const hp0 = P.hp, st0 = P.st;
-      if (cur) cur.left = FOODS[id].dur; else st.foods.push({ id, left: FOODS[id].dur });
-      st.foodlessT = 0; st.status.hungry = false;
-      // eating heals a part of the food value right away
-      P.hp = Math.min(maxHp(), Math.max(hp0, hp0 + FOODS[id].hp * .5)); P.st = Math.min(maxSt(), st0 + FOODS[id].st * .5);
-      st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}: +${FOODS[id].hp} HP, +${FOODS[id].st} витривалості`);
-      tip('food'); UI.markDirty(); return;
+      return consume(id, cur);
     }
     if (has('meat')) return UI.toast("Сире м'ясо треба посмажити: E біля вогнища");
     UI.toast(st.foods.length >= 3 ? 'Ти ситий: усі 3 слоти зайняті. Їж знову, коли страва майже скінчиться (смужка в слоті)' : 'Немає їжі, якої ти ще не наївся');
@@ -1070,9 +1083,8 @@ export function createGame(ctx) {
     if (!canPay(r.cost)) return UI.toast('Бракує ресурсів');
     if (!r.item && st.owned.has(id)) return;
     take(r.cost); AU.sfx('craft');
-    if (r.item) give(id, r.qty || 1);
-    if (r.station === 'fire') dailyEvent('cook', id, 1);
-    else {
+    if (r.item) { give(id, r.qty || 1); if (r.station === 'fire') dailyEvent('cook', id, 1); } // food, arrows, boats: go to the bag
+    else { // gear: goes to the hands
       const L = lineOf(id), prev = L && L.line.ids.slice(0, L.tier).find(x => st.owned.has(x));
       st.owned.add(id); const e = EQUIP[id];
       if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = id;
@@ -1194,7 +1206,7 @@ export function createGame(ctx) {
     const def = PIECES.find(d => d.id === plan.id);
     take(def.cost);
     const n0 = builder.pieces.length;
-    if (def.prefab) { for (const r of world.query(plan.x, plan.z, 8, [])) { if (RES[r.kind].deco || RES[r.kind].pickup || Math.hypot(r.x - plan.x, r.z - plan.z) < 7.5) { world.hideRes(r); removed.add(r.id); } } } // clear trees/rocks under the blueprint
+    if (def.prefab) { const pf = PREFABS[plan.id], odd = Math.round(plan.rot / (Math.PI / 2)) & 1, hx = (odd ? pf.l : pf.w) + 1, hz = (odd ? pf.w : pf.l) + 1; for (const r of world.query(plan.x, plan.z, Math.max(8, Math.hypot(hx, hz)), [])) { const dx = Math.abs(r.x - plan.x), dz = Math.abs(r.z - plan.z), d = Math.hypot(dx, dz); if (d < 7.5 || d < 8 && (RES[r.kind].deco || RES[r.kind].pickup) || dx < hx && dz < hz) { world.hideRes(r); removed.add(r.id); } } } // clear trees/rocks under the blueprint
     if (def.prefab) { for (const q of prefabParts(plan.id, plan.x, plan.y, plan.z, Math.round(plan.rot / (Math.PI / 2)) & 3, (x, z) => world.groundY(x, z))) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast(`${def.icon || '🏠'} ${def.n}: готово!`, 'gold'); st.blueprint = null; }
     else builder.add(plan.id, plan.x, plan.y, plan.z, plan.rot);
     AU.sfx(plan.id === 'fire' || plan.id === 'torch' || plan.id === 'forge' ? 'fireup' : 'place', { pitch: def.mat === 'stone' ? .7 : 1 });
@@ -2802,7 +2814,7 @@ export function createGame(ctx) {
   envFog.copy(bFog[0]);
 
   const game = {
-    st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat,
+    st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     spawnEnemy, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever

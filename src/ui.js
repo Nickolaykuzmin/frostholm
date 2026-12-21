@@ -336,9 +336,9 @@ export function renderInv(force) {
   let bag = '';
   for (const gk of ['res', 'food', 'boss', 'misc']) {
     const list = items.filter(([k]) => ITEM_GROUP(k) === gk); if (!list.length) continue;
-    bag += `<div class="bagh">${GROUP_N[gk][1]} ${GROUP_N[gk][0]}</div><div class="grid g-${gk}">${list.map(([k, n]) => `<div class="cell" data-item="${k}">${icon(k, 34)}<b>${n}</b><em>${ITEMS[k].n}</em></div>`).join('')}</div>`;
+    bag += `<div class="bagh">${GROUP_N[gk][1]} ${GROUP_N[gk][0]}</div><div class="grid g-${gk}">${list.map(([k, n]) => `<div class="cell${FOODS[k] ? ' click' : ''}" data-item="${k}">${icon(k, 34)}<b>${n}</b><em>${ITEMS[k].n}</em></div>`).join('')}</div>`;
   }
-  let html = `<div class="col"><h3>Сумка <small>наведи — підказка</small></h3>${bag || '<div class="emptyt">Порожньо. Збирай гілки й камінці (E)!</div>'}
+  let html = `<div class="col"><h3>Сумка <small>наведи — підказка, клацни їжу — з'їсти</small></h3>${bag || '<div class="emptyt">Порожньо. Збирай гілки й камінці (E)!</div>'}
     <div id="iteminfo" class="iinfo"><span class="dim">Наведи мишку на предмет: де його взяти і для чого він.</span></div>
     <details class="foodd"><summary>🍽️ Таблиця їжі <small>F — з'їсти найситнішу</small></summary><table class="foodt"><tr><th></th><th>❤</th><th>⚡</th><th>⏱</th><th>є</th></tr>${foods.map(f => `<tr class="${st.inv[f] ? '' : 'none'}" data-item="${f}"><td>${icon(f, 18)} ${ITEMS[f].n}</td><td>+${FOODS[f].hp}</td><td>+${FOODS[f].st}</td><td>${Math.round(FOODS[f].dur / 60)}хв</td><td>${st.inv[f] || 0}</td></tr>`).join('')}</table></details></div>`;
   // ---- column 2: equipment ----
@@ -389,6 +389,7 @@ export function bindInv() {
     const c = e.target.closest('[data-craft]'); if (c) { G.craft(c.dataset.craft); renderInv(true); return; }
     const up = e.target.closest('[data-up]'); if (up) { G.upgrade(up.dataset.up); renderInv(true); return; }
     const q = e.target.closest('[data-eq]'); if (q) { G.equip(q.dataset.eq); renderInv(true); }
+    const fd = e.target.closest('.cell[data-item], .foodt [data-item]'); if (fd && (FOODS[fd.dataset.item] || ['meat', 'fish'].includes(fd.dataset.item))) { const open = $('#inv .foodd')?.open; G.eatItem(fd.dataset.item); renderInv(true); if (open) $('#inv .foodd').open = true; return; }
     const f = e.target.closest('[data-filter]'); if (f) { recFilter = f.dataset.filter; renderInv(true); }
   });
   $('#inv').addEventListener('mouseover', e => { const it = e.target.closest('[data-item]'); const box = $('#iteminfo'); if (it && box && box._k !== it.dataset.item) { box._k = it.dataset.item; box.innerHTML = itemInfo(it.dataset.item); } });

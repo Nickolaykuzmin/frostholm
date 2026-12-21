@@ -38,7 +38,7 @@ function houseParts(W, L, o = {}) { // W×L cells of 2 m; door in the middle of 
 }
 function barnParts() { // open shed 4×6 on pillars + a fenced yard 10×12 with a gate
   const P = [];
-  for (const x of [-2, 2]) for (const z of [-3, -1, 1, 3]) P.push({ id: 'pillar', x, z: z < 0 ? z - 0 : z, y: 0, r: 0, g: 1 });
+  for (const x of [-2, 2]) for (const z of [-3, -1, 1, 3]) P.push({ id: 'pillar', x, z, y: 0, r: 0, post: 1 });
   for (const z of [-2, 0, 2]) { P.push({ id: 'roof', x: -1, z, y: 2, r: 3, g: 0 }); P.push({ id: 'roof', x: 1, z, y: 2, r: 1, g: 0 }); }
   for (const x of [-4, -2, 0, 2, 4]) { if (x !== 0) P.push({ id: 'fence', x, z: -6, y: 0, r: 0, g: 1 }); P.push({ id: 'fence', x, z: 6, y: 0, r: 0, g: 1 }); }
   for (const z of [-5, -3, -1, 1, 3, 5]) for (const sx of [-1, 1]) P.push({ id: 'fence', x: sx * 5, z, y: 0, r: 1, g: 1 });
@@ -47,7 +47,7 @@ function barnParts() { // open shed 4×6 on pillars + a fenced yard 10×12 with 
 }
 function towerParts() {
   const P = [];
-  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { P.push({ id: 'pillar', x, z, y: 0, r: 0, g: 1 }); P.push({ id: 'pillar', x, z, y: 2.2, r: 0 }); }
+  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) { P.push({ id: 'pillar', x, z, y: 0, r: 0, post: 1 }); P.push({ id: 'pillar', x, z, y: 2.2, r: 0 }); }
   for (const x of [-1, 1]) for (const z of [-1, 1]) P.push({ id: 'floor', x, z, y: 2, r: 0 });
   for (const x of [-1, 1]) { if (x !== -1) P.push({ id: 'fence', x, z: -2, y: 2.2, r: 0 }); P.push({ id: 'fence', x, z: 2, y: 2.2, r: 0 }); }
   for (const z of [-1, 1]) for (const sx of [-1, 1]) P.push({ id: 'fence', x: sx * 2, z, y: 2.2, r: 1 });
@@ -58,7 +58,7 @@ function towerParts() {
 }
 function workshopParts() {
   const P = [];
-  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) P.push({ id: 'pillar', x, z, y: 0, r: 0, g: 1 });
+  for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) P.push({ id: 'pillar', x, z, y: 0, r: 0, post: 1 });
   for (const z of [-1, 1]) { P.push({ id: 'roof', x: -1, z, y: 2, r: 3 }); P.push({ id: 'roof', x: 1, z, y: 2, r: 1 }); }
   P.push({ id: 'bench', x: 0, z: 1.2, y: 0, r: 0, g: 1 }, { id: 'fire', x: 3.6, z: -1, y: 0, r: 0, g: 1 }, { id: 'chest', x: -1.3, z: -1.2, y: 0, r: 0, g: 1 }, { id: 'torch', x: 2.6, z: 2.6, y: 0, r: 0, g: 1 });
   return P;
@@ -100,7 +100,7 @@ function castleParts() {
   // Four compact corner towers, linked visually to the curtain wall.
   for (const [cx, cz] of [[-5, -6], [5, -6], [-5, 6], [5, 6]]) {
     for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 0, r: 0, g: 1 });
+      P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 0, r: 0, post: 1 });
       P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 2.3, r: 0 });
     }
     for (const dx of [-1, 1]) for (const dz of [-1, 1]) P.push({ id: 'sfloor', x: cx + dx, z: cz + dz, y: 2, r: 0 });
@@ -144,11 +144,19 @@ for (const def of PIECES) if (def.prefab && PREFABS[def.id]) {
 }
 export function prefabParts(id, cx, cy, cz, rotIdx, groundY) {
   const c = Math.round(Math.cos(rotIdx * Math.PI / 2)), s = Math.round(Math.sin(rotIdx * Math.PI / 2));
-  return PREFABS[id].parts.map(p => {
+  const out = [], legs = new Set();
+  for (const p of PREFABS[id].parts) {
     const x = cx + p.x * c + p.z * s, z = cz - p.x * s + p.z * c;
     const y = p.g && groundY ? groundY(x, z) - .1 : cy + p.y;
-    return { id: p.id, x, z, y, rot: (p.r + rotIdx) * Math.PI / 2 };
-  });
+    out.push({ id: p.id, x, z, y, rot: (p.r + rotIdx) * Math.PI / 2 });
+    // on a slope, posts and ground floors stand on extra legs reaching down to the ground, or they would hang in the air and collapse
+    const base = p.post || (!p.g && p.y === 0 && (p.id === 'floor' || p.id === 'sfloor')), k = x.toFixed(1) + ',' + z.toFixed(1);
+    if (!groundY || !base || legs.has(k)) continue;
+    legs.add(k);
+    const leg = p.id[0] === 's' ? 'spillar' : 'pillar', gy = groundY(x, z);
+    for (let top = y; top > gy + .3; top -= 2) out.push({ id: leg, x, z, y: top - 2, rot: 0 });
+  }
+  return out;
 }
 export const hutParts = (cx, cy, cz, r) => prefabParts('hut', cx, cy, cz, r);
 
@@ -343,10 +351,9 @@ export function makePieceMesh(id, ghost) {
       const c = makeChest(false); g.add(c); g.userData.chest = c;
       break;
     }
-    case 'hut': case 'house6': case 'longhouse': case 'house2': case 'stonehouse': case 'barn': case 'tower': case 'workshop': case 'palisade': case 'camp': case 'greathall': case 'house6f': {
-      for (const p of prefabParts(id, 0, 0, 0, 0)) { const m = makePieceMesh(p.id, ghost); m.position.set(p.x, p.y, p.z); m.rotation.y = p.rot; g.add(m); }
+    default: // a whole blueprint: every prefab, so a new one always gets its ghost
+      if (PREFABS[id]) for (const p of prefabParts(id, 0, 0, 0, 0)) { const m = makePieceMesh(p.id, ghost); m.position.set(p.x, p.y, p.z); m.rotation.y = p.rot; g.add(m); }
       break;
-    }
     case 'forge': {
       bx(g, 1.5, .9, 1.2, m('stone'), 0, .45, 0);
       if (ghost) break;
@@ -362,8 +369,8 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', hut: 'prefab', tower: 'prefab', workshop: 'prefab', palisade: 'prefab', camp: 'prefab', greathall: 'prefab', house6f: 'prefab', house6: 'prefab', longhouse: 'prefab', house2: 'prefab', stonehouse: 'prefab', barn: 'prefab', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, hut: 4, tower: 5, workshop: 4, palisade: 2, camp: 1, greathall: 8, house6f: 6, house6: 6, longhouse: 6, house2: 8, stonehouse: 6, barn: 4, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 export function createBuilder(ctx) {
   const { scene, world } = ctx;
@@ -567,8 +574,12 @@ export function createBuilder(ctx) {
   const gc = v => (Math.floor(v / 2) + .5) * 2, gl = v => Math.round(v / 2) * 2;
   function plan(id, rotIdx, camera, player) {
     const a = aim(camera, player); if (!a) return null;
-    const rot = rotIdx * Math.PI / 2, mode = SNAP[id];
+    const rot = rotIdx * Math.PI / 2, mode = PREFABS[id] ? 'prefab' : SNAP[id];
     let px = a.point.x, pz = a.point.z;
+    if (id === 'trophy' && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
+      const q = Math.round(Math.atan2(a.normal.x, a.normal.z) / (Math.PI / 2)) & 3, sd = [[0, 1], [1, 0], [0, -1], [-1, 0]][q];
+      return { id, x: sd[0] ? px + sd[0] * .04 : Math.round(px * 4) / 4, y: a.piece.y, z: sd[1] ? pz + sd[1] * .04 : Math.round(pz * 4) / 4, rot: q * Math.PI / 2 };
+    }
     if (a.piece && a.normal.y < .5) { px += a.normal.x * .5; pz += a.normal.z * .5; }
     let x, z;
     if (mode === 'edge') { // auto-orient: pick the grid line closest to the aim point
@@ -613,7 +624,7 @@ export function createBuilder(ctx) {
     if (!pl) return { ok: false, why: 'Наведи на землю або будову' };
     const def = PIECES.find(d => d.id === pl.id);
     if (!canPay(def.cost)) return { ok: false, why: 'Бракує ресурсів' };
-    if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Потрібен верстак поруч (20 м)' };
+    if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Потрібен верстак поруч (40 м)' };
     if (def.prefab) {
       const ri = Math.round(pl.rot / (Math.PI / 2)) & 3, pf = PREFABS[pl.id], hw = (ri % 2 ? pf.l : pf.w) + .9, hl = (ri % 2 ? pf.w : pf.l) + .9;
       const hs = footprint(pl.id, ri).map(([u, v]) => world.groundY(pl.x + u, pl.z + v));
@@ -639,7 +650,7 @@ export function createBuilder(ctx) {
     }
     const sup = tmp.support;
     if (def.mat !== 'prop' && sup < .05) return { ok: false, why: 'Немає опори — конструкція впаде', sup };
-    if (def.mat === 'prop' && !tmp.ground && !tmp.nb.length) return { ok: false, why: 'Потрібна опора' };
+    if (def.mat === 'prop' && !tmp.ground && !tmp.nb.length) return { ok: false, why: pl.id === 'trophy' ? 'Наведи на стіну' : 'Потрібна опора' };
     return { ok: true, sup };
   }
   function showGhost(pl, ok) {
