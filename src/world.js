@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeNoise, mulberry, S } from './noise.js';
-import { BIOMES, RES, BIOME_RES, BOSSES } from './config.js';
+import { BIOMES, RES, BIOME_RES, BOSSES, LORDS } from './config.js';
 import { terrainMaterial, treeMaterial, propMaterial } from './gfx.js';
 
 export const SIZE = 1400, HALF = SIZE / 2, SEG = 400, STEP = SIZE / SEG, W = SEG + 1, WATER = 0;
@@ -225,12 +225,28 @@ export function createWorld(seed) {
     if (!best) best = { x: (bi + 1) * 60, z: 0 };
     return { boss: bdef.id, x: best.x, z: best.z, y: groundY(best.x, best.z) };
   });
+  // lords' altars use their own rng so resource layout of existing worlds stays the same
+  { const lr = mulberry((seed ^ 0x10AD5) >>> 0);
+    for (const ldef of LORDS) {
+      let best = null, bs = -1e9;
+      for (let t = 0; t < 5000; t++) {
+        const a = lr() * Math.PI * 2, d = lr() * HALF * .88, x = Math.cos(a) * d, z = Math.sin(a) * d;
+        if (biomeAt(x, z) !== ldef.biome) continue;
+        const h = groundY(x, z); if (h < 1.5 || h > (ldef.biome === 3 ? 70 : 32)) continue;
+        const sl = slopeAt(x, z); if (sl > .35) continue;
+        if (altars.some(o => Math.hypot(o.x - x, o.z - z) < 160)) continue;
+        let ok = 0; for (let k = 0; k < 8; k++) if (biomeAt(x + Math.cos(k) * 20, z + Math.sin(k) * 20) === ldef.biome) ok++;
+        const score = ok * 2 - sl * 10 + lr();
+        if (score > bs) { bs = score; best = { x, z }; }
+      }
+      if (best) altars.push({ boss: ldef.id, x: best.x, z: best.z, y: groundY(best.x, best.z), lord: true });
+    } }
 
   // ---------- resources ----------
   const KG = buildKindGeometries();
   const resources = [];
   const chunkLists = new Map(); // key -> {kind -> [res]}
-  const tooClose = (x, z) => Math.hypot(x, z) < 10 || altars.some(a => Math.hypot(a.x - x, a.z - z) < 12);
+  const tooClose = (x, z) => Math.hypot(x, z) < 10 || altars.some(a => !a.lord && Math.hypot(a.x - x, a.z - z) < 12);
   for (let t = 0; t < 140000; t++) {
     const x = (rng() - .5) * SIZE * .94, z = (rng() - .5) * SIZE * .94;
     if (tooClose(x, z)) continue;

@@ -5,6 +5,17 @@ export const DAY_LEN = 720; // legacy
 export const wcat = e => e.fishing ? 'rod' : e.ranged ? 'bow' : e.model === 'pick' ? 'pick' : e.model === 'axe' ? 'axe' : 'melee';
 export const WCAT = { melee: { n: 'Зброя', i: '⚔️' }, axe: { n: 'Сокира', i: '🪓' }, pick: { n: 'Кайло', i: '⛏️' }, bow: { n: 'Лук', i: '🏹' }, rod: { n: 'Вудка', i: '🎣' } };
 export const wscore = e => wcat(e) === 'axe' ? e.chop * 100 + e.dmg : wcat(e) === 'pick' ? e.mine * 100 + e.dmg : e.dmg;
+// Gear lines: one item per line that is re-forged to the next tier (older tiers leave the inventory).
+export const LINES = {
+  pick: { n: 'Кайло', ids: ['pick1', 'pick2', 'pick3', 'pick4'], what: ['камінь і мідь', 'залізо', 'срібло й кристали', 'обсидіан'] },
+  axe: { n: 'Сокира', ids: ['axe', 'axe_cu', 'axe_fe'] },
+  club: { n: 'Булава', ids: ['club', 'club_stone'] },
+  sword: { n: 'Меч', ids: ['sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'] },
+  bow: { n: 'Лук', ids: ['bow', 'bow_fe'] },
+  shield: { n: 'Щит', ids: ['shield_wood', 'shield_cu', 'shield_fe'] },
+  armor: { n: 'Броня', ids: ['armor_lea', 'armor_cu', 'armor_fe', 'armor_ag'] },
+};
+export const lineOf = id => { for (const k in LINES) { const i = LINES[k].ids.indexOf(id); if (i >= 0) return { key: k, line: LINES[k], tier: i }; } return null; };
 // real-time length of daylight and of night (seconds); daylight runs slower than night
 export const DAY_PRESETS = {
   short: { n: 'Коротка', d: 'день 8 хв, ніч 3 хв', day: 480, night: 180 },
@@ -109,6 +120,11 @@ export const EQUIP = {
   sword_venom: { n: 'Отруйний клинок', i: '🗡️', slot: 'weapon', dmg: 40, chop: 1, mine: 0, model: 'sword', color: 0x7cff3a, unique: 3, fx: 'poison' },
   axe_frost: { n: 'Морозна сокира', i: '🪓', slot: 'weapon', dmg: 52, chop: 5, mine: 0, model: 'axe', color: 0xbfefff, unique: 4, fx: 'frost' },
   sword_flame: { n: "Полум'яний клинок", i: '🔥', slot: 'weapon', dmg: 72, chop: 1, mine: 0, model: 'sword', color: 0xff6a1a, unique: 5, fx: 'fire' },
+  bow_spirit: { n: 'Лук Привида', i: '🏹', slot: 'weapon', dmg: 38, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0xb8c8ff, unique: 'e1', fx: 'frost' },
+  axe_drowned: { n: 'Сокира Глибин', i: '🪓', slot: 'weapon', dmg: 48, chop: 5, mine: 0, model: 'axe', color: 0x6affc8, unique: 'e3', fx: 'poison' },
+  shield_moss: { n: 'Мохова тарча', i: '🛡️', slot: 'shield', block: .86, unique: 'e2' },
+  cloak_wolf: { n: 'Плащ Ватажка', i: '🧥', slot: 'cloak', cold: true, armor: .08, unique: 'e4' },
+  armor_ash: { n: 'Попеляста броня', i: '🦺', slot: 'armor', armor: .56, color: 0x4a2a1a, unique: 'e5' },
   shield_wood: { n: "Дерев'яний щит", i: '🛡️', slot: 'shield', block: .6 },
   shield_cu: { n: 'Мідний щит', i: '🛡️', slot: 'shield', block: .72 },
   shield_fe: { n: 'Залізний щит', i: '🛡️', slot: 'shield', block: .82 },
@@ -306,16 +322,27 @@ export const ENEMIES = {
   greywolf: { n: 'Сірий вовк', shape: 'wolf', hp: 45, dmg: 9, speed: 7, size: .95, c1: 0x6a6a6a, c2: 0x4a4a4a, eyes: 0xffd040, beh: 'hostile', drops: [['meat', 1, 2, 1], ['leather', 1, 1, .7]] },
   seaserpent: { n: 'Морський змій', shape: 'serpent', hp: 260, dmg: 18, speed: 9, size: 1.5, c1: 0x1a4a5a, c2: 0x3aa0b0, eyes: 0xffee33, glow: 0x6af0ff, beh: 'hostile', drops: [['coin', 10, 25, 1], ['crystal', 1, 2, .6]] },
   trader: { n: 'Мандрівний торговець', shape: 'biped', hp: 9999, dmg: 0, speed: 0, size: 1, c1: 0x5a3a7a, c2: 0x8a6a3a, eyes: 0x222222, beh: 'passive', weapon: 'staff', proj: { color: 0xffd27a }, drops: [] },
+  // --- more variety: new foes per biome ---
+  ram: { n: 'Гірський баран', shape: 'deer', hp: 40, dmg: 9, speed: 6.5, size: .9, c1: 0xd8ccb0, c2: 0x7a6a50, eyes: 0x221100, beh: 'neutral', atk: 'charge', drops: [['meat', 1, 2, 1], ['leather', 1, 2, .8]] },
+  wildling: { n: 'Лісовик', shape: 'biped', hp: 30, dmg: 6, speed: 6, size: .75, c1: 0x5a6a3a, c2: 0x3a2a1a, eyes: 0x9cff3a, beh: 'hostile', atk: 'leap', weapon: 'club', drops: [['wood', 1, 3, .8], ['berries', 1, 3, .6], ['coin', 1, 3, .5]] },
+  skel_archer: { n: 'Кістяк-лучник', shape: 'biped', hp: 40, dmg: 12, speed: 4.4, size: 1, c1: 0xd8d0bc, c2: 0x6a6458, eyes: 0x55ccff, beh: 'hostile', atk: 'ranged', proj: { color: 0xe8dcc0, speed: 28 }, weapon: 'staff', bony: true, drops: [['bone', 1, 2, 1], ['arrow', 2, 6, .7]] },
+  skel_guard: { n: 'Кістяк-щитоносець', shape: 'biped', hp: 90, dmg: 15, speed: 3.8, size: 1.1, c1: 0xd8d0bc, c2: 0x6a6458, eyes: 0x55ccff, beh: 'hostile', weapon: 'sword', bony: true, guard: true, drops: [['bone', 2, 3, 1], ['copper', 0, 2, .4]] },
+  leech: { n: "Болотна п'явка", shape: 'blob', hp: 30, dmg: 9, speed: 5, size: .6, c1: 0x3a2a3a, c2: 0x6a3a4a, eyes: 0xff3355, beh: 'hostile', atk: 'leap', poison: true, drops: [['slime', 0, 1, .4]] },
+  bogwitch: { n: 'Болотна відьма', shape: 'biped', hp: 110, dmg: 18, speed: 4, size: 1, c1: 0x3a4a2a, c2: 0x6a5a3a, eyes: 0x9cff3a, beh: 'hostile', atk: 'ranged', proj: { color: 0x9cff3a, speed: 15, poison: true, size: .45 }, weapon: 'staff', skull: true, drops: [['slime', 1, 2, .7], ['mushroom', 1, 3, .6], ['coin', 2, 6, .6]] },
+  yeti: { n: 'Сніговий шатун', shape: 'biped', hp: 280, dmg: 36, speed: 4.6, size: 1.8, c1: 0xeef2f6, c2: 0xb8c4d0, eyes: 0x66ccff, beh: 'hostile', atk: 'slam', drops: [['leather', 2, 4, 1], ['meat', 2, 3, 1], ['iceheart', 0, 1, .25]] },
+  wraith: { n: 'Крижаний привид', shape: 'biped', hp: 140, dmg: 28, speed: 5, size: 1.05, c1: 0x9fd8ff, c2: 0x5d7da8, eyes: 0xe8faff, beh: 'hostile', atk: 'ranged', proj: { color: 0xcff4ff, speed: 22, slow: true }, weapon: 'staff', skull: true, drops: [['crystal', 1, 2, .7], ['silver', 0, 1, .3]] },
+  ashhound: { n: 'Попелястий пес', shape: 'wolf', hp: 140, dmg: 30, speed: 8, size: 1.1, c1: 0x3a2a24, c2: 0x1a1210, eyes: 0xff6a1a, beh: 'hostile', atk: 'leap', drops: [['leather', 1, 2, 1], ['obsidian', 0, 1, .25]] },
+  magma: { n: 'Магмовий голем', shape: 'golem', hp: 380, dmg: 40, speed: 2.8, size: 2.1, c1: 0x3a2420, c2: 0xff5a1a, eyes: 0xffcc33, beh: 'hostile', atk: 'ranged', proj: { color: 0xff6a1a, speed: 18, size: .6, fire: true }, drops: [['obsidian', 1, 2, .7], ['stone', 3, 6, 1]] },
   beetle: { n: 'Вогняний жук', shape: 'beetle', hp: 125, dmg: 26, speed: 6, size: 1, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, beh: 'hostile', drops: [['obsidian', 0, 1, .4]] },
 };
 export const SPAWNS = {
-  0: [['deer', 4], ['boar', 4], ['bandit', .6]],
-  1: [['spider', 3], ['skeleton', 3], ['mossgiant', .8], ['deer', 1], ['greywolf', 1.5]],
-  2: [['slime', 3], ['drowned', 3], ['frog', 2]],
-  3: [['icewolf', 3], ['golem', 1]],
-  4: [['savage', 3], ['shaman', 2], ['beetle', 2]],
+  0: [['deer', 4], ['boar', 4], ['ram', 1.5], ['wildling', .9], ['bandit', .6]],
+  1: [['spider', 3], ['skeleton', 2.4], ['skel_archer', 1.3], ['skel_guard', 1.1], ['mossgiant', .8], ['deer', 1], ['greywolf', 1.5]],
+  2: [['slime', 2.6], ['drowned', 2.6], ['frog', 1.8], ['leech', 1.8], ['bogwitch', .9]],
+  3: [['icewolf', 3], ['golem', 1], ['yeti', 1.2], ['wraith', 1.1]],
+  4: [['savage', 2.6], ['shaman', 1.8], ['beetle', 2], ['ashhound', 1.6], ['magma', .8]],
 };
-export const TIER_ENEMIES = { 1: ['boar', 'shade'], 2: ['spider', 'skeleton'], 3: ['drowned', 'slime', 'frog'], 4: ['icewolf', 'golem'], 5: ['savage', 'shaman', 'beetle'] };
+export const TIER_ENEMIES = { 1: ['boar', 'shade', 'wildling'], 2: ['spider', 'skeleton', 'skel_archer', 'skel_guard'], 3: ['drowned', 'slime', 'frog', 'leech', 'bogwitch'], 4: ['icewolf', 'golem', 'yeti', 'wraith'], 5: ['savage', 'shaman', 'beetle', 'ashhound'] };
 
 export const BOSSES = [
   { id: 'b1', n: 'Вепр-Громовик', biome: 0, shape: 'boar', size: 3.4, hp: 600, dmg: 22, speed: 6.5, c1: 0x3a3f55, c2: 0x1b1d29, eyes: 0x7fd8ff, glow: 0x7fd8ff, offer: { tusk: 3 }, attacks: ['charge', 'stomp', 'bolts'], trophy: 't1', power: 'p1', unlock: 'Кайло I (верстак) і кам\'яні будівлі' },
@@ -324,6 +351,17 @@ export const BOSSES = [
   { id: 'b4', n: 'Ярл Інею', biome: 3, shape: 'biped', size: 4, hp: 3600, dmg: 46, speed: 4, c1: 0xbcd2e8, c2: 0x5d7da8, eyes: 0x9ff0ff, glow: 0x9ff0ff, weapon: 'axe', crown: true, offer: { iceheart: 3 }, attacks: ['shards', 'nova', 'melee'], trophy: 't4', power: 'p4', unlock: 'Кайло IV — обсидіан' },
   { id: 'b5', n: 'Попелястий Змій', biome: 4, shape: 'serpent', size: 3, hp: 5200, dmg: 58, speed: 5, c1: 0x2a1410, c2: 0xff6a1a, eyes: 0xffdd33, glow: 0xff6a1a, offer: { obsidian: 5, totem: 2 }, attacks: ['breath', 'meteor', 'summon'], summon: 'beetle', trophy: 't5', power: 'p5', unlock: 'Перемога!' },
 ];
+
+// Optional "lord" bosses: one more per biome, found by exploring. No trophy gate; each drops a unique piece of gear.
+export const LORDS = [
+  { id: 'e1', n: 'Олень-Привид', biome: 0, shape: 'deer', size: 3, hp: 900, dmg: 24, speed: 7, c1: 0xdfe8ff, c2: 0x9ab0ff, eyes: 0x9fd8ff, glow: 0xb8c8ff, offer: { meat: 6, leather: 4 }, attacks: ['charge', 'bolts', 'stomp', 'charge'], reward: 'bow_spirit', lord: true },
+  { id: 'e2', n: 'Праотець Мохобород', biome: 1, shape: 'biped', moss: true, size: 4.2, hp: 2000, dmg: 34, speed: 3.5, c1: 0x3e5a2a, c2: 0x5a4630, eyes: 0xffe066, glow: 0xb8ff6a, offer: { bone: 8, mushroom: 6 }, attacks: ['stomp', 'melee', 'summon', 'sweep'], summon: 'skeleton', reward: 'shield_moss', lord: true },
+  { id: 'e3', n: 'Король Утоплеників', biome: 2, shape: 'biped', crown: true, weapon: 'axe', size: 3.2, hp: 3000, dmg: 40, speed: 4, c1: 0x5b6b5a, c2: 0x2f3a2c, eyes: 0xb8ff66, glow: 0x6affc8, offer: { iron: 6, bone: 6 }, attacks: ['melee', 'spit', 'summon', 'sweep'], summon: 'drowned', reward: 'axe_drowned', lord: true },
+  { id: 'e4', n: 'Ватажок Хуртовини', biome: 3, shape: 'wolf', size: 3, hp: 4200, dmg: 48, speed: 8, c1: 0xeef4ff, c2: 0x9fb0c6, eyes: 0x66ccff, glow: 0x9ff0ff, offer: { crystal: 4, leather: 8 }, attacks: ['charge', 'nova', 'summon', 'bite'], summon: 'icewolf', reward: 'cloak_wolf', lord: true },
+  { id: 'e5', n: 'Матір Жуків', biome: 4, shape: 'beetle', size: 3.4, hp: 6000, dmg: 60, speed: 4.5, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, glow: 0xff8a2a, offer: { obsidian: 4, totem: 2 }, attacks: ['breath', 'summon', 'meteor', 'bite'], summon: 'beetle', reward: 'armor_ash', lord: true },
+];
+LORDS.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
+export const ALL_BOSSES = [...BOSSES, ...LORDS];
 
 export const POWERS = {
   p1: { n: 'Руна Вітру', i: '🌪️', d: 'Витривалість відновлюється вдвічі швидше', dur: 300, cd: 900 },

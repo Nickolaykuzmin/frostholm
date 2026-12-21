@@ -229,7 +229,7 @@ export function makeCreature(def, scale = 1, opts = {}) {
       else { mk(new THREE.SphereGeometry(.19, 16, 12), S1, 0, 0, 0, head).scale.set(1, 1.1, 1); mk(new THREE.SphereGeometry(.2, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), S2, 0, .03, 0, head); }
       eyes(golem ? .13 : .075, .04, golem ? .26 : .18, golem ? .1 : .055, head);
       if (opts.crown || def.crown) for (let i = 0; i < 5; i++) cone(.06, .35, glowMat(def.glow ?? 0x9ff0ff, 2.5), Math.cos(i * 1.256) * .2, .32, Math.sin(i * 1.256) * .2, head, 6);
-      if (def.n === 'Мохобород') for (let i = 0; i < 7; i++) box(.18, .5 + Math.random() * .4, .18, M(0x2f4a22), (Math.random() - .5) * tw, th / 2 + .1, (Math.random() - .5) * .35, torso);
+      if (def.n === 'Мохобород' || def.moss) for (let i = 0; i < 7; i++) box(.18, .5 + Math.random() * .4, .18, M(0x2f4a22), (Math.random() - .5) * tw, th / 2 + .1, (Math.random() - .5) * .35, torso);
       const limb = (r, l, mat) => bony ? new THREE.Mesh(new THREE.CylinderGeometry(r * .45, r * .45, l, 6), bone) : golem ? null : new THREE.Mesh(capsule(r, l - r * 2), mat);
       const arms = [-1, 1].map(s => {
         const p = pivot(torso, s * (tw / 2 + (golem ? .25 : .08)), th / 2 - .1, 0);
@@ -250,6 +250,10 @@ export function makeCreature(def, scale = 1, opts = {}) {
         if (def.weapon === 'axe') { mk(new THREE.CylinderGeometry(.03, .035, 1.1, 8).rotateX(Math.PI / 2), wd, 0, 0, .45, wp); box(.05, .45, .35, SM(def.glow ? 0xcfefff : 0x7a7a74, { metalness: .6 }), 0, .15, .95, wp); }
         if (def.weapon === 'club') { mk(new THREE.CylinderGeometry(.08, .16, 1, 10).rotateX(Math.PI / 2), wd, 0, 0, .5, wp); }
         if (def.weapon === 'staff') { mk(new THREE.CylinderGeometry(.035, .04, 1.6, 8), wd, 0, .3, .1, wp); sph(.14, glowMat(def.proj?.color ?? 0xff33ff, 4), 0, 1.1, .1, wp, 14, 10); }
+      }
+      if (def.guard) { // tower shield on the left arm
+        const sp = pivot(arms[0], -.1, -.55, .25), wd = SM(0x5a3c22), rim = SM(0x6a6f76, { metalness: .7, roughness: .4 });
+        box(.08, .9, .62, wd, 0, 0, 0, sp); box(.1, .94, .06, rim, 0, 0, .31, sp); box(.1, .94, .06, rim, 0, 0, -.31, sp); mk(new THREE.SphereGeometry(.09, 10, 8), rim, -.06, 0, 0, sp);
       }
       u.arms = arms; u.head = head; u.torso = torso;
       break;

@@ -66,7 +66,7 @@ function makeEntrance(tier) {
 export function generateSites(world, seed) {
   const rng = mulberry(seed ^ 0xD06E0);
   const sites = [];
-  const ok = (x, z, minD) => sites.every(s => Math.hypot(s.x - x, s.z - z) > minD) && world.altars.every(a => Math.hypot(a.x - x, a.z - z) > 30);
+  const ok = (x, z, minD) => sites.every(s => Math.hypot(s.x - x, s.z - z) > minD) && world.altars.every(a => a.lord || Math.hypot(a.x - x, a.z - z) > 30);
   const find = (biome, dMin, dMax, minD) => {
     for (let t = 0; t < 4000; t++) {
       const a = rng() * Math.PI * 2, d = dMin + rng() * (dMax - dMin), x = Math.cos(a) * d, z = Math.sin(a) * d;
