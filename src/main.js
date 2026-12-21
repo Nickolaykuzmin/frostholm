@@ -222,10 +222,9 @@ function closePanels(keep) {
   panel = null; game.st.uiOpen = null; game.setPaused(false);
   if (!keep) lock();
 }
-document.addEventListener('pointerlockchange', () => { if (!locked() && mode === 'play' && !panel && !game.st.dead && game.st.uiOpen !== 'story') openPanel('pause'); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && mode === 'play' && !panel && !game.st.dead) openPanel('pause'); });
 addEventListener('keydown', e => {
   if (mode !== 'play') return;
-  if (game.st.uiOpen === 'story') { e.preventDefault(); if (!e.repeat) { if (e.code === 'Escape') UI.finishStoryScene(); else UI.advanceStoryScene(); } return; }
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if ((panel === 'chest' || panel === 'trade' || panel === 'portals') && (e.code === 'KeyE' || e.code === 'Tab' || e.code === 'Escape')) { closePanels(); return; }
   if (e.code === 'Tab' || e.code === 'KeyI') { panel === 'inv' ? closePanels() : openPanel('inv'); return; }
@@ -278,6 +277,7 @@ function fillSettings() {
     <label>Музика <input type="range" id="setMus" min="0" max="1" step=".05" value="${settings.musicVol}"></label>
     <label>Звуки <input type="range" id="setSfx" min="0" max="1" step=".05" value="${settings.sfxVol}"></label>
     <label><input type="checkbox" id="setFps" ${settings.showFps ? 'checked' : ''}> Показувати FPS</label>
+    <label><input type="checkbox" id="setSaga" ${settings.saga !== false ? 'checked' : ''}> Показувати сагу (репліки й цілі сюжету)</label>
     <label>Обмеження FPS <select id="setCap">${[[30, '30'], [60, '60'], [120, '120'], [0, 'Без обмеження']].map(([v, n]) => `<option value="${v}" ${settings.fpsCap === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <h3 style="margin:14px 0 4px">🧔 Зовнішність героя</h3>
     <label>Шкіра <select id="lkSkin">${LOOK.skinN.map((n, i) => `<option value="${i}" ${settings.look.skin === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -293,6 +293,7 @@ function fillSettings() {
   s.querySelector('#setMus').oninput = e => { settings.musicVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
   s.querySelector('#setSfx').oninput = e => { settings.sfxVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
   s.querySelector('#setFps').onchange = e => { settings.showFps = e.target.checked; $('#fps').style.display = settings.showFps ? '' : 'none'; saveSettings(settings); };
+  s.querySelector('#setSaga').onchange = e => { settings.saga = e.target.checked; saveSettings(settings); };
   s.querySelector('#setCap').onchange = e => { settings.fpsCap = +e.target.value; saveSettings(settings); };
   const setLook = (k, v) => { settings.look[k] = v; saveSettings(settings); refreshLook(); };
   s.querySelector('#lkSkin').onchange = e => setLook('skin', +e.target.value);

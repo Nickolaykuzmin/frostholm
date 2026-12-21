@@ -454,6 +454,13 @@ export function makePieceMesh(id, ghost) {
       break;
     }
     case 'barrel': { const c = new THREE.Mesh(new THREE.CylinderGeometry(.38, .38, .9, 12), ghost || BMAT.wood2); c.position.y = .45; c.castShadow = true; g.add(c); if (!ghost) for (const y of [.15, .75]) { const r = new THREE.Mesh(new THREE.TorusGeometry(.39, .025, 6, 16).rotateX(Math.PI / 2), BMAT.iron); r.position.y = y; g.add(r); } break; }
+    case 'stall': {
+      bx(g, 2.2, .85, .8, m('wood'), 0, .42, .25); bx(g, 2.4, .08, 1, m('wood2'), 0, .89, .25);
+      for (const x of [-1.1, 1.1]) for (const z of [-.7, .7]) bx(g, .12, z > 0 ? 2.2 : 2.6, .12, m('post'), x, z > 0 ? 1.1 : 1.3, z);
+      for (let i = 0; i < 6; i++) bx(g, .42, .05, 1.9, ghost || (i % 2 ? PM_SAIL : BMAT.cloth), -1.05 + i * .42, 2.42, 0, .27);
+      if (!ghost) { for (const [x, c] of [[-.8, 0xc0392b], [-.45, 0xd9a441], [-.1, 0x6a9a3a]]) { bx(g, .3, .14, .34, BMAT.wood2, x, 1, .3); for (let k = 0; k < 4; k++) bx(g, .1, .1, .1, PM(c), x - .07 + (k % 2) * .14, 1.11, .22 + (k >> 1) * .15); } bx(g, .34, .26, .26, BMAT.wood2, .65, 1.06, .3); for (let k = 0; k < 5; k++) bx(g, .09, .03, .09, BMAT.gold, .3 + (k % 3) * .1, .945 + (k > 2 ? .03 : 0), .5); }
+      break;
+    }
     case 'shelf': bx(g, 1.6, .06, .4, m('wood'), 0, .6, 0); bx(g, 1.6, .06, .4, m('wood'), 0, 1.2, 0); for (const sx of [-.77, .77]) bx(g, .06, 1.3, .4, m('post'), sx, .65, 0); if (!ghost) { bx(g, .25, .3, .2, PM(0x7a4a2a), -.4, .78, 0); bx(g, .2, .2, .2, PM(0x5a6a8a), .3, 1.33, 0); } break;
     case 'lantern': {
       bx(g, .08, 1.6, .08, m('post'), 0, .8, 0);
@@ -600,6 +607,7 @@ export function createBuilder(ctx) {
       case 'table': add(sol, { lx: 0, lz: 0, hx: .82, hz: .47, y0: y, y1: y + .9 }); break;
       case 'stool': add(sol, { lx: 0, lz: 0, hx: .27, hz: .27, y0: y, y1: y + .54, low: true }); break;
       case 'barrel': add(sol, { lx: 0, lz: 0, hx: .38, hz: .38, y0: y, y1: y + .9 }); break;
+      case 'stall': add(sol, { lx: 0, lz: .25, hx: 1.2, hz: .5, y0: y, y1: y + .95 }); for (const x of [-1.1, 1.1]) add(sol, { lx: x, lz: -.7, hx: .08, hz: .08, y0: y, y1: y + 2.5 }); break;
       case 'shelf': add(sol, { lx: 0, lz: 0, hx: .8, hz: .2, y0: y, y1: y + 1.25 }); break;
       case 'brazier': add(sol, { lx: 0, lz: 0, hx: .4, hz: .4, y0: y, y1: y + 1.1, low: true }); break;
       case 'portal': for (const sx of [-1.1, 1.1]) add(sol, { lx: sx, lz: 0, hx: .24, hz: .24, y0: y, y1: y + 3 }); break;
@@ -610,10 +618,32 @@ export function createBuilder(ctx) {
   }
   const local = (o, x, z) => { const dx = x - o.cx, dz = z - o.cz, c = Math.cos(o.rot), s = Math.sin(o.rot); return [dx * c - dz * s, dx * s + dz * c]; };
 
+  // Stones that belong to the world, not to the player: ruins, altars, barrows, tents. Same shape as pieces, so walking and standing on them just works.
+  const statics = [], standing = s => !s.owner || s.owner.parent;
+  const cells = new Map(), NONE = [], cellKey = (x, z) => Math.floor(x / 8) * 4096 + Math.floor(z / 8); // 8 m squares: only the stones nearby are looked at
+  function addStatic(s, reach = 3.5) {
+    statics.push(s); const ks = new Set(); for (const dx of [-reach, 0, reach]) for (const dz of [-reach, 0, reach]) ks.add(cellKey(s.x + dx, s.z + dz));
+    for (const k of ks) { if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s); }
+  }
+  const eachSolid = function* (x, z) { yield* pieces; for (const s of cells.get(cellKey(x, z)) || NONE) if (standing(s)) yield s; };
+  function addStatics(g, { owner = null, extra = [] } = {}) {
+    const put = (x, z, rot, hx, hz, y0, y1) => addStatic({ x: g.position.x + x, z: g.position.z + z, owner, walks: [], solids: [{ cx: g.position.x + x, cz: g.position.z + z, rot, hx, hz, y0: g.position.y + y0, y1: g.position.y + y1 }] });
+    for (const o of g.children) {
+      const q = o.geometry?.parameters, p = o.position; if (!q || o.material?.isMeshBasicMaterial) continue;
+      if (o.geometry.type === 'BoxGeometry' && q.height > .1) put(p.x, p.z, o.rotation.y, q.width / 2, q.depth / 2, p.y - q.height / 2, p.y + q.height / 2);
+      else if (o.geometry.type === 'CylinderGeometry' && o.rotation.z) put(p.x, p.z, o.rotation.y, q.height / 2, q.radiusTop, p.y - q.radiusTop, p.y + q.radiusTop); // a fallen column
+    }
+    for (const e of extra) put(...e);
+  }
+  // a round mound: a steep foot all around, walkable once you are on it
+  function addMound(x, y, z, r, h) { addStatic({ x, z, dome: { r, h, y }, walks: [], solids: [] }, r + 1.5); }
+  const domeY = (d, x, z) => { const k = Math.hypot(x - d.x, z - d.z) / d.dome.r; return k < 1 ? d.dome.y + d.dome.h * Math.sqrt(1 - k * k) : -1e9; };
+
   // highest walkable surface at (x,z) not more than `step` above py
   function supportY(x, z, py, step = .6) {
     let best = -1e9;
-    for (const p of pieces) {
+    for (const p of eachSolid(x, z)) {
+      if (p.dome) { const y = domeY(p, x, z); if (y <= py + step && y > best) best = y; continue; }
       if (Math.abs(p.x - x) > 3 || Math.abs(p.z - z) > 3) continue;
       for (const w of p.walks) {
         const [lx, lz] = local(w, x, z);
@@ -631,7 +661,8 @@ export function createBuilder(ctx) {
     return best;
   }
   function collide(pos, rad, h = 1.5) { // a bit less than the hero: heads must not catch on the wall above a door while coming down the stairs
-    for (const p of pieces) {
+    for (const p of eachSolid(pos.x, pos.z)) {
+      if (p.dome) { const dx = pos.x - p.x, dz = pos.z - p.z, d = Math.hypot(dx, dz), mn = p.dome.r * .93 + rad; if (d < mn && d > 1e-3 && pos.y < p.dome.y + p.dome.h * .3) { pos.x = p.x + dx / d * mn; pos.z = p.z + dz / d * mn; } continue; }
       if (Math.abs(p.x - pos.x) > 3.5 || Math.abs(p.z - pos.z) > 3.5) continue;
       for (const o of p.solids) {
         if (pos.y >= o.y1 - .05 || pos.y + h <= o.y0) continue;
@@ -868,5 +899,5 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  return { group, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }

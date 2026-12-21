@@ -98,7 +98,7 @@ export function treeMaterial() {
         transformed.x += sway * hk * hk * .01; transformed.z += sway * hk * hk * .006;
       #endif`);
   };
-  return detail(m, 'bark', { s: .42, bump: .2, leafy: 'leaf' });
+  return detail(m, 'bark', { s: .42, bump: .12, leafy: 'leaf' });
 }
 export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .45, bump: .08, leafy: 'leaf' }); }
 

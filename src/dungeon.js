@@ -179,6 +179,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   for (let k = 0; k < nSpecial; k++) free[k].role = pool[k % pool.length];
   for (const r of free) r.role ||= 'normal';
   // ---------- geometry ----------
+  const posts = []; // pillars
   const ox = DUNGEON_X - N * CELL / 2, oz = -N * CELL / 2;
   const cx = i => ox + (i + .5) * CELL, cz = j => oz + (j + .5) * CELL;
   const parts = [], glowParts = [];
@@ -216,7 +217,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   }
   if (style !== 'cave') for (const rm of rooms) if (rm.w * rm.h >= 4) for (const [a, b] of [[0, 0], [rm.w, 0], [0, rm.h], [rm.w, rm.h]]) {
     const x = ox + (rm.i + a) * CELL + (a ? -1.2 : 1.2), z = oz + (rm.j + b) * CELL + (b ? -1.2 : 1.2);
-    put(new THREE.BoxGeometry(.8, WALL_H, .8), x, WALL_H / 2, z, T.pillar);
+    put(new THREE.BoxGeometry(.8, WALL_H, .8), x, WALL_H / 2, z, T.pillar); posts.push([x, z]);
   }
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(mergeGeometries(parts), detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95 }), 'stone', { box: true, bump: .05, s: .42 }));
@@ -232,7 +233,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   const roomBox = rm => ({ x0: ox + rm.i * CELL, z0: oz + rm.j * CELL, x1: ox + (rm.i + rm.w) * CELL, z1: oz + (rm.j + rm.h) * CELL });
   const roomPt = (rm, m = 1.2) => { const b = roomBox(rm); return { x: b.x0 + m + rng() * (b.x1 - b.x0 - 2 * m), z: b.z0 + m + rng() * (b.z1 - b.z0 - 2 * m) }; };
   const isOpenAt = (x, z) => at(Math.floor((x - ox) / CELL), Math.floor((z - oz) / CELL));
-  const okPt = (rm, m) => { for (let t = 0; t < 20; t++) { const p = roomPt(rm, m); if (isOpenAt(p.x, p.z)) return p; } const b = roomBox(rm); return { x: cx(rm.i), z: cz(rm.j) }; };
+  const okPt = (rm, m) => { for (let t = 0; t < 20; t++) { const p = roomPt(rm, m); if ([-.6, .6].every(a => [-.6, .6].every(b => isOpenAt(p.x + a, p.z + b))) && !posts.some(([x, z]) => Math.abs(p.x - x) < 1.1 && Math.abs(p.z - z) < 1.1)) return p; } const b = roomBox(rm); return { x: cx(rm.i), z: cz(rm.j) }; };
   const tag = 'f' + floor + (heat ? 'h' + heat : '');
   const chests = [], spawns = [], traps = [], braziers = [], levers = [], shrines = [], ambushes = [];
   let vault = null, down = null;
@@ -312,6 +313,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
       const i = Math.floor((x + dx - ox) / CELL), j = Math.floor((z + dz - oz) / CELL);
       if (!at(i, j)) return true;
     }
+    for (const [px, pz] of posts) if (Math.abs(x - px) < .4 + r * .75 && Math.abs(z - pz) < .4 + r * .75) return true;
     return false;
   };
   return { site, floor, floors, last, heat, style, theme: T, group, N, open, ox, oz, CELL, start: { x: sx, z: sz - 3 }, exit: { x: sx, z: sz }, down, torches, chests, spawns, blocked, traps, braziers, levers, shrines, ambushes, vault, rooms };

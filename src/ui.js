@@ -1,5 +1,7 @@
 // DOM HUD: bars, food, compass, minimap, big map, inventory/crafting, build bar, toasts, labels, menus.
 import * as THREE from 'three';
+import { STORY } from './story.js';
+import { BLESS } from './shop.js';
 import { gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon } from './icons.js';
@@ -34,36 +36,21 @@ export function guide(text) {
   const g = $('#guide'); g.querySelector('.gtext').textContent = text; g.classList.add('show');
   clearTimeout(guideT); guideT = setTimeout(() => g.classList.remove('show'), 4500 + text.length * 25);
 }
-let activeStoryScene = null;
-export function storyScene(scene, onDone) {
-  let box = $('#storyScene');
-  if (!box) { box = el('div'); box.id = 'storyScene'; document.body.appendChild(box); }
-  activeStoryScene = { scene, onDone, index: 0 };
-  document.exitPointerLock?.();
-  paintStoryScene();
+// ---------- saga: a few spoken lines at the bottom while the game goes on; N = next ----------
+let SG = null;
+export const sagaBusy = () => !!SG;
+export function saga(scene, onDone) { SG = { scene, onDone, i: 0, t: 0 }; paintSaga(); }
+function paintSaga() {
+  const { scene: s, i } = SG, [who, text] = s.lines[i], box = $('#saga');
+  SG.t = 2.5 + text.length * .062; box.style.setProperty('--tone', s.tone);
+  box.innerHTML = `<div class="sge">${s.emblem}</div><div class="sgb"><div class="sgt">${s.chapter ? `Розділ ${s.chapter} · ` : ''}${s.title}</div><b>${who}</b><p>${text}</p></div><div class="sgn"><kbd>N</kbd> ${i < s.lines.length - 1 ? 'далі' : 'закрити'}</div>`;
+  box.classList.add('show');
 }
-function paintStoryScene() {
-  const s = activeStoryScene; if (!s) return;
-  const line = s.scene.lines[s.index], last = s.index >= s.scene.lines.length - 1;
-  const box = $('#storyScene'); box.style.setProperty('--story-tone', s.scene.tone || '#9fd8ff'); box.style.display = 'grid';
-  const chapter = s.scene.chapter ? `РОЗДІЛ ${s.scene.chapter} / ${STORY_TOTAL}` : 'ПРОЛОГ';
-  box.innerHTML = `<div class="story-vignette"><div class="story-kicker">ФРОСТГОЛЬМ · ${chapter}</div><div class="story-symbol">${s.scene.emblem || 'ᛟ'}</div><div class="story-chapter">${s.scene.title}</div><div class="story-dialogue"><div class="story-speaker">${line[0]}</div><div class="story-line"></div></div><div class="story-controls"><span>Клацни або натисни пробіл, щоб продовжити</span><button type="button" class="story-next">${last ? 'Продовжити' : 'Далі'} <b>→</b></button><button type="button" class="story-skip">Пропустити сцену</button></div><div class="story-count">${s.index + 1} / ${s.scene.lines.length}</div></div>`;
-  box.querySelector('.story-line').textContent = line[1];
-  box.querySelector('.story-next').onclick = e => { e.stopPropagation(); advanceStoryScene(); };
-  box.querySelector('.story-skip').onclick = e => { e.stopPropagation(); finishStoryScene(); };
-  box.onclick = e => { if (e.target.closest('button')) return; advanceStoryScene(); };
+export function sagaNext() {
+  if (!SG) return; if (++SG.i < SG.scene.lines.length) return paintSaga();
+  const done = SG.onDone; SG = null; $('#saga').classList.remove('show'); done?.();
 }
-const STORY_TOTAL = 9;
-export function advanceStoryScene() {
-  if (!activeStoryScene) return;
-  if (activeStoryScene.index < activeStoryScene.scene.lines.length - 1) { activeStoryScene.index++; paintStoryScene(); }
-  else finishStoryScene();
-}
-export function finishStoryScene() {
-  const s = activeStoryScene; if (!s) return;
-  activeStoryScene = null; const box = $('#storyScene'); if (box) { box.style.display = 'none'; box.innerHTML = ''; }
-  s.onDone?.();
-}
+export function sagaTick(dt) { if (SG && (SG.t -= dt) <= 0) sagaNext(); }
 export function prompt(text) { const p = $('#prompt'); if (p._t === text) return; p._t = text; p.textContent = text || ''; p.style.opacity = text ? 1 : 0; }
 export function fade(on) { $('#fade').classList.toggle('on', on); }
 export function bossBar(name, frac) {
@@ -144,7 +131,7 @@ export function radial(d) {
 }
 
 // ---------- HUD ----------
-const icons = { poison: ['☠️', 'Отрута'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], hungry: ['🍽️', 'Голод: витривалість відновлюється повільніше'], rested: ['😌', 'Відпочилий'] };
+const icons = { poison: ['☠️', 'Отрута'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], hungry: ['🍽️', 'Голод: витривалість відновлюється повільніше'], rested: ['😌', 'Відпочилий'], ...Object.fromEntries(Object.entries(BLESS).map(([k, b]) => [k, [b.i, b.n]])) };
 let mmT = 0, fogCanvas = null, fogT = 0;
 export function hud(d) {
   const hpw = Math.max(0, d.hp / d.mh) * 100, stw = Math.max(0, d.st / d.ms) * 100;
@@ -162,6 +149,7 @@ export function hud(d) {
   if (d.status.cold) sl.push(['cold', '']);
   if (d.status.hungry) sl.push(['hungry', '']);
   if (d.rested > 0) sl.push(['rested', Math.ceil(d.rested / 60) + 'х']);
+  for (const k in d.bless || {}) if (BLESS[k]) sl.push([k, Math.ceil(d.bless[k] / 60) + 'х']);
   let sh = sl.map(([k, t]) => `<span class="st" title="${icons[k][1]}">${icons[k][0]}<em>${t}</em></span>`).join('');
   if (d.status.power) sh += `<span class="st pw">${POWERS[d.status.power.id].i}<em>${Math.ceil(d.status.power.left)}</em></span>`;
   const sb = $('#status'); if (sb._h !== sh) { sb._h = sh; sb.innerHTML = sh; }
@@ -449,6 +437,7 @@ export function renderChar() {
     <div class="col"><h3>⭐ Герой — рівень ${h.lvl}</h3><div class="bar"><i class="xpf" style="width:${(h.xp / need * 100).toFixed(1)}%"></i></div>
       <div class="hint">Досвід ${Math.floor(h.xp)} / ${need}. Досвід дають вороги, скрині, завдання, боси й ріст навичок. Кожен рівень: +1 макс. здоров'я і очко таланту.</div>
       ${st.daily ? `<h3 style="margin-top:16px">📅 Завдання дня</h3>${st.daily.tasks.map(t => `<div class="skill"><span class="si">${t.done ? '✅' : t.k === 'gather' ? ITEMS[t.item].i : t.k === 'kill' ? '⚔️' : t.k === 'build' ? '🔨' : t.k === 'cook' ? '🍲' : '📦'}</span><div class="sb"><div class="sr"><b>${t.k === 'gather' ? 'Добудь ' + ITEMS[t.item].n : t.k === 'kill' ? 'Переможи ворогів' : t.k === 'build' ? 'Збудуй деталі' : t.k === 'cook' ? 'Приготуй страви' : 'Відкрий скрині'}</b><em>${t.have}/${t.need}</em></div><div class="bar thin"><i style="width:${t.have / t.need * 100}%"></i></div><small>Нагорода: ${t.coin} 🪙 + ${t.xp} досвіду</small></div></div>`).join('')}` : ''}
+      ${st.story > 0 ? `<details class="sagad"><summary>📖 Сага: прочитано ${Math.min(st.story, STORY.length)}/${STORY.length}</summary>${STORY.slice(0, st.story).map(c => `<h4>${c.emblem} ${c.title}</h4>${c.lines.map(([w, x]) => `<p><b>${w}:</b> ${x}</p>`).join('')}`).join('')}</details>` : ''}
       <h3 style="margin-top:16px">🏆 Досягнення ${G.achievements().filter(a => a.done).length}/${G.achievements().length}</h3><div class="achs">${G.achievements().map(a => `<span class="ach${a.done ? ' done' : ''}" title="${a.d} · ${a.coin} 🪙">${a.i} ${a.n}</span>`).join('')}</div>
       <h3 style="margin-top:16px">Таланти <small>${h.points ? `<span class="got">вільних очок: ${h.points}</span>` : 'немає вільних очок'}</small></h3>${tal}</div>
     <div class="col"><h3>Навички <small>ростуть від використання</small></h3>${skills}</div>`;
@@ -497,14 +486,21 @@ export function bindMap() {
 // ---------- trader ----------
 let TR = null;
 export function trade(ctx) { TR = ctx; renderTrade(); }
+let shopTab = 'goods';
 export function renderTrade() {
   if (!TR) return;
-  const coins = TR.inv.coin || 0;
-  $('#trade .inner').innerHTML = `<button class="close">✕</button><h2>🧺 Мандрівний торговець</h2><div class="hint">У тебе: ${icon('coin', 18)} <b>${coins}</b> монет. Монети падають з ворогів, лежать у скринях і даються за завдання дня.</div>
-    <div class="bpgrid">${TR.offers.map(([id, q, price], i) => `<div class="bp${coins >= price ? ' can' : ''}" data-buy="${i}"><div class="bpi">${icon(id, 40)}</div><b>${ITEMS[id].n} ×${q}</b><div class="bpd">${(ITEM_INFO[id] || ['', ''])[1]}</div><div class="bpc2"><span class="chip ${coins >= price ? 'got' : 'nope'}">${icon('coin', 16)} ${price}</span></div></div>`).join('')}</div>`;
+  const coins = TR.coins(), tabs = TR.tabs(), t = tabs.find(x => x.k === shopTab) || tabs[0], inner = $('#trade .inner'), top = inner.scrollTop;
+  const card = c => { const ok = !c.lock && coins >= c.price; return `<div class="bp${ok ? ' can' : ''}${c.lock ? ' locked' : ''}" ${ok ? `data-buy="${c.id}"` : ''}><div class="bpi">${c.item ? icon(c.item, 40) : c.i}</div><b>${c.n}</b>${c.pips ? pips(...c.pips) : ''}<div class="bpd">${c.item ? (ITEM_INFO[c.item] || ['', ''])[1] : c.d}</div><div class="bpc2">${c.lock || `<span class="chip ${ok ? 'got' : 'nope'}">${icon('coin', 16)} ${c.price}</span>`}</div></div>`; };
+  inner.innerHTML = `<button class="close">✕</button><h2>${TR.title}</h2><div class="hint">У тебе: ${icon('coin', 18)} <b>${coins}</b>. Монети дають вороги, скрині, набіги, сага й завдання дня.</div>
+    <div class="btabs">${tabs.map(x => `<button data-st="${x.k}" class="${x === t ? 'sel' : ''}">${x.n}</button>`).join('')}</div>${t.hint ? `<div class="hint">${t.hint}</div>` : ''}<div class="bpgrid">${t.cards.map(card).join('')}</div>`;
+  inner.scrollTop = top;
 }
 export function bindTrade(close) {
-  $('#trade').addEventListener('click', e => { if (e.target.closest('.close')) return close(); const b = e.target.closest('[data-buy]'); if (b && TR) { TR.buy(+b.dataset.buy); renderTrade(); } });
+  $('#trade').addEventListener('click', e => {
+    if (e.target.closest('.close')) return close(); if (!TR) return;
+    const s = e.target.closest('[data-st]'); if (s) { shopTab = s.dataset.st; $('#trade .inner').scrollTop = 0; return renderTrade(); }
+    const b = e.target.closest('[data-buy]'); if (b) { TR.buy(shopTab, b.dataset.buy); renderTrade(); }
+  });
 }
 
 // ---------- portals ----------

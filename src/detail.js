@@ -71,7 +71,7 @@ export function detail(m, kind, o = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (uDetOn > .5) { vec3 bw = abs(normalize(vON)) + 1e-4; ${sample} diffuseColor.rgb *= mix(1., dt.r * 1.594, ${F(amt)}); dH = dt.g; }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (uDetOn > .5) { vec2 dh = vec2(dFdx(dH), dFdy(dH)) * ${F(bump)}; vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float dt = dot(sx, R1);
+        if (uDetOn > .5) { vec2 dh = vec2(dFdx(dH), dFdy(dH)) * ${F(bump)} * (1. - smoothstep(.004, .024, length(fwidth(vOP)) * ${F(s)})); /* far away the pattern is finer than the pixels */ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float dt = dot(sx, R1);
           normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * R1 + dh.y * R2) + normal * 1e-9); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${rim ? `totalEmissiveRadiance += diffuseColor.rgb * vec3(.75, .88, 1.) * pow(1. - max(dot(normal, normalize(vViewPosition)), 0.), 2.5) * ${F(rim)} * uEnvK;` : ''}
