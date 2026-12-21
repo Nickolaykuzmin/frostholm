@@ -173,6 +173,7 @@ function openPanel(p) {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function closePanels(keep) {
+  game.closeChest?.(); game.closeChest = null;
   ['#inv', '#chest', '#trade', '#portals', '#blue', '#char', '#pause', '#help', '#settings', '#coop'].forEach(s => $(s).style.display = 'none'); UI.toggleMap(false);
   panel = null; game.st.uiOpen = null; game.setPaused(false);
   if (!keep) lock();

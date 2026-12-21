@@ -82,11 +82,43 @@ function furnishedHouse() {
     { id: 'stool', x: -1, z: -1.4, y: .2, r: 0 }, { id: 'stool', x: -1, z: -.4, y: .2, r: 0 }, { id: 'fire', x: .6, z: 0, y: .2, r: 0 });
   return P;
 }
+function manorParts() {
+  const P = houseParts(4, 5, { storeys: 2 });
+  P.push({ id: 'bed', x: -2, z: 2, y: 2.4, r: 0 }, { id: 'chest', x: 2, z: 2, y: 2.4, r: 0 },
+    { id: 'table', x: 0, z: -2, y: .2, r: 0 }, { id: 'stool', x: -1, z: -2, y: .2, r: 0 }, { id: 'stool', x: 1, z: -2, y: .2, r: 0 },
+    { id: 'torch', x: -3.2, z: 0, y: 2.4, r: 0 }, { id: 'torch', x: 3.2, z: 0, y: 2.4, r: 0 });
+  return P;
+}
+function castleParts() {
+  const P = [], halfX = 6, halfZ = 7;
+  // Stone curtain wall with a proper front gate.
+  for (let x = -5; x <= 5; x += 2) {
+    P.push({ id: x === 1 ? 'door' : 'swall', x, z: -halfZ, y: 0, r: 0, g: 1 });
+    P.push({ id: 'swall', x, z: halfZ, y: 0, r: 0, g: 1 });
+  }
+  for (let z = -5; z <= 5; z += 2) for (const x of [-halfX, halfX]) P.push({ id: 'swall', x, z, y: 0, r: 1, g: 1 });
+  // Four compact corner towers, linked visually to the curtain wall.
+  for (const [cx, cz] of [[-5, -6], [5, -6], [-5, 6], [5, 6]]) {
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 0, r: 0, g: 1 });
+      P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 2.3, r: 0 });
+    }
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) P.push({ id: 'sfloor', x: cx + dx, z: cz + dz, y: 2, r: 0 });
+    for (const [dx, dz, r] of [[0, -2, 0], [0, 2, 0], [-2, 0, 1], [2, 0, 1]]) P.push({ id: 'swall', x: cx + dx, z: cz + dz, y: 2.3, r });
+    for (const dx of [-1, 1]) { P.push({ id: 'roof', x: cx + dx, z: cz - 1, y: 4.3, r: 3 }); P.push({ id: 'roof', x: cx + dx, z: cz + 1, y: 4.3, r: 1 }); }
+  }
+  // A stone keep in the courtyard gives the castle a useful interior.
+  for (const p of houseParts(3, 3, { stone: true })) P.push({ ...p, x: p.x, z: p.z + 1 });
+  P.push({ id: 'torch', x: -3, z: -6.5, y: 0, r: 0, g: 1 }, { id: 'torch', x: 3, z: -6.5, y: 0, r: 0, g: 1 });
+  return P;
+}
 export const PREFABS = {
   hut: { w: 2, l: 2, parts: houseParts(2, 2) },
   house6: { w: 3, l: 3, parts: houseParts(3, 3) },
   longhouse: { w: 3, l: 5, parts: houseParts(3, 5) },
   house2: { w: 3, l: 3, parts: houseParts(3, 3, { storeys: 2 }) },
+  manor: { w: 4, l: 5, parts: manorParts() },
+  castle: { w: 6, l: 7, parts: castleParts() },
   stonehouse: { w: 3, l: 3, parts: houseParts(3, 3, { stone: true }) },
   barn: { w: 5, l: 6, parts: barnParts() },
   tower: { w: 2, l: 2, parts: towerParts() },
@@ -546,9 +578,19 @@ export function createBuilder(ctx) {
       if (mode === 'cell' && !['bench', 'bed', 'forge', 'table'].includes(id)) y = Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([u, v]) => world.groundY(x + u, z + v))) - .05;
       else y = world.groundY(x, z) - (mode === 'edge' || mode === 'vertex' ? .1 : 0);
     }
-    // snap to nearby building levels
+    // Edge pieces belong on the floor surface. Prefer that surface over the
+    // top of a wall below it (wall top=2, floor top=2.2), or upper-storey
+    // walls snap down and get rejected as duplicates of the lower storey.
     let bestD = .55, by = null;
-    for (const p of pieces) {
+    if (mode === 'edge') for (const p of pieces) {
+      if (!['floor', 'sfloor'].includes(p.id) || Math.abs(p.x - x) > 2.1 || Math.abs(p.z - z) > 2.1) continue;
+      const dx = x - p.x, dz = z - p.z, c = Math.cos(p.rot), s = Math.sin(p.rot);
+      const lx = dx * c - dz * s, lz = dx * s + dz * c;
+      if (Math.abs(lx) > 1.08 || Math.abs(lz) > 1.08) continue;
+      const lv = p.y + TOP[p.id], d = Math.abs(lv - y);
+      if (d < bestD) { bestD = d; by = lv; }
+    }
+    if (by === null) for (const p of pieces) {
       if (Math.abs(p.x - x) > 4.2 || Math.abs(p.z - z) > 4.2) continue;
       for (const lv of [p.y, p.top]) { const d = Math.abs(lv - y); if (d < bestD) { bestD = d; by = lv; } }
     }

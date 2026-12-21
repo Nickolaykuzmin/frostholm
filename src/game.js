@@ -334,7 +334,7 @@ export function createGame(ctx) {
   const piecesOf = id => builder.pieces.filter(p => p.id === id);
   const nearPiece = (id, x, z, r) => builder.pieces.some(p => p.id === id && Math.hypot(p.x - x, p.z - z) < r);
   const nearFire = (x, z, r = 6) => nearPiece('fire', x, z, r);
-  const hasStation = s => !s || (s === 'fire' ? nearFire(P.pos.x, P.pos.z, 5) : nearPiece(s, P.pos.x, P.pos.z, 20));
+  const hasStation = s => !s || (s === 'fire' ? nearFire(P.pos.x, P.pos.z, 5) : nearPiece(s, P.pos.x, P.pos.z, s === 'bench' ? 40 : 20));
   function snd(name, pos, o = {}) {
     if (!pos) return AU.sfx(name, o);
     const dx = pos.x - P.pos.x, dz = pos.z - P.pos.z, d = Math.hypot(dx, dz), R = o.range || 45;
@@ -522,7 +522,10 @@ export function createGame(ctx) {
   function spawnManager() {
     if (boss || D || NW.remoteMode()) return;
     const C = pick(targets().filter(t => !t.dead)) || { pos: P.pos }, Cb = world.biomeAt(C.pos.x, C.pos.z);
-    let near = 0; for (const e of enemies) if (!e.bossDef && e.g.position.distanceTo(C.pos) < 85) near++;
+    // Passive wildlife should not consume the hostile spawn budget. Otherwise
+    // deer and other neutral creatures can fill the local cap and leave the
+    // player with nothing to fight or loot from.
+    let near = 0; for (const e of enemies) if (!e.bossDef && (e.aggro || e.def.beh === 'hostile') && e.g.position.distanceTo(C.pos) < 85) near++;
     const night = isNight();
     const maxN = 2 + Math.ceil(BIOMES[Cb].tier / 2) + (night ? 2 : 0) + (diff.stars > .15 ? 1 : 0) + (st.blood ? 3 : 0);
     if (near >= maxN) return;
@@ -997,7 +1000,7 @@ export function createGame(ctx) {
     const list = availablePieces(); st.pieceIdx = (st.pieceIdx + list.length) % list.length;
     const def = st.blueprint ? PIECES.find(p => p.id === st.blueprint) : list[st.pieceIdx];
     plan = builder.plan(def.id, st.rotIdx, camera, P);
-    planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 20));
+    planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 40));
     builder.showGhost(plan, planOk.ok);
     const aimP = builder.pieceAt(camera, P);
     UI.buildbar(list, st.blueprint ? -1 : st.pieceIdx, planOk, costStr, st.blueprint ? `📐 Креслення: ${def.icon} ${def.n} (${def.size})` : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '', st.blueprint ? def : null);
@@ -1117,9 +1120,8 @@ export function createGame(ctx) {
   // ---------- input ----------
   function onKey(e, down) {
     keys[e.code] = down;
-    if (!down && e.code === 'KeyQ' && radial) closeRadial(true);
     if (!down || st.dead || st.paused) return;
-    if (e.code === 'KeyB') { st.blueprint = null; st.buildMode = !st.buildMode; builder.setIntegrityView(st.buildMode); if (!st.buildMode) { UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 20)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
+    if (e.code === 'KeyB') { st.blueprint = null; st.buildMode = !st.buildMode; builder.setIntegrityView(st.buildMode); if (!st.buildMode) { UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 40)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
     if (e.code === 'KeyR' && st.buildMode) st.rotIdx = (st.rotIdx + 1) % 4;
     if (st.buildMode && ['KeyZ', 'KeyC', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code) || (st.buildMode && /^Digit/.test(e.code))) st.blueprint = null;
     if (!st.buildMode && e.code === 'KeyZ') quickStack();
@@ -1134,7 +1136,7 @@ export function createGame(ctx) {
     if (e.code === 'KeyT' && st.buildMode) repair();
     if (e.code === 'KeyE') { const it = findInteract(); if (it) it.act(); }
     if (e.code === 'KeyF') eat();
-    if (e.code === 'KeyQ') { if (st.buildMode) { if (!radial && !e.repeat) openRadial(); } else usePower(); }
+    if (e.code === 'KeyQ') { if (st.buildMode) { if (!e.repeat) radial ? closeRadial(true) : openRadial(); } else usePower(); }
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = +e.code.slice(5), n = d === 0 ? 9 : d - 1;
       if (st.buildMode) { st.pieceIdx = n; }
@@ -1151,7 +1153,7 @@ export function createGame(ctx) {
     if (e.button === 2) P.blocking = false;
     if (e.button === 0 && P.charging) { P.charging = false; const h = P.chargeT >= .38; P.chargeT = 0; if (st.dead || st.paused || st.uiOpen) return; swing(h); }
   }
-  // ---------- radial build menu: hold Q, move mouse (inner ring = group, outer = piece), release ----------
+  // ---------- radial build menu: tap Q to open or apply; mouse selects ----------
   // radial groups are finer than PIECES.cat so no ring is crowded
   const RGROUP = { floor: 'Каркас', pillar: 'Каркас', beam: 'Каркас', roof: 'Каркас', stairs: 'Каркас', wall: 'Стіни', halfwall: 'Стіни', window: 'Стіни', door: 'Стіни', fence: 'Стіни', table: 'Декор', stool: 'Декор' };
   const rgroup = p => RGROUP[p.id] || p.cat;
@@ -1193,7 +1195,8 @@ export function createGame(ctx) {
   function closeRadial(apply) {
     if (apply) {
       const { list, cats } = radialData(), items = radialItems(cats, list);
-      // released on a group only: take the piece last used from that group (or its first)
+      // Releasing on a group takes its last used piece (or first); outer ring
+      // directly selects a piece.
       const it = radial.ii >= 0 ? items[radial.ii] : radial.ci !== radial.ci0 ? (items.find(o => o.i === radialLast[cats[radial.ci]]) || items[0]) : null;
       if (it) { st.pieceIdx = it.i; st.blueprint = null; radialLast[cats[radial.ci]] = it.i; AU.sfx('ui'); }
     }
@@ -1470,6 +1473,7 @@ export function createGame(ctx) {
       put: k => { const n = st.inv[k]; if (!n) return; items[k] = (items[k] || 0) + n; st.inv[k] = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
     });
     game.openPanel?.('chest');
+    game.closeChest = () => { if (obj?.userData.lid) obj.userData.lid.rotation.x = 0; };
   }
 
   // ---------- dungeons ----------
