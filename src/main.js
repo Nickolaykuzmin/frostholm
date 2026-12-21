@@ -188,7 +188,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && panel && panel !== 'pause') { closePanels(); return; }
   if (e.code === 'KeyG') { const i = QUALITY_ORDER.indexOf(settings.quality); applyQuality(QUALITY_ORDER[(i + 1) % QUALITY_ORDER.length]); UI.toast('Графіка: ' + Q.n); return; }
   if (e.code === 'F5') { e.preventDefault(); game.saveGame(false); return; }
-  if ((e.code === 'Enter' || e.code === 'KeyT') && !panel && NET.net.active) { e.preventDefault(); openChat(); return; }
+  if ((e.code === 'Enter' || (e.code === 'KeyT' && !game.st.buildMode)) && !panel && NET.net.active) { e.preventDefault(); openChat(); return; }
   if (panel) return;
   game.onKey(e, true);
 });

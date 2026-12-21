@@ -399,10 +399,13 @@ export function createBuilder(ctx) {
     }
   }
   const level = s => s >= .99 ? 0 : s > .6 ? 1 : s > .35 ? 2 : s > .15 ? 3 : 4;
+  const wornCache = new Map();
+  const worn = mat => { if (!wornCache.has(mat.uuid)) { const m = mat.clone(); m.color.multiplyScalar(.62).lerp(new THREE.Color(0x4a4a40), .25); m.roughness = 1; wornCache.set(mat.uuid, m); } return wornCache.get(mat.uuid); };
   function applyTint() {
     for (const p of pieces) p.g.traverse(o => {
       if (!o.isMesh || !o.userData.base) return;
-      o.material = showIntegrity && PIECES.find(d => d.id === p.id).mat !== 'prop' ? tinted(o.userData.base, level(p.support)) : o.userData.base;
+      const base = p.hp < p.maxHp * .6 ? worn(o.userData.base) : o.userData.base;
+      o.material = showIntegrity && PIECES.find(d => d.id === p.id).mat !== 'prop' ? tinted(base, level(p.support)) : base;
     });
   }
   function setIntegrityView(on) { showIntegrity = on; applyTint(); }
@@ -474,6 +477,11 @@ export function createBuilder(ctx) {
     let px = a.point.x, pz = a.point.z;
     if (a.piece && a.normal.y < .5) { px += a.normal.x * .5; pz += a.normal.z * .5; }
     let x, z;
+    if (mode === 'edge') { // auto-orient: pick the grid line closest to the aim point
+      const dxl = Math.abs(px - gl(px)), dzl = Math.abs(pz - gl(pz));
+      const along = dzl < dxl ? 0 : 1; rotIdx = along + (rotIdx >= 2 ? 2 : 0);
+    }
+    const rot2 = rotIdx * Math.PI / 2;
     if (mode === 'cell') { x = gc(px); z = gc(pz); }
     else if (mode === 'edge') { if (rotIdx % 2 === 0) { x = gc(px); z = gl(pz); } else { x = gl(px); z = gc(pz); } }
     else if (mode === 'vertex') { x = gl(px); z = gl(pz); }
@@ -495,7 +503,7 @@ export function createBuilder(ctx) {
     if (by !== null) y = by;
     if (mode === 'free' && !a.piece) y = world.groundY(x, z);
     if (mode === 'prefab') { const fp = footprint(id, rotIdx); y = Math.max(...fp.map(([u, v]) => world.groundY(x + u, z + v))) - .05; }
-    return { id, x, y, z, rot };
+    return { id, x, y, z, rot: mode === 'edge' ? rot2 : rot };
   }
   function validate(pl, canPay, hasBench) {
     if (!pl) return { ok: false, why: 'Наведи на землю або будову' };
@@ -537,5 +545,5 @@ export function createBuilder(ctx) {
   function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
   function load(list) { for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { solveStability(pieces); applyTint(); }, serialize, load, get integrity() { return showIntegrity; } };
+  return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }

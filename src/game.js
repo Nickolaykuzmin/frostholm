@@ -195,7 +195,7 @@ export function createGame(ctx) {
         case 'pc+': { const q = m.p; if (pieceByUid(q.u)) break; const ex = { uid: q.u, open: !!q.o }; if (q.c) ex.items = q.c; if (q.h != null) ex.hp = q.h; if (q.cr) ex.crop = q.cr; if (q.lb) ex.label = q.lb; const p = NW.B.add(q.id, q.x, q.y, q.z, q.rot, ex); p._nk = keyOf(p); builder.solve(); updateLights(); break; }
         case 'pc-': { for (const u of m.us) { const p = pieceByUid(u); if (p) NW.B.remove(p); } builder.solve(); updateLights(); break; }
         case 'door': { const p = pieceByUid(m.u); if (p) { NW.B.setDoor(p, m.open); snd('door', p); } break; }
-        case 'pcu': { const p = pieceByUid(m.u); if (!p) break; p.items = m.c || undefined; if (m.h != null) p.hp = m.h; p.crop = m.cr || null; p._stg = undefined; p.label = m.lb || undefined; p._nk = keyOf(p); UI.markDirty(); break; }
+        case 'pcu': { const p = pieceByUid(m.u); if (!p) break; p.items = m.c || undefined; if (m.h != null) p.hp = m.h; p.crop = m.cr || null; p._stg = undefined; p.label = m.lb || undefined; p._nk = keyOf(p); builder.retint(); UI.markDirty(); break; }
         case 'wch': { st.chests[m.id] = m.items; chestKeys[m.id] = JSON.stringify(m.items); UI.markDirty(); break; }
         // host -> guest
         case 'en': onEnemies(m); break;
@@ -997,7 +997,7 @@ export function createGame(ctx) {
     pc.hp -= dmg;
     const at = new V3(pc.x, pc.y + 1, pc.z);
     burst(at, def.mat === 'stone' ? 0x8b8b86 : 0x8a6235, 8, 4); snd(def.mat === 'stone' ? 'mine' : 'chop', at, { pitch: .8 });
-    if (pc.hp > 0) { if (byPlayer) { UI.floatText(at.clone().setY(pc.y + 2.2), `${def.n} ${Math.ceil(pc.hp / pc.maxHp * 100)}%`, '#e8d8b8'); if (!st.tips.has('break')) { st.tips.add('break'); UI.guide('Будівлі можна ламати зброєю — повертається половина ресурсів. У режимі будівництва: X — розібрати деталь (усе повертається), Shift+X — знести всю будову, T — відремонтувати.'); } } return; }
+    if (pc.hp > 0) { builder.retint(); if (byPlayer) { UI.floatText(at.clone().setY(pc.y + 2.2), `${def.n} ${Math.ceil(pc.hp / pc.maxHp * 100)}%`, '#e8d8b8'); if (!st.tips.has('break')) { st.tips.add('break'); UI.guide('Будівлі можна ламати зброєю — повертається половина ресурсів. У режимі будівництва: X — розібрати деталь (усе повертається), Shift+X — знести всю будову, T — відремонтувати.'); } } return; }
     builder.remove(pc);
     let refund = '';
     if (byPlayer) { const back = {}; for (const k in def.cost) { back[k] = Math.floor(def.cost[k] / 2); if (back[k]) give(k, back[k], true); } refund = costStr(back); }
@@ -1014,11 +1014,34 @@ export function createGame(ctx) {
     AU.sfx('collapse'); UI.toast(`🏚️ Знесено будову: ${all.length} дет. Повернено ${costStr(Object.fromEntries(Object.entries(back).filter(([k]) => ITEMS[k])))}`, 'gold');
   }
   function repair() {
-    const p = builder.pieceAt(camera, P); if (!p) return UI.toast('Наведи приціл на деталь');
+    if (keys.ShiftLeft || keys.ShiftRight) return repairAll();
+    const p = builder.pieceAt(camera, P); if (!p) return UI.toast('Наведи приціл на деталь (Shift+T — полагодити все поруч)');
     if (p.hp >= p.maxHp) return UI.toast('Ця деталь ціла');
     const mat = PIECES.find(d => d.id === p.id).mat, k = mat === 'stone' ? 'stone' : 'wood';
     if (!has(k)) return UI.toast(`Для ремонту потрібно: ${ITEMS[k].i}1`);
-    st.inv[k]--; p.hp = p.maxHp; AU.sfx('place'); UI.toast(`🔧 Відремонтовано (−${ITEMS[k].i}1)`); burst(new V3(p.x, p.y + 1, p.z), 0xffe08a, 8, 3, .6, true);
+    st.inv[k]--; p.hp = p.maxHp; builder.retint(); AU.sfx('place'); UI.toast(`🔧 Відремонтовано (−${ITEMS[k].i}1)`); burst(new V3(p.x, p.y + 1, p.z), 0xffe08a, 8, 3, .6, true);
+  }
+  // Shift+T: repair every damaged piece within 15 m (1 wood/stone per piece)
+  function repairAll() {
+    const list = builder.pieces.filter(p => p.hp < p.maxHp && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 15);
+    if (!list.length) return UI.toast('Поруч усе ціле ✔');
+    let n = 0;
+    for (const p of list) { const k = PIECES.find(d => d.id === p.id).mat === 'stone' ? 'stone' : 'wood'; if (!has(k)) continue; st.inv[k]--; p.hp = p.maxHp; n++; burst(new V3(p.x, p.y + 1, p.z), 0xffe08a, 4, 2, .5, true); }
+    builder.retint(); AU.sfx('place'); UI.markDirty();
+    UI.toast(n === list.length ? `🔧 Полагоджено все поруч: ${n} дет.` : `🔧 Полагоджено ${n} з ${list.length}: бракує деревини/каменю`);
+  }
+  // rain slowly weathers wooden pieces that stand in the open (down to 50%); a roof keeps them safe
+  let wearT = 20;
+  function updateWear(dt) {
+    if (NW.role === 'guest' || !['rain', 'storm', 'snow'].includes(st.wx?.type)) return;
+    wearT -= dt; if (wearT > 0) return; wearT = 20;
+    let changed = false;
+    for (const p of builder.pieces) {
+      const def = PIECES.find(d => d.id === p.id); if (def.mat !== 'wood' || p.hp <= p.maxHp * .5) continue;
+      if (builder.sheltered(p.x, p.y + 1, p.z)) continue;
+      p.hp = Math.max(p.maxHp * .5, p.hp - p.maxHp * .02); changed = true;
+    }
+    if (changed) { builder.retint(); if (!st.tips.has('wear')) { st.tips.add('wear'); UI.guide('Дощ точить дерев\'яні деталі без даху: вони темнішають і слабшають (до 50%). У режимі будівництва T — полагодити деталь, Shift+T — все поруч. Дах над стінами їх береже.'); } }
   }
   function demolish() {
     const p = builder.pieceAt(camera, P); if (!p) return;
@@ -2105,7 +2128,7 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    updateFeatures(dt); updateDungeon(dt); netTick(dt);
+    updateFeatures(dt); updateDungeon(dt); netTick(dt); updateWear(dt);
     updateEnemies(dt); updateProjectiles(dt);
     if (raid && raid.waves > 0) { raid.nextWave -= dt; if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); }
