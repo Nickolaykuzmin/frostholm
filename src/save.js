@@ -30,7 +30,10 @@ export function exportSlot(id) {
 export function importFile(file) {
   return file.text().then(t => {
     const s = JSON.parse(t);
-    if (!s || !s.seed || !s.v) throw new Error('Це не файл збереження Frostholm');
+    const seedOk = typeof s?.seed === 'string' ? s.seed.length > 0 : Number.isSafeInteger(s?.seed);
+    const arraysOk = ['builds', 'removed', 'bosses', 'owned', 'foods', 'boats'].every(k => s?.[k] == null || Array.isArray(s[k]));
+    if (!s || s.v !== 2 || !seedOk || !arraysOk || (s.builds && s.builds.some(p => !p || typeof p.id !== 'string' || !['x', 'y', 'z'].every(k => Number.isFinite(p[k])))))
+      throw new Error('Файл пошкоджений або має непідтримуваний формат збереження');
     s.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     s.name = (s.name || 'Світ') + ' (імпорт)';
     saveSlot(s);

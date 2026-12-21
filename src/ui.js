@@ -115,7 +115,7 @@ export function radial(d) {
 }
 
 // ---------- HUD ----------
-const icons = { poison: ['☠️', 'Отрута'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], rested: ['😌', 'Відпочилий'] };
+const icons = { poison: ['☠️', 'Отрута'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], hungry: ['🍽️', 'Голод: витривалість відновлюється повільніше'], rested: ['😌', 'Відпочилий'] };
 let mmT = 0, fogCanvas = null, fogT = 0;
 export function hud(d) {
   const hpw = Math.max(0, d.hp / d.mh) * 100, stw = Math.max(0, d.st / d.ms) * 100;
@@ -131,6 +131,7 @@ export function hud(d) {
   if (d.status.slow > 0) sl.push(['slow', '']);
   if (d.status.wet > 0) sl.push(['wet', '']);
   if (d.status.cold) sl.push(['cold', '']);
+  if (d.status.hungry) sl.push(['hungry', '']);
   if (d.rested > 0) sl.push(['rested', Math.ceil(d.rested / 60) + 'х']);
   let sh = sl.map(([k, t]) => `<span class="st" title="${icons[k][1]}">${icons[k][0]}<em>${t}</em></span>`).join('');
   if (d.status.power) sh += `<span class="st pw">${POWERS[d.status.power.id].i}<em>${Math.ceil(d.status.power.left)}</em></span>`;
@@ -361,8 +362,9 @@ export function renderChest() {
   const name = k => ITEMS[k] ? ITEMS[k] : EQUIP[k] ? { n: EQUIP[k].n, i: EQUIP[k].i } : { n: k, i: '?' };
   const cell = (k, n, side) => `<div class="cell click" data-${side}="${k}" title="${name(k).n}">${ITEMS[k] ? icon(k, 30) : `<span>${name(k).i}</span>`}<b>${n}</b><em>${name(k).n}</em></div>`;
   const ci = Object.entries(CH.items).filter(([, n]) => n > 0), ii = Object.entries(CH.inv).filter(([, n]) => n > 0);
+  const slots = CH.capacity?.slots || 20, stack = CH.capacity?.stack || 99, used = ci.length, pct = used / slots * 100;
   $('#chest .inner').innerHTML = `<button class="close">✕</button>
-    <div class="col"><h3>📦 ${CH.title}</h3><div class="grid">${ci.map(([k, n]) => cell(k, n, 'take')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
+    <div class="col"><h3>📦 ${CH.title}<small class="chcapnum">${used}/${slots} типів</small></h3><div class="chcap"><i style="width:${pct}%"></i></div><div class="hint chhint">${used >= slots ? 'Скриня заповнена' : `Вільно комірок: ${slots - used}`} · до ${stack} шт. одного типу</div><div class="grid">${ci.map(([k, n]) => cell(k, n, 'take')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
       <button class="primary" data-all="take" ${ci.length ? '' : 'disabled'}>Забрати все</button></div>
     <div class="col"><h3>🎒 Інвентар</h3><div class="grid">${ii.map(([k, n]) => cell(k, n, 'put')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
       <button data-all="put" ${ii.length ? '' : 'disabled'}>Покласти все</button> ${CH.stack ? '<button data-all="stack">Скласти схоже</button>' : ''}</div>

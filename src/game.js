@@ -27,6 +27,7 @@ const WEATHER = {
 const WX_BIOME = { 0: [['clear', 6], ['rain', 2.5], ['storm', 1], ['fog', .6]], 1: [['clear', 4], ['fog', 3], ['rain', 2.5], ['storm', .6]], 2: [['rain', 5], ['fog', 4], ['storm', 1.5], ['clear', 1]], 3: [['snow', 5], ['blizzard', 2.5], ['clear', 2]], 4: [['ash', 6], ['clear', 2], ['storm', 1]] };
 const ORE_COL = { ore_cu: '#e8935a', ore_fe: '#9a6a4a', ore_ag: '#eef2f7', ore_ob: '#b07ae0', crystal: '#9fe8ff' };
 const SWIM = -1.3, EXPN = 128;
+const CHEST_SLOTS = 20, CHEST_STACK = 99;
 const WEAPON_ORDER = ['fists', 'club', 'club_stone', 'axe', 'axe_cu', 'axe_fe', 'axe_guard', 'axe_frost', 'bow', 'bow_fe', 'rod', 'sword_bone', 'sword_venom', 'sword_flame', 'pick1', 'pick2', 'pick3', 'pick4', 'sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'];
 const TIPS = {
   start: 'Збери гілки й камінці (E), потім верстак (B).',
@@ -73,7 +74,8 @@ export function createGame(ctx) {
     inv: Object.assign({}, slot.inv || {}), owned: new Set(slot.owned || ['fists']),
     equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null }, slot.equip || {}),
     foods: (slot.foods || []).slice(), bosses: new Set(slot.bosses || []), powers: (slot.powers || []).slice(), activePower: slot.activePower || null, powerCd: slot.powerCd || 0,
-    status: { rested: slot.rested || 0, poison: 0, slow: 0, wet: 0, cold: false, power: null },
+    status: { rested: slot.rested || 0, poison: 0, slow: 0, wet: 0, cold: false, hungry: (slot.foodlessT || 0) >= 120, power: null },
+    foodlessT: Math.max(0, Number(slot.foodlessT) || 0),
     spawn: slot.spawn || null, graves: (slot.graves || []).map(g => ({ ...g })), tips: new Set(slot.tips || []),
     explored: unpackBits(slot.explored, EXPN * EXPN), discovered: new Set(slot.discovered || []), victory: !!slot.victory,
     buildMode: false, pieceIdx: 0, rotIdx: 0, dead: false, paused: false, uiOpen: null,
@@ -295,6 +297,11 @@ export function createGame(ctx) {
     UI.markDirty();
   };
   const canPay = cost => Object.entries(cost).every(([k, v]) => stock(k) >= v);
+  function chestRoom(items, id) {
+    const stackRoom = Math.max(0, CHEST_STACK - (items[id] || 0));
+    const slots = Object.keys(items).filter(k => items[k] > 0).length;
+    return Math.min(stackRoom, items[id] ? stackRoom : slots < CHEST_SLOTS ? CHEST_STACK : 0);
+  }
   const costStr = cost => Object.entries(cost).map(([k, v]) => `${ITEMS[k].i}${v}`).join(' ');
   const lvlOf = id => st.upg[id] || 0;
   const weapon = () => { const b = EQUIP[st.equip.weapon] || EQUIP.fists, L = lvlOf(st.equip.weapon); return L ? { ...b, dmg: Math.round(b.dmg * (1 + .18 * L)), chop: b.chop > 1 ? b.chop + L * .5 : b.chop } : b; };
@@ -449,7 +456,12 @@ export function createGame(ctx) {
     const size = (o.size || def.size) * (1 + stars * .1);
     const g = makeCreature(def, size);
     g.position.set(x, gY(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
-    const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + Math.min(.45, (st.day - 1) * .015) : 1; // +1.5% per day, up to +45%
+    // Gentle long-term pressure, with a small milestone bump after each boss.
+    // Biome tiers still do most of the work, so long saves stay challenging
+    // without turning ordinary enemies into damage sponges.
+    const hostileK = def.beh === 'hostile' && !o.dungeon
+      ? 1 + Math.min(.2, Math.max(0, st.day - 1) * .006) + Math.min(.2, st.bosses.size * .04)
+      : 1;
     const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
     const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
     const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .6), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
@@ -525,7 +537,7 @@ export function createGame(ctx) {
     // Passive wildlife should not consume the hostile spawn budget. Otherwise
     // deer and other neutral creatures can fill the local cap and leave the
     // player with nothing to fight or loot from.
-    let near = 0; for (const e of enemies) if (!e.bossDef && (e.aggro || e.def.beh === 'hostile') && e.g.position.distanceTo(C.pos) < 85) near++;
+    let near = 0; for (const e of enemies) if (!e.bossDef && !e.tame && !e.trader && (e.aggro || e.def.beh === 'hostile') && e.g.position.distanceTo(C.pos) < 85) near++;
     const night = isNight();
     const maxN = 2 + Math.ceil(BIOMES[Cb].tier / 2) + (night ? 2 : 0) + (diff.stars > .15 ? 1 : 0) + (st.blood ? 3 : 0);
     if (near >= maxN) return;
@@ -878,6 +890,7 @@ export function createGame(ctx) {
       if (!cur && st.foods.length >= 3) { const low = st.foods.reduce((a, b) => a.left < b.left ? a : b); if (low.left > FOODS[low.id].dur * .25) continue; st.foods.splice(st.foods.indexOf(low), 1); }
       const hp0 = P.hp, st0 = P.st;
       if (cur) cur.left = FOODS[id].dur; else st.foods.push({ id, left: FOODS[id].dur });
+      st.foodlessT = 0; st.status.hungry = false;
       // eating heals a part of the food value right away
       P.hp = Math.min(maxHp(), Math.max(hp0, hp0 + FOODS[id].hp * .5)); P.st = Math.min(maxSt(), st0 + FOODS[id].st * .5);
       st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}: +${FOODS[id].hp} HP, +${FOODS[id].st} витривалості`);
@@ -1468,9 +1481,10 @@ export function createGame(ctx) {
         else st.inv[k] = (st.inv[k] || 0) + n;
         delete items[k]; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
+      capacity: { slots: CHEST_SLOTS, stack: CHEST_STACK },
       piece, sort: () => { const o = Object.fromEntries(Object.entries(items).sort((a, b) => (ITEMS[a[0]]?.n || a[0]).localeCompare(ITEMS[b[0]]?.n || b[0]))); for (const k in items) delete items[k]; Object.assign(items, o); },
-      stack: () => { for (const k of Object.keys(items)) if ((st.inv[k] || 0) > 0) { items[k] += st.inv[k]; st.inv[k] = 0; } UI.markDirty(); },
-      put: k => { const n = st.inv[k]; if (!n) return; items[k] = (items[k] || 0) + n; st.inv[k] = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
+      stack: () => { for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0) { const n = Math.min(st.inv[k], chestRoom(items, k)); if (n) { items[k] = (items[k] || 0) + n; st.inv[k] -= n; } } UI.markDirty(); },
+      put: k => { const n = Math.min(st.inv[k] || 0, chestRoom(items, k)); if (!n) { UI.toast(Object.keys(items).length >= CHEST_SLOTS && !items[k] ? 'Скриня заповнена: забери предмети або звільни комірку' : 'У цій стопці вже максимум 99'); return; } items[k] = (items[k] || 0) + n; st.inv[k] -= n; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
     });
     game.openPanel?.('chest');
     game.closeChest = () => { if (obj?.userData.lid) obj.userData.lid.rotation.x = 0; };
@@ -2057,7 +2071,13 @@ export function createGame(ctx) {
     const chests = builder.pieces.filter(p => p.id === 'chest' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 12);
     if (!chests.length) return UI.toast('Поруч немає скринь (12 м)');
     let moved = 0;
-    for (const c of chests) { c.items ||= {}; for (const k of Object.keys(c.items)) if ((st.inv[k] || 0) > 0 && !FOODS[k]) { c.items[k] += st.inv[k]; st.inv[k] = 0; moved++; } }
+    for (const c of chests) {
+      c.items ||= {};
+      for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0 && !FOODS[k]) {
+        const n = Math.min(st.inv[k], chestRoom(c.items, k));
+        if (n > 0) { c.items[k] = (c.items[k] || 0) + n; st.inv[k] -= n; moved++; }
+      }
+    }
     UI.toast(moved ? `📦 Складено в скрині: ${moved} вид(ів) предметів` : 'Нема чого складати: у скринях немає таких предметів, як у тебе');
     if (moved) AU.sfx('place', { pitch: 1.3 }); UI.markDirty();
   }
@@ -2245,12 +2265,17 @@ export function createGame(ctx) {
     if (S2.cold) tip('cold');
     if (WEATHER[st.wx?.type || 'clear'].p === 'rain' && !shelter && !D) S2.wet = 60; else S2.wet = Math.max(0, S2.wet - dt);
     if (warm && shelter && !st.dead) { P.restT += dt; if (P.restT > 8 && S2.rested < 30) { const comfort = comfortAt(); S2.rested = 120 + comfort * 45; UI.toast(`😌 Відпочилий (затишок ${comfort})`, 'gold'); tip('rested'); } } else P.restT = 0;
+    if (!st.foods.length) st.foodlessT += dt;
+    else st.foodlessT = 0;
+    const wasHungry = S2.hungry;
+    S2.hungry = st.foodlessT >= 120;
+    if (S2.hungry && !wasHungry) UI.toast('Голод: витривалість відновлюється повільніше. З’їж щось (F)', 'gold');
     if (!st.dead) {
       if (S2.poison > 0) P.hp -= 2.5 * dt;
       if (S2.cold) P.hp -= 1.1 * dt;
       if (st.foods.length && !S2.cold) P.hp += (1.4 * (S2.rested > 0 ? 1.6 : 1) + (powerOn('p3') ? 2 : 0) + (warm ? 1.5 : 0)) * dt;
       P.stDelay -= dt;
-      if (P.stDelay <= 0 && !sprint) P.st += 24 * dt * (S2.rested > 0 ? 1.4 : 1) * (powerOn('p1') ? 2 : 1) * (S2.wet > 0 ? .75 : 1) * (S2.cold ? .5 : 1);
+      if (P.stDelay <= 0 && !sprint) P.st += 24 * dt * (S2.rested > 0 ? 1.4 : 1) * (powerOn('p1') ? 2 : 1) * (S2.wet > 0 ? .75 : 1) * (S2.cold ? .5 : 1) * (S2.hungry ? .65 : 1);
       P.hp = Math.min(P.hp, mh); P.st = clamp(P.st, 0, ms);
       if (P.hp <= 0) die();
     }
@@ -2421,7 +2446,7 @@ export function createGame(ctx) {
       player: D ? { x: D.ret.x, y: D.ret.y, z: D.ret.z, hp: P.hp, st: P.st, yaw: cam.yaw } : { x: P.pos.x, y: P.pos.y, z: P.pos.z, hp: P.hp, st: P.st, yaw: cam.yaw },
       boats: boats.map(b => ({ type: b.type, x: b.x, z: b.z, rot: b.rot })), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,
-      rested: st.status.rested, spawn: st.spawn, graves: st.graves, skills: st.skills, hero: st.hero, talents: st.talents, tips: [...st.tips], explored: packBits(st.explored), discovered: [...st.discovered], victory: st.victory,
+      rested: st.status.rested, foodlessT: st.foodlessT, spawn: st.spawn, graves: st.graves, skills: st.skills, hero: st.hero, talents: st.talents, tips: [...st.tips], explored: packBits(st.explored), discovered: [...st.discovered], victory: st.victory,
       removed: [...removed], builds: builder.serialize(),
     });
   }

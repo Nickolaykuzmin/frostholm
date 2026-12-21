@@ -77,8 +77,10 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #goals .gh { font: 700 12px Cinzel; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
 #goals .gi small.how { display: block; color: #b8c2ce; font-size: 12px; margin-top: 3px; line-height: 1.4; }
 #goals .gi b { color: #fff; }
-#chest .inner { display: flex; flex-wrap: wrap; gap: 22px; width: min(820px, 94vw); }
-#chest .col { flex: 1; min-width: 0; } #chest h3 { margin: 4px 0 10px; color: var(--gold); }
+#chest .inner { display: flex; flex-wrap: wrap; gap: 18px; width: min(900px, 94vw); max-height: 84vh; overflow-y: auto; align-content: flex-start; }
+#chest .col { flex: 1 1 320px; min-width: 0; padding: 14px; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; background: rgba(255,255,255,.025); } #chest h3 { margin: 4px 0 10px; color: var(--gold); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#chest .chcapnum { color: var(--dim); font: 600 11px Inter; } #chest .chcap { height: 5px; background: rgba(255,255,255,.09); border-radius: 6px; overflow: hidden; margin: -4px 0 5px; } #chest .chcap i { display: block; height: 100%; background: linear-gradient(90deg,#6ab77c,#ffd27a); border-radius: inherit; transition: width .15s; } #chest .chhint { margin-bottom: 10px; }
+#chest .grid { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); max-height: 46vh; overflow-y: auto; padding: 2px; }
 .cell.click { cursor: pointer; } .cell.click:hover { border-color: var(--gold); background: rgba(255, 210, 122, .12); }
 #compass .mk { color: #fff; } #compass .tgt { color: var(--gold); font-size: 19px; top: 4px; text-shadow: 0 0 8px #ffb347; }
 #goals .gi { padding: 3px 0 3px 14px; position: relative; color: #dfe6ee; } #goals .gi::before { content: '◇'; position: absolute; left: 0; color: var(--gold); font-size: 10px; top: 5px; }

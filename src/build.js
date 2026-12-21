@@ -104,9 +104,16 @@ function castleParts() {
       P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 2.3, r: 0 });
     }
     for (const dx of [-1, 1]) for (const dz of [-1, 1]) P.push({ id: 'sfloor', x: cx + dx, z: cz + dz, y: 2, r: 0 });
-    for (const [dx, dz, r] of [[0, -2, 0], [0, 2, 0], [-2, 0, 1], [2, 0, 1]]) P.push({ id: 'swall', x: cx + dx, z: cz + dz, y: 2.3, r });
+    const inward = cz < 0 ? [0, 2] : cz > 0 ? [0, -2] : cx < 0 ? [2, 0] : [-2, 0];
+    for (const [dx, dz, r] of [[0, -2, 0], [0, 2, 0], [-2, 0, 1], [2, 0, 1]])
+      if (dx !== inward[0] || dz !== inward[1]) P.push({ id: 'swall', x: cx + dx, z: cz + dz, y: 2.3, r });
     for (const dx of [-1, 1]) { P.push({ id: 'roof', x: cx + dx, z: cz - 1, y: 4.3, r: 3 }); P.push({ id: 'roof', x: cx + dx, z: cz + 1, y: 4.3, r: 1 }); }
+    const stair = cz < 0 ? { x: cx, z: cz + 3, r: 0 } : cz > 0 ? { x: cx, z: cz - 3, r: 2 } : cx < 0 ? { x: cx + 3, z: cz, r: 1 } : { x: cx - 3, z: cz, r: 3 };
+    P.push({ id: 'stairs', ...stair, y: .3 });
   }
+  // A stone path links the gate to the keep, so the courtyard is walkable
+  // and Shift+X sees the prefab as one connected structure.
+  for (const z of [-6, -4, -2, 0, 2]) P.push({ id: 'sfloor', x: 1, z, y: 0, r: 0, g: 1 });
   // A stone keep in the courtyard gives the castle a useful interior.
   for (const p of houseParts(3, 3, { stone: true })) P.push({ ...p, x: p.x, z: p.z + 1 });
   P.push({ id: 'torch', x: -3, z: -6.5, y: 0, r: 0, g: 1 }, { id: 'torch', x: 3, z: -6.5, y: 0, r: 0, g: 1 });
@@ -369,6 +376,7 @@ export function createBuilder(ctx) {
   const getGhost = (id, ok) => { const k = id + ok; if (!ghosts[k]) { ghosts[k] = makePieceMesh(id, ok ? ghostOk : ghostBad); ghosts[k].visible = false; scene.add(ghosts[k]); } return ghosts[k]; };
   let lastGhost = null;
   let showIntegrity = false;
+  let stabilityDirty = true;
 
   function colliders(p) {
     const c = Math.cos(p.rot), s = Math.sin(p.rot), sol = [], walk = [];
@@ -481,6 +489,7 @@ export function createBuilder(ctx) {
       }
       if (!changed) break;
     }
+    if (list === pieces) stabilityDirty = false;
   }
   const level = s => s >= .99 ? 0 : s > .6 ? 1 : s > .35 ? 2 : s > .15 ? 3 : 4;
   const wornCache = new Map();
@@ -508,12 +517,13 @@ export function createBuilder(ctx) {
     colliders(p); computeBox(p);
     if (p.open) setDoor(p, true);
     pieces.push(p);
+    stabilityDirty = true;
     if (['floor', 'sfloor', 'bench', 'bed', 'forge', 'fire', 'stairs'].includes(id)) world.clearGrass(x, z, id === 'fire' ? 1.2 : 1.3);
     return p;
   }
   function remove(p) {
     const i = pieces.indexOf(p); if (i < 0) return;
-    pieces.splice(i, 1); group.remove(p.g);
+    pieces.splice(i, 1); group.remove(p.g); stabilityDirty = true;
   }
   function setDoor(p, open) {
     p.open = open; p.g.userData.hinge.rotation.y = open ? -Math.PI / 2 : 0; colliders(p);
@@ -620,8 +630,14 @@ export function createBuilder(ctx) {
     const tmp = { id: pl.id, g: makePieceMesh(pl.id, ghostOk), x: pl.x, y: pl.y, z: pl.z, rot: pl.rot };
     tmp.g.position.set(pl.x, pl.y, pl.z); tmp.g.rotation.y = pl.rot; tmp.g.updateMatrixWorld(true);
     computeBox(tmp);
-    const list = pieces.concat([tmp]); solveStability(list);
-    const sup = tmp.support; solveStability(pieces);
+    if (stabilityDirty) solveStability(pieces);
+    tmp.ground = grounded(tmp); tmp.support = tmp.ground ? 1 : 0; tmp.nb = [];
+    for (const q of pieces) {
+      if (Math.abs(q.x - tmp.x) > 4.5 || Math.abs(q.z - tmp.z) > 4.5 || Math.abs(q.y - tmp.y) > 4.5 || !touching(tmp, q)) continue;
+      tmp.nb.push(q);
+      if (PIECES.find(d => d.id === q.id).mat !== 'prop') tmp.support = Math.max(tmp.support, q.support - loss(tmp, q));
+    }
+    const sup = tmp.support;
     if (def.mat !== 'prop' && sup < .05) return { ok: false, why: 'Немає опори — конструкція впаде', sup };
     if (def.mat === 'prop' && !tmp.ground && !tmp.nb.length) return { ok: false, why: 'Потрібна опора' };
     return { ok: true, sup };
@@ -639,5 +655,5 @@ export function createBuilder(ctx) {
   function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
   function load(list) { for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }

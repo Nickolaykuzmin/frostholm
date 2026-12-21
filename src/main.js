@@ -327,7 +327,7 @@ function demoSetup() {
   const g = game, P = g.P;
   const owned = ['club', 'axe', 'pick1', 'sword_fe', 'shield_wood', 'armor_fe'];
   owned.forEach(o => g.st.owned.add(o)); Object.assign(g.st.equip, { weapon: 'sword_fe', shield: null, armor: null }); g.equip('shield_wood'); g.equip('sword_fe');
-  Object.assign(g.st.inv, { wood: 64, stone: 40, berries: 9, mushroom: 5, cooked: 6, leather: 12, tusk: 2, copper: 14, iron: 9 });
+  Object.assign(g.st.inv, { wood: 500, stone: 700, berries: 9, mushroom: 5, cooked: 6, leather: 12, tusk: 2, copper: 14, iron: 9 });
   g.st.foods = [{ id: 'cooked', left: 500 }, { id: 'berries', left: 200 }];
   P.hp = g.maxHp(); P.st = g.maxSt();
   g.st.bosses.add('b1'); g.st.tips = new Set(['start', 'night', 'build', 'block', 'food', 'tusk', 'rested', 'biome1', 'biome2', 'biome3', 'biome4', 'bench', 'altar', 'cold', 'poison', 'boss', 'raid']);
