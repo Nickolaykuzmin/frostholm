@@ -182,6 +182,7 @@ export const PIECES = [
   { id: 'fire', n: 'Вогнище', cat: 'Ремесло', cost: { wood: 4, stone: 3 }, mat: 'prop', noBench: true },
   { id: 'chest', n: 'Скриня', cat: 'Ремесло', cost: { wood: 10 }, mat: 'prop' },
   { id: 'garden', n: 'Грядка', cat: 'Ремесло', cost: { wood: 3, stone: 2 }, mat: 'prop', noBench: true },
+  { id: 'tent', n: 'Похідний намет', cat: 'Ремесло', cost: { wood: 6, leather: 4 }, mat: 'prop', noBench: true, d: 'Дах і постіль у поході: сон, точка відродження, відпочинок' },
   { id: 'torch', n: 'Факел', cat: 'Ремесло', cost: { wood: 2 }, mat: 'prop' },
   { id: 'bed', n: 'Ліжко', cat: 'Ремесло', cost: { wood: 8 }, mat: 'prop' },
   { id: 'forge', n: 'Кузня', cat: 'Ремесло', cost: { stone: 12, wood: 6, copper: 4 }, mat: 'prop', req: 'b1' },
@@ -366,6 +367,15 @@ export const LORDS = [
 ];
 LORDS.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
 export const ALL_BOSSES = [...BOSSES, ...LORDS];
+
+// Roaming champions: named elites that hunt at night in their biome (one more "boss" per biome, no altar).
+export const CHAMPIONS = [
+  { id: 'c1', base: 'boar', n: 'Ікластий Ватажок', biome: 0, hpK: 9, dmgK: 2.2, size: 1.9, loot: { leather: 6, tusk: 3, coin: 40 } },
+  { id: 'c2', base: 'spider', n: 'Чорна Вдова', biome: 1, hpK: 9, dmgK: 2, size: 1.9, loot: { gland: 4, copper: 8, coin: 60 } },
+  { id: 'c3', base: 'drowned', n: 'Болотяний Владика', biome: 2, hpK: 8, dmgK: 1.9, size: 1.7, loot: { iron: 8, bone: 6, coin: 80 } },
+  { id: 'c4', base: 'icewolf', n: 'Морозний Ікол', biome: 3, hpK: 8, dmgK: 1.8, size: 1.8, loot: { silver: 6, crystal: 3, coin: 100 } },
+  { id: 'c5', base: 'savage', n: 'Вождь Черепоголовів', biome: 4, hpK: 7, dmgK: 1.7, size: 1.6, loot: { obsidian: 5, totem: 2, coin: 140 } },
+];
 
 export const POWERS = {
   p1: { n: 'Руна Вітру', i: '🌪️', d: 'Витривалість відновлюється вдвічі швидше', dur: 300, cd: 900 },

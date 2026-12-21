@@ -1,6 +1,6 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
-import { ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf } from './config.js';
+import { ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts } from './build.js';
@@ -213,6 +213,7 @@ export function createGame(ctx) {
         // shared barrows
         case 'dop': if (D && m.sp === mySpace()) ({ lever: pullLever, brazier: lightBrazier, shrine: useShrine, ambush: triggerAmbush })[m.k]?.(m.i, true); break;
         case 'dclear': guardianDown(m); break;
+        case 'champ': { const def = CHAMPIONS.find(c => c.id === m.id); if (def && !D) championDown({ champion: def, g: { position: P.pos.clone() } }); break; }
         case 'mini': if (m.m && m.sp === mySpace()) minibossLoot({ mini: m.m }); break;
         case 'adopt': { // a friend was here first: take over their floor as it is
           if (!D || m.sp !== mySpace() || performance.now() - D.t0 > 6000) break;
@@ -448,8 +449,10 @@ export function createGame(ctx) {
     const size = (o.size || def.size) * (1 + stars * .1);
     const g = makeCreature(def, size);
     g.position.set(x, gY(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
-    const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1);
-    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
+    const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + Math.min(.45, (st.day - 1) * .015) : 1; // +1.5% per day, up to +45%
+    const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
+    const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
+    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .6), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
     if (stars > 0 && !o.dungeon && def.beh === 'hostile' && Math.random() < .6) {
       e.affix = pick(['swift', 'tough', 'vampire', 'burning']);
       if (e.affix === 'tough') { e.hp *= 1.6; e.maxHp *= 1.6; } if (e.affix === 'burning') e.dmg *= 1.35;
@@ -464,6 +467,7 @@ export function createGame(ctx) {
     const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1);
     if (NW.role === 'host') NW.guests({ t: 'edie', nid: e.nid });
     if (NW.role === 'host' && D && (e.mini || e.guardian)) { NW.guests({ t: 'mini', m: e.mini, sp: mySpace() }); if (e.lastHit) { if (e.mini) minibossLoot(e); if (e.guardian) guardianDown(); } }
+    if (e.champion && NW.role === 'host') { NW.guests({ t: 'champ', id: e.champion.id }); if (e.lastHit) championDown(e); }
     if (e.lastHit && NW.role === 'host' && !e.bossDef) return lootToGuest(e);
     dying.push({ g: e.g, t: 0, side: Math.random() < .5 ? -1 : 1 });
     burst(e.g.position.clone().add(new V3(0, 1, 0)), e.def.c1, 18, 6, .9);
@@ -471,6 +475,7 @@ export function createGame(ctx) {
     if (e.bossDef) { if (NW.role === 'host') NW.guests({ t: 'bossdown', id: e.bossDef.id, x: e.g.position.x, z: e.g.position.z }); return bossDefeated(e); }
     dailyEvent('kill', e.type, 1);
     if (e.mini) minibossLoot(e);
+    if (e.champion) championDown(e);
     if (e.guardian && D) guardianDown();
     if (Math.random() < .55) give('coin', Math.ceil(rand(1, 3) * BIOMES[Math.min(4, P.biome)].tier * (e.stars + 1)));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
@@ -530,13 +535,33 @@ export function createGame(ctx) {
       const list = SPAWNS[b].slice(); if (night) list.push(['shade', st.day <= 1 ? .8 : st.day === 2 ? 2 : 4]); // first nights are gentler
       let type = weighted(list);
       if (ENEMIES[type].night && !night) continue;
-      const n = type === 'icewolf' ? 2 : type === 'shade' && Math.random() < .4 ? 2 : 1;
-      for (let i = 0; i < n; i++) spawnEnemy(type, x + i * 1.5, z + i);
+      const PACK = { icewolf: [2, 3], greywolf: [2, 4], wildling: [2, 3], ashhound: [2, 3], skeleton: [1, 3], leech: [2, 4], shade: [1, 2] }[type];
+      const n = PACK ? PACK[0] + Math.floor(Math.random() * (PACK[1] - PACK[0] + 1)) : 1;
+      for (let i = 0; i < n; i++) { const e = spawnEnemy(type, x + i * 1.5, z + (i % 2) * 1.5, i === 0 && n >= 3 && BIOMES[Cb].tier >= 2 ? { stars: 1 } : {}); if (i === 0 && n >= 3) e.def = { ...e.def, n: 'Ватажок: ' + e.def.n.toLowerCase() }; }
       if (type === 'shade' && !st.tips.has('night')) tip('night');
       return;
     }
   }
 
+  // ---------- roaming champions ----------
+  function spawnChampion(forceDef) {
+    if (D || boss || enemies.some(e => e.champion)) return;
+    const b = world.biomeAt(P.pos.x, P.pos.z), def = forceDef || CHAMPIONS.find(c => c.biome === b); if (!def) return;
+    for (let k = 0; k < 30; k++) {
+      const a = Math.random() * 6.28, d = rand(70, 95), x = P.pos.x + Math.sin(a) * d, z = P.pos.z + Math.cos(a) * d;
+      if (gY(x, z) < .6 || world.biomeAt(x, z) !== b) continue;
+      const e = spawnEnemy(def.base, x, z, { stars: 2, hpK: def.hpK, dmgK: def.dmgK, size: ENEMIES[def.base].size * def.size });
+      e.champion = def; e.aggro = true; e.raid = true; e.def = { ...e.def, n: '💀 ' + def.n };
+      UI.banner(`💀 ${def.n} вийшов на полювання`, 'Сильний чемпіон біому шукає тебе. Позначено 💀 на компасі. Переможи — і здобич буде щедрою.', '#ff9d7a');
+      AU.sfx('roar', { vol: .7 }); return e;
+    }
+  }
+  function championDown(e) {
+    const def = e.champion; st.flags.champs ||= {}; st.flags.champs[def.id] = (st.flags.champs[def.id] || 0) + 1;
+    for (const k in def.loot) give(k, def.loot[k]); heroXp(120 + 60 * def.biome);
+    UI.banner(`🏆 ${def.n} переможений!`, 'Здобич: ' + costStr(def.loot), '#ffd27a'); AU.sfx('victory');
+    for (let i = 0; i < 4; i++) setTimeout(() => beam(e.g.position.x + rand(-3, 3), e.g.position.z + rand(-3, 3), 0xff9d7a), i * 150);
+  }
   // ---------- bosses ----------
   function summonBoss(alt, free = false) {
     const def = alt.def;
@@ -906,7 +931,7 @@ export function createGame(ctx) {
     for (const p of builder.pieces) {
       const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (d > 2.6 || Math.abs(p.y - P.pos.y) > 2.5) continue;
       if (p.id === 'door') res.push({ d, text: p.open ? 'зачинити двері' : 'відчинити двері', act: () => { builder.setDoor(p, !p.open); snd('door', p); } });
-      if (p.id === 'bed') res.push({ d, text: isNight() ? 'спати 💤' : 'зробити точкою відродження', act: () => useBed(p) });
+      if (p.id === 'bed' || p.id === 'tent') res.push({ d, text: (p.id === 'tent' ? '⛺ ' : '') + (isNight() ? 'спати 💤' : 'зробити точкою відродження'), act: () => useBed(p) });
       if (p.id === 'fire' && has('meat')) res.push({ d, text: `смажити м'ясо (${st.inv.meat}) 🍖`, act: () => { const n = st.inv.meat; st.inv.meat = 0; give('cooked', n); dailyEvent('cook', 'cooked', n); AU.sfx('fireup'); burst(new V3(p.x, p.y + .8, p.z), 0xffaa44, 12, 2, .8, true); } });
       if (p.id === 'garden') {
         const stg = cropStage(p);
@@ -1149,7 +1174,7 @@ export function createGame(ctx) {
   }
   function respawn() {
     if (D) leaveDungeon(true);
-    const b = st.spawn && piecesOf('bed').find(p => Math.hypot(p.x - st.spawn.x, p.z - st.spawn.z) < .5);
+    const b = st.spawn && [...piecesOf('bed'), ...piecesOf('tent')].find(p => Math.hypot(p.x - st.spawn.x, p.z - st.spawn.z) < .5);
     const x = b ? b.x + 1.2 : 0, z = b ? b.z : 0;
     P.pos.set(x, Math.max(gY(x, z), builder.supportY(x, z, 999)) + .1, z); P.vel.set(0, 0, 0);
     st.dead = false; P.hp = maxHp(); P.st = maxSt(); st.status.poison = 0;
@@ -1312,6 +1337,7 @@ export function createGame(ctx) {
   // ---------- map & compass markers ----------
   function mapMarks() {
     const m = [];
+    for (const e of enemies) if (e.champion) m.push({ x: e.g.position.x, z: e.g.position.z, icon: '💀', label: e.champion.n, compass: true, color: '#ff9d7a' });
     const bench = piecesOf('bench')[0];
     const home = piecesOf('roof')[0] || bench;
     if (home) m.push({ x: home.x, z: home.z, icon: '🏠', label: 'Дім', compass: true });
@@ -1919,7 +1945,7 @@ export function createGame(ctx) {
     m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2 + .25, cam.yaw + Math.PI, P.combo % 2 ? .3 : -2.2);
     m.position.copy(P.pos).add(new V3(0, 1.25, 0)); scene.add(m); trails.push({ m, t: 0, dir: P.combo % 2 ? 1 : -1 });
   }
-  const COMFORT_IDS = new Set(['bed', 'fire', 'chest', 'table', 'stool', 'rug', 'banner', 'barrel', 'shelf', 'lantern', 'brazier', 'trophy', 'bench', 'forge', 'torch', 'garden']);
+  const COMFORT_IDS = new Set(['tent', 'bed', 'fire', 'chest', 'table', 'stool', 'rug', 'banner', 'barrel', 'shelf', 'lantern', 'brazier', 'trophy', 'bench', 'forge', 'torch', 'garden']);
   function comfortAt() { const ids = new Set(builder.pieces.filter(p => COMFORT_IDS.has(p.id) && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 10).map(p => p.id)); return ids.size + (builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z) ? 1 : 0); }
   // ---- weather ----
   let lightningT = 8, stormOutT = 0;
@@ -2191,6 +2217,7 @@ export function createGame(ctx) {
   }
   function onNightfall() {
     if (NW.role === 'guest') return;
+    if (st.day >= 2 && !D && !slot.menu && !slot.demo && Math.random() < .4) setTimeout(spawnChampion, 20000);
     AU.sfx('howl', { wet: .7, vol: .6 });
     if (st.day >= 3 && !D && !slot.menu && Math.random() < .16) { st.blood = true; UI.banner('🩸 Кривавий місяць', 'Вороги сильніші й частіші, але здобич подвоєна. Протримайся до ранку!', '#ff5a4a'); AU.sfx('roar', { vol: .4 }); }
     if (diff.raids <= 0 || raid || D) return;
@@ -2345,7 +2372,7 @@ export function createGame(ctx) {
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     spawnEnemy, summonBoss, give, setPaused: v => { st.paused = v; }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
-    _dbg: { spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
+    _dbg: { spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
   };

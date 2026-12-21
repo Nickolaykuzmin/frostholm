@@ -240,6 +240,14 @@ export function makePieceMesh(id, ghost) {
       g.userData.crops = new THREE.Group(); g.add(g.userData.crops);
       break;
     }
+    case 'tent': {
+      const cloth = ghost || BMAT.cloth;
+      for (const s of [-1, 1]) { const pnl = new THREE.Mesh(new THREE.BoxGeometry(2.2, .06, 1.55), cloth); pnl.position.set(0, .78, s * .55); pnl.rotation.x = s * .95; pnl.castShadow = pnl.receiveShadow = true; g.add(pnl); }
+      for (const x of [-1.05, 1.05]) bx(g, .08, 1.6, .08, m('post'), x, .8, 0);
+      bx(g, 2.3, .08, .08, m('post'), 0, 1.58, 0);
+      if (!ghost) { bx(g, .8, .12, 1.7, BMAT.straw, .35, .06, 0); bx(g, .5, .14, .35, BMAT.cloth, .35, .14, -.6); }
+      break;
+    }
     case 'halfwall':
       bx(g, 2, 1, .18, m('wood2'), 0, .5, 0);
       if (!ghost) { for (const s of [-1, 1]) bx(g, .22, 1.04, .24, BMAT.post, s * .95, .52, 0); bx(g, 2, .06, .26, BMAT.post, 0, 1.02, 0); }
@@ -298,8 +306,8 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', hut: 'prefab', tower: 'prefab', workshop: 'prefab', palisade: 'prefab', camp: 'prefab', greathall: 'prefab', house6f: 'prefab', house6: 'prefab', longhouse: 'prefab', house2: 'prefab', stonehouse: 'prefab', barn: 'prefab', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, hut: 4, tower: 5, workshop: 4, palisade: 2, camp: 1, greathall: 8, house6f: 6, house6: 6, longhouse: 6, house2: 8, stonehouse: 6, barn: 4, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', hut: 'prefab', tower: 'prefab', workshop: 'prefab', palisade: 'prefab', camp: 'prefab', greathall: 'prefab', house6f: 'prefab', house6: 'prefab', longhouse: 'prefab', house2: 'prefab', stonehouse: 'prefab', barn: 'prefab', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, hut: 4, tower: 5, workshop: 4, palisade: 2, camp: 1, greathall: 8, house6f: 6, house6: 6, longhouse: 6, house2: 8, stonehouse: 6, barn: 4, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 export function createBuilder(ctx) {
   const { scene, world } = ctx;
@@ -386,6 +394,7 @@ export function createBuilder(ctx) {
   // is there a roof/floor above this point? (shelter)
   function sheltered(x, y, z) {
     for (const p of pieces) {
+      if (p.id === 'tent' && Math.hypot(p.x - x, p.z - z) < 1.6 && Math.abs(p.y - y) < 1.6) return true;
       if (Math.abs(p.x - x) > 2.2 || Math.abs(p.z - z) > 2.2) continue;
       if (!['roof', 'floor', 'sfloor'].includes(p.id) || p.y < y + 1) continue;
       const w = p.walks[0]; const [lx, lz] = local(w, x, z);
