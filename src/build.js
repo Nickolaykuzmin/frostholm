@@ -2,21 +2,22 @@
 import * as THREE from 'three';
 import { PIECES, STABILITY, PIECE_HP } from './config.js';
 import { makeChest } from './dungeon.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- ready-made blueprints (offsets in metres from the centre, r = quarter turns) ----------
 function houseParts(W, L, o = {}) { // W×L cells of 2 m; door in the middle of the front (−z) wall; gable roof along z
-  const F = o.stone ? 'sfloor' : 'floor', WL = o.stone ? 'swall' : 'wall', P = [];
+  const F = o.stone ? 'sfloor' : 'floor', P = [];
   const xs = [...Array(W)].map((_, i) => (i - (W - 1) / 2) * 2), zs = [...Array(L)].map((_, j) => (j - (L - 1) / 2) * 2);
-  const ft = o.stone ? .3 : .2, storeys = o.storeys || 1;
+  const ft = o.stone ? .3 : .2, storeys = o.storeys || 1, mid = (W - 1) >> 1;
   for (const x of xs) for (const z of zs) P.push({ id: F, x, z, y: 0, r: 0 });
   let base = ft;
   for (let lv = 0; lv < storeys; lv++) {
-    const top = lv === storeys - 1;
+    const top = lv === storeys - 1, WL = o.stone && !(o.woodTop && lv > 0) ? 'swall' : 'wall', WN = o.stone && !(o.woodTop && lv > 0) ? 'swindow' : 'window';
     xs.forEach((x, i) => {
-      P.push({ id: lv === 0 && i === (W - 1) >> 1 ? 'door' : (lv > 0 && i % 2 === 0) ? 'window' : WL, x, z: -L, y: base, r: 0 });
-      P.push({ id: i % 2 === 1 || W === 1 ? 'window' : WL, x, z: L, y: base, r: 0 });
+      P.push({ id: (lv === 0 || o.balcony) && (i === mid || (o.gate && i === W - 1 - mid)) ? 'door' : (lv > 0 && i % 2 === 0) ? WN : WL, x, z: -L, y: base, r: 0 });
+      P.push({ id: i % 2 === 1 || W === 1 ? WN : WL, x, z: L, y: base, r: 0 });
     });
-    zs.forEach((z, j) => { for (const sx of [-1, 1]) P.push({ id: j % 2 === 1 ? 'window' : WL, x: sx * W, z, y: base, r: 1 }); });
+    zs.forEach((z, j) => { for (const sx of [-1, 1]) P.push({ id: j % 2 === 1 ? WN : WL, x: sx * W, z, y: base, r: 1 }); });
     base += 2;
     if (!top) { // upper floor with a stairwell over the stairs cell
       const sxc = xs[xs.length - 1], szc = zs[(L - 1) >> 1];
@@ -34,12 +35,51 @@ function houseParts(W, L, o = {}) { // W×L cells of 2 m; door in the middle of 
     }
     if (W % 2) P.push({ id: 'floor', x: xs[half], z, y: base + half * 2, r: 0 });
   }
+  // close both ends under the roof: walls in the middle, triangles under the slopes
+  const V = o.stone && !o.woodTop ? 'swall' : 'wall';
+  for (const z of [-L, L]) {
+    for (let k = 0; k < half; k++) for (const [x, rr] of [[xs[k], 0], [xs[W - 1 - k], 2]]) { for (let j = 0; j < k; j++) P.push({ id: V, x, z, y: base + j * 2, r: 0 }); P.push({ id: 'gable', x, z, y: base + k * 2, r: rr }); }
+    if (W % 2) for (let j = 0; j < half; j++) P.push({ id: j === half - 1 ? 'window' : V, x: xs[half], z, y: base + j * 2, r: 0 });
+  }
+  return P;
+}
+const shift = (P, dx, dz, dy = 0) => P.map(p => ({ ...p, x: p.x + dx, z: p.z + dz, y: p.y + dy }));
+const half = P => P.map(p => ({ ...p, x: -p.x, z: -p.z, r: (p.r + 2) & 3 })); // turn around
+const gables = (P, y, zs) => { for (const z of zs) P.push({ id: 'gable', x: -1, z, y, r: 0 }, { id: 'gable', x: 1, z, y, r: 2 }); };
+const at = (id, list, y = 0, o = {}) => list.map(([x, z, r = 0]) => ({ id, x, z, y, r, ...o }));
+// 4×4 m tower, two storeys and a pointed roof. (ix, iz) points to the side with the door; the stairs start right behind the door
+function turret(ix, iz, o = {}) {
+  const P = [], S = o.wood ? 'wall' : 'swall', SW = o.wood ? 'window' : 'swindow', y2 = 2.3, w2 = o.wood ? 2.5 : 2.6;
+  P.push(...at('sfloor', [[-1, -1], [1, -1], [-1, 1], [1, 1]]));
+  for (const [y, lv] of [[.3, 0], [w2, 1]]) for (const s of [-1, 1]) for (const a of [-1, 1]) {
+    P.push({ id: !lv && s === iz && a === ix ? 'door' : lv && a === ix ? SW : lv ? S : 'swall', x: a, z: 2 * s, y, r: 0 });
+    P.push({ id: lv && a === iz ? SW : lv ? S : 'swall', x: 2 * s, z: a, y, r: 1 });
+  }
+  P.push({ id: 'stairs', x: ix, z: iz, y: .3, r: iz > 0 ? 0 : 2 });
+  P.push(...at(o.wood ? 'floor' : 'sfloor', [[-ix, iz], [ix, -iz], [-ix, -iz]], y2));
+  P.push({ id: 'spire', x: 0, z: 0, y: w2 + 2, r: 0 });
+  return P;
+}
+// 6×6 m stone keep: storeys with stairs, a terrace with battlements and a belfry on top
+function donjon(levels) {
+  const P = [], c = [-2, 0, 2]; let y = 0;
+  for (let lv = 0; lv <= levels; lv++) {
+    const up = lv < levels, hole = lv ? [lv % 2 ? 2 : -2, 0] : null; // the opening above the previous stairs
+    for (const x of c) for (const z of c) if (!hole || x !== hole[0] || z !== hole[1]) P.push({ id: 'sfloor', x, z, y, r: 0 });
+    y += .3;
+    for (const i of c) { P.push({ id: !up ? 'merlon' : !lv && !i ? 'door' : i ? 'swall' : 'swindow', x: i, z: -3, y, r: 0 }, { id: !up ? 'merlon' : i ? 'swall' : 'swindow', x: i, z: 3, y, r: 0 }); for (const s of [-3, 3]) P.push({ id: !up ? 'merlon' : i ? 'swall' : 'swindow', x: s, z: i, y, r: 1 }); }
+    if (!up) break;
+    P.push({ id: 'stairs', x: lv % 2 ? -2 : 2, z: 0, y, r: lv % 2 ? 0 : 2 });
+    y += 2;
+  }
+  P.push(...at('spillar', [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]], y), { id: 'spire', x: 0, z: 0, y: y + 2, r: 0 });
   return P;
 }
 function barnParts() { // open shed 4×6 on pillars + a fenced yard 10×12 with a gate
   const P = [];
   for (const x of [-2, 2]) for (const z of [-3, -1, 1, 3]) P.push({ id: 'pillar', x, z, y: 0, r: 0, post: 1 });
   for (const z of [-2, 0, 2]) { P.push({ id: 'roof', x: -1, z, y: 2, r: 3, g: 0 }); P.push({ id: 'roof', x: 1, z, y: 2, r: 1, g: 0 }); }
+  gables(P, 2, [-3, 3]);
   for (const x of [-4, -2, 0, 2, 4]) { if (x !== 0) P.push({ id: 'fence', x, z: -6, y: 0, r: 0, g: 1 }); P.push({ id: 'fence', x, z: 6, y: 0, r: 0, g: 1 }); }
   for (const z of [-5, -3, -1, 1, 3, 5]) for (const sx of [-1, 1]) P.push({ id: 'fence', x: sx * 5, z, y: 0, r: 1, g: 1 });
   P.push({ id: 'torch', x: -1.2, z: -6.4, y: 0, r: 0, g: 1 }, { id: 'torch', x: 1.2, z: -6.4, y: 0, r: 0, g: 1 });
@@ -53,6 +93,7 @@ function towerParts() {
   for (const z of [-1, 1]) for (const sx of [-1, 1]) P.push({ id: 'fence', x: sx * 2, z, y: 2.2, r: 1 });
   P.push({ id: 'stairs', x: -1, z: -3, y: 0, r: 2, g: 1 });
   for (const x of [-1, 1]) { P.push({ id: 'roof', x, z: -1, y: 4.2, r: 2 }); P.push({ id: 'roof', x, z: 1, y: 4.2, r: 0 }); }
+  for (const x of [-2, 2]) P.push({ id: 'gable', x, z: -1, y: 4.2, r: 3 }, { id: 'gable', x, z: 1, y: 4.2, r: 1 });
   P.push({ id: 'torch', x: 1.3, z: -1.3, y: 2.2, r: 0 });
   return P;
 }
@@ -60,14 +101,15 @@ function workshopParts() {
   const P = [];
   for (const [x, z] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) P.push({ id: 'pillar', x, z, y: 0, r: 0, post: 1 });
   for (const z of [-1, 1]) { P.push({ id: 'roof', x: -1, z, y: 2, r: 3 }); P.push({ id: 'roof', x: 1, z, y: 2, r: 1 }); }
+  gables(P, 2, [-2, 2]);
   P.push({ id: 'bench', x: 0, z: 1.2, y: 0, r: 0, g: 1 }, { id: 'fire', x: 3.6, z: -1, y: 0, r: 0, g: 1 }, { id: 'chest', x: -1.3, z: -1.2, y: 0, r: 0, g: 1 }, { id: 'torch', x: 2.6, z: 2.6, y: 0, r: 0, g: 1 });
   return P;
 }
 function palisadeParts() {
   const P = [];
   for (const i of [-5, -3, -1, 1, 3, 5]) {
-    P.push({ id: i === -1 ? 'door' : 'wall', x: i, z: -6, y: 0, r: 0, g: 1 }); P.push({ id: 'wall', x: i, z: 6, y: 0, r: 0, g: 1 });
-    P.push({ id: 'wall', x: -6, z: i, y: 0, r: 1, g: 1 }); P.push({ id: 'wall', x: 6, z: i, y: 0, r: 1, g: 1 });
+    P.push({ id: i === -1 ? 'gate' : 'stakewall', x: i, z: -6, y: 0, r: 0, g: 1 }); P.push({ id: 'stakewall', x: i, z: 6, y: 0, r: 0, g: 1 });
+    P.push({ id: 'stakewall', x: -6, z: i, y: 0, r: 1, g: 1 }); P.push({ id: 'stakewall', x: 6, z: i, y: 0, r: 1, g: 1 });
   }
   P.push({ id: 'torch', x: -2.4, z: -6.6, y: 0, r: 0, g: 1 }, { id: 'torch', x: .4, z: -6.6, y: 0, r: 0, g: 1 });
   return P;
@@ -89,34 +131,69 @@ function manorParts() {
     { id: 'torch', x: -3.2, z: 0, y: 2.4, r: 0 }, { id: 'torch', x: 3.2, z: 0, y: 2.4, r: 0 });
   return P;
 }
-function castleParts() {
-  const P = [], halfX = 6, halfZ = 7;
-  // Stone curtain wall with a proper front gate.
-  for (let x = -5; x <= 5; x += 2) {
-    P.push({ id: x === 1 ? 'door' : 'swall', x, z: -halfZ, y: 0, r: 0, g: 1 });
-    P.push({ id: 'swall', x, z: halfZ, y: 0, r: 0, g: 1 });
+function castleParts() { // 16×16 m: curtain wall with a double gate, four towers and a keep in the courtyard
+  const P = [], w = [-3, -1, 1, 3];
+  for (const i of w) {
+    const gate = Math.abs(i) === 1;
+    P.push({ id: gate ? 'door' : 'swall', x: i, z: -6, y: .3, r: 0 }, { id: 'swall', x: i, z: 6, y: .3, r: 0 });
+    for (const s of [-6, 6]) P.push({ id: 'swall', x: s, z: i, y: .3, r: 1 }, { id: 'merlon', x: s, z: i, y: 2.3, r: 1 }, { id: 'merlon', x: i, z: s, y: 2.3, r: 0 });
   }
-  for (let z = -5; z <= 5; z += 2) for (const x of [-halfX, halfX]) P.push({ id: 'swall', x, z, y: 0, r: 1, g: 1 });
-  // Four compact corner towers, linked visually to the curtain wall.
-  for (const [cx, cz] of [[-5, -6], [5, -6], [-5, 6], [5, 6]]) {
-    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 0, r: 0, post: 1 });
-      P.push({ id: 'spillar', x: cx + dx, z: cz + dz, y: 2.3, r: 0 });
-    }
-    for (const dx of [-1, 1]) for (const dz of [-1, 1]) P.push({ id: 'sfloor', x: cx + dx, z: cz + dz, y: 2, r: 0 });
-    const inward = cz < 0 ? [0, 2] : cz > 0 ? [0, -2] : cx < 0 ? [2, 0] : [-2, 0];
-    for (const [dx, dz, r] of [[0, -2, 0], [0, 2, 0], [-2, 0, 1], [2, 0, 1]])
-      if (dx !== inward[0] || dz !== inward[1]) P.push({ id: 'swall', x: cx + dx, z: cz + dz, y: 2.3, r });
-    for (const dx of [-1, 1]) { P.push({ id: 'roof', x: cx + dx, z: cz - 1, y: 4.3, r: 3 }); P.push({ id: 'roof', x: cx + dx, z: cz + 1, y: 4.3, r: 1 }); }
-    const stair = cz < 0 ? { x: cx, z: cz + 3, r: 0 } : cz > 0 ? { x: cx, z: cz - 3, r: 2 } : cx < 0 ? { x: cx + 3, z: cz, r: 1 } : { x: cx - 3, z: cz, r: 3 };
-    P.push({ id: 'stairs', ...stair, y: .3 });
+  // the wall stands on a stone path, so it stays level with the towers on any slope
+  for (const i of w) P.push(...at('sfloor', [[i, -7], [i, -5], [i, -3], [i, 7]]));
+  for (const i of w) P.push(...at('sfloor', [[-5, i], [5, i]]));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.push(...shift(turret(-sx, -sz), sx * 6, sz * 6));
+  P.push(...shift(donjon(1), 0, 1));
+  P.push(...at('torch', [[-2.6, -6.6], [2.6, -6.6], [-1.4, -2.5], [1.4, -2.5]], .3), ...at('banner', [[-3.6, -6.5, 2], [3.6, -6.5, 2]], .3));
+  return P;
+}
+function jarlHall() { // mead hall 8×14 with a porch, dragon heads, long tables and hearths
+  const P = shift(houseParts(4, 7, { gate: true }), 0, 1);
+  P.push(...at('floor', [[-1, -7], [1, -7]]), ...at('pillar', [[-1.8, -7.8], [1.8, -7.8]], .2), { id: 'roof', x: -1, z: -7, y: 2.2, r: 3 }, { id: 'roof', x: 1, z: -7, y: 2.2, r: 1 });
+  gables(P, 2.2, [-8]);
+  P.push({ id: 'dragon', x: 0, z: -8, y: 4.1, r: 2 }, { id: 'dragon', x: 0, z: -6, y: 6.1, r: 2 }, { id: 'dragon', x: 0, z: 8, y: 6.1, r: 0 });
+  P.push(...at('fire', [[0, -2], [0, 3]], .2), ...at('table', [[-2.8, -2, 1], [2.8, -2, 1], [-2.8, 3, 1], [2.8, 3, 1]], .2));
+  P.push(...at('stool', [[-2, -2.5], [-2, -1.5], [2, -2.5], [2, -1.5], [-2, 2.5], [-2, 3.5], [2, 2.5], [2, 3.5]], .2));
+  P.push(...at('chest', [[0, 7]], .2), ...at('barrel', [[-3.3, 7.2], [3.3, 7.2], [3.3, 6.2]], .2), ...at('banner', [[-1.6, 7.4, 2], [1.6, 7.4, 2]], .2), ...at('torch', [[-2.6, -6.5], [2.6, -6.5]], 0, { g: 1 }));
+  return P;
+}
+function tavernParts() { // stone ground floor, wooden upper floor, balcony over the entrance
+  const P = shift(houseParts(4, 4, { stone: true, woodTop: true, storeys: 2, balcony: true }), 0, 1);
+  P.push(...at('sfloor', [[-1, -4], [1, -4]]), ...at('pillar', [[-1.8, -4.8], [1.8, -4.8]], .3), ...at('floor', [[-1, -4], [1, -4]], 2.3), ...at('fence', [[-1, -5], [1, -5], [-2, -4, 1], [2, -4, 1]], 2.5));
+  P.push(...at('fire', [[-1, 3.6]], .3), ...at('table', [[-2, .4], [.4, 1.4]], .3), ...at('stool', [[-2, -.4], [-2, 1.2], [.4, .6], [.4, 2.2]], .3), ...at('barrel', [[-3.4, 4.4], [-3.4, 3.5], [-2.6, 4.4]], .3), ...at('shelf', [[1.4, 4.5, 2]], .3), ...at('chest', [[3.2, 4.3]], .3));
+  P.push(...at('bed', [[-3, 3.4], [-1, 3.4], [1, 3.4]], 2.5), ...at('torch', [[-2.5, -3.6], [2.5, -3.6]], 0, { g: 1 }), ...at('torch', [[-3.4, 0]], 2.5));
+  return P;
+}
+function churchParts() { // stave church: a ring of low roofs, a tall nave above it and a spire
+  const P = [], c = [-3, -1, 1, 3];
+  for (const x of c) for (const z of c) P.push({ id: 'floor', x, z, y: 0, r: 0 });
+  for (const i of c) {
+    P.push({ id: Math.abs(i) === 1 ? 'door' : 'wall', x: i, z: -4, y: .2, r: 0 }, { id: Math.abs(i) === 1 ? 'window' : 'wall', x: i, z: 4, y: .2, r: 0 });
+    for (const s of [-1, 1]) P.push({ id: Math.abs(i) === 1 ? 'window' : 'wall', x: s * 4, z: i, y: .2, r: 1 }, { id: 'roof', x: s * 3, z: i, y: 2.2, r: s > 0 ? 1 : 3 });
   }
-  // A stone path links the gate to the keep, so the courtyard is walkable
-  // and Shift+X sees the prefab as one connected structure.
-  for (const z of [-6, -4, -2, 0, 2]) P.push({ id: 'sfloor', x: 1, z, y: 0, r: 0, g: 1 });
-  // A stone keep in the courtyard gives the castle a useful interior.
-  for (const p of houseParts(3, 3, { stone: true })) P.push({ ...p, x: p.x, z: p.z + 1 });
-  P.push({ id: 'torch', x: -3, z: -6.5, y: 0, r: 0, g: 1 }, { id: 'torch', x: 3, z: -6.5, y: 0, r: 0, g: 1 });
+  for (const i of [-1, 1]) P.push({ id: 'roof', x: i, z: -3, y: 2.2, r: 2 }, { id: 'roof', x: i, z: 3, y: 2.2, r: 0 });
+  for (const z of [-4, 4]) P.push({ id: 'gable', x: -3, z, y: 2.2, r: 0 }, { id: 'gable', x: 3, z, y: 2.2, r: 2 });
+  for (const s of [-2, 2]) P.push({ id: 'gable', x: s, z: -3, y: 2.2, r: 3 }, { id: 'gable', x: s, z: 3, y: 2.2, r: 1 });
+  for (const y of [.2, 2.2]) P.push(...at('pillar', [[-2, -2], [2, -2], [-2, 2], [2, 2]], y));
+  for (const i of [-1, 1]) for (const s of [-2, 2]) P.push({ id: 'beam', x: i, z: s, y: 3.96, r: 0 }, { id: 'beam', x: s, z: i, y: 3.96, r: 1 }, { id: 'window', x: i, z: s, y: 4.2, r: 0 }, { id: 'window', x: s, z: i, y: 4.2, r: 1 });
+  P.push({ id: 'spire', x: 0, z: 0, y: 6.2, r: 0 });
+  P.push(...at('dragon', [[0, -2.1, 2], [0, 2.1, 0], [2.1, 0, 1], [-2.1, 0, 3]], 6.1));
+  P.push(...at('stool', [[-2.7, -1], [2.7, -1], [-2.7, .4], [2.7, .4]], .2), ...at('table', [[0, 2.6]], .2), ...at('banner', [[-1.6, 3.5, 2], [1.6, 3.5, 2]], .2), ...at('torch', [[-3.3, 3.3], [3.3, 3.3]], .2), ...at('torch', [[-2.6, -4.7], [2.6, -4.7]], 0, { g: 1 }));
+  return P;
+}
+function millParts() {
+  return [...turret(1, -1, { wood: true }), { id: 'sails', x: 0, z: -2.35, y: 2.1, r: 2 }, ...at('barrel', [[-1.3, 1.3], [-1.3, .4]], .3), ...at('chest', [[-1.2, 1.4]], 2.5)];
+}
+function smithyParts() { // stone smithy, open to the front
+  const P = houseParts(3, 2, { stone: true }).filter(p => !(p.z === -2 && p.y === .3));
+  P.push(...at('spillar', [[-3, -2], [-1, -2], [1, -2], [3, -2]], .3));
+  P.push(...at('forge', [[-1.6, .9]], .3), ...at('bench', [[1.2, 1.2]], .3), ...at('chest', [[2.3, 0, 3]], .3), ...at('barrel', [[-2.5, -.6]], .3), ...at('torch', [[-3.6, -2.4], [3.6, -2.4]], 0, { g: 1 }));
+  return P;
+}
+function fortParts() { // palisade with a double gate, two watchtowers inside and spikes in front
+  const P = palisadeParts().filter(p => p.id !== 'torch').map(p => p.x === 1 && p.z === -6 ? { ...p, id: 'gate' } : p);
+  for (const s of [-1, 1]) P.push(...shift(half(towerParts()), s * 4, -4), { id: 'archer', x: s * 4, z: -5, y: 2.2, r: 2 });
+  P.push(...at('spikes', [[-5, -8], [-3, -8], [3, -8], [5, -8]], 0, { g: 1 }), ...at('torch', [[-2.4, -6.6], [2.4, -6.6]], 0, { g: 1 }));
+  P.push(...at('fire', [[0, 2]], 0, { g: 1 }), ...at('stool', [[-1.4, 2], [1.4, 2], [0, 3.4]], 0, { g: 1 }), ...at('chest', [[4.6, 4.8]], 0, { g: 1 }), ...at('bell', [[-3, 5]], 0, { g: 1 }), ...at('ward', [[-4.6, 3]], 0, { g: 1 }), ...at('firepit', [[-1, -9], [1, -9]], 0, { g: 1 }), ...at('bench', [[3.8, 2, 1]], 0, { g: 1 }));
   return P;
 }
 export const PREFABS = {
@@ -125,7 +202,7 @@ export const PREFABS = {
   longhouse: { w: 3, l: 5, parts: houseParts(3, 5) },
   house2: { w: 3, l: 3, parts: houseParts(3, 3, { storeys: 2 }) },
   manor: { w: 4, l: 5, parts: manorParts() },
-  castle: { w: 6, l: 7, parts: castleParts() },
+  castle: { w: 8, l: 8, parts: castleParts() },
   stonehouse: { w: 3, l: 3, parts: houseParts(3, 3, { stone: true }) },
   barn: { w: 5, l: 6, parts: barnParts() },
   tower: { w: 2, l: 2, parts: towerParts() },
@@ -134,7 +211,17 @@ export const PREFABS = {
   camp: { w: 1, l: 1, parts: campParts() },
   greathall: { w: 5, l: 7, parts: houseParts(5, 7) },
   house6f: { w: 3, l: 3, parts: furnishedHouse() },
+  mill: { w: 2, l: 2, parts: millParts() },
+  smithy: { w: 3, l: 2, parts: smithyParts() },
+  keep: { w: 3, l: 3, parts: donjon(2) },
+  tavern: { w: 4, l: 5, parts: tavernParts() },
+  church: { w: 4, l: 4, parts: churchParts() },
+  jarl: { w: 4, l: 8, parts: jarlHall() },
+  fort: { w: 6, l: 6, parts: fortParts() },
 };
+// cells in front of the entrance: [x, z, height of the doorstep]. On a slope they get steps, see prefabParts
+const ENTRY = { hut: [[-1, -3, .2]], house6: [[0, -4, .2]], house6f: [[0, -4, .2]], house2: [[0, -4, .2]], longhouse: [[0, -6, .2]], greathall: [[0, -8, .2]], manor: [[-1, -6, .2]], stonehouse: [[0, -4, .3]], keep: [[0, -4, .3]], mill: [[1, -3, .3]],
+  castle: [[-1, -9, .3], [1, -9, .3]], jarl: [[-1, -9, .2], [1, -9, .2]], tavern: [[-1, -6, .3], [1, -6, .3]], church: [[-1, -5, .2], [1, -5, .2]], smithy: [[-2, -3, .3], [0, -3, .3], [2, -3, .3]] };
 // blueprint cost = 80 % of its pieces
 for (const def of PIECES) if (def.prefab && PREFABS[def.id]) {
   const c = {};
@@ -149,12 +236,17 @@ export function prefabParts(id, cx, cy, cz, rotIdx, groundY) {
     const x = cx + p.x * c + p.z * s, z = cz - p.x * s + p.z * c;
     const y = p.g && groundY ? groundY(x, z) - .1 : cy + p.y;
     out.push({ id: p.id, x, z, y, rot: (p.r + rotIdx) * Math.PI / 2 });
-    // on a slope, posts and ground floors stand on extra legs reaching down to the ground, or they would hang in the air and collapse
+    // on a slope, posts and ground floors stand on extra legs / stone foundation blocks reaching down to the ground, or they would hang in the air and collapse
     const base = p.post || (!p.g && p.y === 0 && (p.id === 'floor' || p.id === 'sfloor')), k = x.toFixed(1) + ',' + z.toFixed(1);
     if (!groundY || !base || legs.has(k)) continue;
     legs.add(k);
-    const leg = p.id[0] === 's' ? 'spillar' : 'pillar', gy = groundY(x, z);
+    const leg = p.post ? p.id : 'sbase', gy = p.post ? groundY(x, z) : Math.min(...[[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => groundY(x + u, z + v)));
     for (let top = y; top > gy + .3; top -= 2) out.push({ id: leg, x, z, y: top - 2, rot: 0 });
+  }
+  // the doorstep is too high to walk onto: half-buried stairs lead up to it
+  if (groundY) for (const [ex, ez, h] of ENTRY[id] || []) {
+    const x = cx + ex * c + ez * s, z = cz - ex * s + ez * c;
+    if (cy + h - groundY(x, z) > .45) out.push({ id: 'stairs', x, z, y: cy + h - 2, rot: (2 + rotIdx) * Math.PI / 2 });
   }
   return out;
 }
@@ -163,8 +255,9 @@ export const hutParts = (cx, cy, cz, r) => prefabParts('hut', cx, cy, cz, r);
 const PM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
 export const BMAT = {
   wood: PM(0xa5753f), wood2: PM(0x7d5530), post: PM(0x5a3c22), stone: PM(0x8d8c86), stone2: PM(0x6c6b66),
-  straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522),
+  straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
+const PM_SAIL = PM(0xe8dcc0, { roughness: 1 });
 const GLOW = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), transparent: true, opacity: .92 });
 // tinted copies for integrity view (blue → green → yellow → orange → red)
 const TINTS = [0x3a7bff, 0x3fd35a, 0xe6d33a, 0xf08a2a, 0xe8342a];
@@ -195,6 +288,20 @@ export function pieceThumb(id) {
   return thumbCache[id] = thumbR.domElement.toDataURL();
 }
 
+// a wall of five boxes becomes two meshes with shared geometry: big buildings stay cheap to draw
+const MERGE = new Set(['stakewall', 'sbase', 'floor', 'sfloor', 'wall', 'halfwall', 'swall', 'window', 'swindow', 'merlon', 'gable', 'spire', 'dragon', 'roof', 'stairs', 'fence', 'pillar', 'spillar']);
+const mergedGeo = new Map();
+function mergeStatic(g, key) {
+  let parts = mergedGeo.get(key);
+  if (!parts) {
+    const by = new Map();
+    for (const o of g.children) { o.updateMatrix(); const q = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix); q.clearGroups(); if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(q); }
+    parts = [...by].map(([mat, list]) => ({ mat, geo: mergeGeometries(list) })); mergedGeo.set(key, parts);
+  }
+  const mats = [...new Set(g.children.map(o => o.material))]; // the ghost material differs between calls
+  g.children.forEach(o => o.geometry.dispose()); g.clear();
+  parts.forEach((q, i) => { const o = new THREE.Mesh(q.geo, mats[i]); o.castShadow = o.receiveShadow = true; g.add(o); });
+}
 export function makePieceMesh(id, ghost) {
   const g = new THREE.Group();
   const m = k => ghost || BMAT[k];
@@ -221,6 +328,77 @@ export function makePieceMesh(id, ghost) {
       bx(hinge, 1.5, 1.78, .1, m('wood'), .75, .9, 0);
       if (!ghost) { bx(hinge, 1.5, .08, .14, BMAT.iron, .75, .4, 0); bx(hinge, 1.5, .08, .14, BMAT.iron, .75, 1.4, 0); bx(hinge, .08, .14, .2, BMAT.iron, 1.3, .95, .05); }
       g.userData.hinge = hinge;
+      break;
+    }
+    case 'stakewall': { // a row of sharpened logs
+      for (let i = 0; i < 6; i++) for (const [r0, h, y] of [[.17, 2.1, 1.05], [0, .4, 2.3]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r0, .17, h, 7), m(i % 2 ? 'wood2' : 'post')); c.position.set(-.84 + i * .336, y + (i % 2 ? .08 : 0) * (r0 ? .5 : 1), 0); c.castShadow = c.receiveShadow = true; g.add(c); }
+      for (const y of [.55, 1.55]) bx(g, 2.02, .12, .08, m('wood'), 0, y, .19);
+      break;
+    }
+    case 'gate': {
+      for (const s of [-1, 1]) bx(g, .27, 2.3, .4, m('stone2'), s * .87, 1.15, 0);
+      bx(g, 2, .25, .34, m('post'), 0, 1.94, 0);
+      const hinge = new THREE.Group(); hinge.position.set(-.74, 0, 0); g.add(hinge); g.userData.hinge = hinge;
+      bx(hinge, 1.48, 1.78, .16, m('wood2'), .74, .9, 0);
+      if (!ghost) for (const y of [.3, .9, 1.5]) bx(hinge, 1.5, .12, .22, BMAT.iron, .74, y, 0);
+      break;
+    }
+    case 'archer': { // straw sentry with a bow: turns to the target
+      bx(g, .7, .1, .7, m('wood2'), 0, .05, 0); bx(g, .12, .9, .12, m('post'), 0, .5, 0);
+      const head = new THREE.Group(); head.position.y = 1.2; g.add(head); g.userData.head = head;
+      bx(head, .5, .65, .3, m('straw'), 0, 0, 0); bx(head, .3, .3, .3, m('straw'), 0, .5, 0); bx(head, .36, .14, .36, m('iron'), 0, .68, 0); bx(head, .12, .12, .6, m('straw'), -.28, .12, .3); bx(head, .12, .12, .4, m('straw'), .28, .12, .2);
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(.45, .035, 6, 14, Math.PI), ghost || BMAT.post); bow.position.set(-.28, .12, .5); bow.rotation.set(0, Math.PI / 2, -Math.PI / 2, 'YXZ'); head.add(bow);
+      if (!ghost) bx(head, .52, .12, .32, BMAT.cloth, 0, -.12, 0);
+      break;
+    }
+    case 'firepit': {
+      bx(g, 1.8, .08, 1.8, m('coal'), 0, .04, 0);
+      for (let i = 0; i < 4; i++) bx(g, i % 2 ? .22 : 1.9, .16, i % 2 ? 1.9 : .22, m('stone2'), i % 2 ? (i - 2) * .9 : 0, .08, i % 2 ? 0 : (i - 1) * .9);
+      if (!ghost) { g.userData.flames = []; for (const [x, z] of [[0, 0], [-.5, .4], [.5, -.4], [.45, .5], [-.5, -.5]]) { const f = new THREE.Mesh(new THREE.ConeGeometry(.16, .5, 6), GLOW(0xff6a14, 4)); f.position.set(x, .3, z); g.add(f); g.userData.flames.push(f); } }
+      break;
+    }
+    case 'ward': {
+      bx(g, .8, .2, .6, m('stone2'), 0, .1, 0); bx(g, .55, 1.8, .32, m('stone'), 0, 1.1, 0); bx(g, .36, .22, .3, m('stone'), 0, 2.05, 0);
+      if (!ghost) for (const s of [-1, 1]) for (const [x, y, w, h] of [[0, 1.2, .06, .8], [.1, 1.45, .2, .06], [.1, 1.2, .2, .06], [0, .55, .22, .06]]) { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, .03), GLOW(0x6ad8ff, 3)); q.position.set(x * s, y, .17 * s); g.add(q); }
+      break;
+    }
+    case 'sbase': // foundation block under blueprints
+      bx(g, 2, 2, 2, m('stone2'), 0, 1, 0);
+      if (!ghost) for (let i = 0; i < 4; i++) bx(g, 2.02, .03, 2.02, BMAT.stone, 0, .25 + i * .5, 0);
+      break;
+    case 'swindow': // arrow slit
+      for (const s of [-1, 1]) bx(g, .85, 2, .35, m('stone'), s * .575, 1, 0);
+      bx(g, .3, .6, .35, m('stone'), 0, .3, 0); bx(g, .3, .4, .35, m('stone'), 0, 1.8, 0);
+      if (!ghost) { bx(g, 2.02, .03, .37, BMAT.stone2, 0, .25, 0); bx(g, 2.02, .03, .37, BMAT.stone2, 0, 1.75, 0); for (const s of [-1, 1]) bx(g, .08, 1.1, .42, BMAT.stone2, s * .19, 1.1, 0); }
+      break;
+    case 'merlon':
+      bx(g, 2, .4, .35, m('stone'), 0, .2, 0);
+      for (const s of [-1, 1]) bx(g, .56, .5, .35, m('stone'), s * .5, .65, 0);
+      if (!ghost) { bx(g, 2.02, .06, .43, BMAT.stone2, 0, .03, 0); for (const s of [-1, 1]) bx(g, .62, .06, .41, BMAT.stone2, s * .5, .91, 0); }
+      break;
+    case 'gable': { // triangle under a roof slope, high at +x
+      const sh = new THREE.Shape([new THREE.Vector2(-1, 0), new THREE.Vector2(1, 0), new THREE.Vector2(1, 2)]);
+      const t = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .18, bevelEnabled: false }).translate(0, 0, -.09), m('wood2')); t.castShadow = t.receiveShadow = true; g.add(t);
+      if (!ghost) { bx(g, 2, .1, .24, BMAT.post, 0, .05, 0); bx(g, 1, .05, .22, BMAT.post, .5, 1, 0); }
+      break;
+    }
+    case 'spire': { // pointed roof over 4×4 m with a pennant
+      const cone = (r0, h, y, mat) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r0 * Math.SQRT2, h, 4, 1).rotateY(Math.PI / 4), mat); c.position.y = y + h / 2; c.castShadow = c.receiveShadow = true; g.add(c); };
+      bx(g, 4.5, .14, 4.5, m('post'), 0, .07, 0); cone(2.4, 3, .14, m('slate'));
+      if (!ghost) { bx(g, .07, 1.3, .07, BMAT.post, 0, 3.6, 0); bx(g, .8, .42, .04, BMAT.cloth, .42, 3.98, 0); }
+      break;
+    }
+    case 'dragon': { // carved ridge head looking along +z
+      const seg = [[0, .15, .1, .3, .5], [0, .5, .3, .28, .45], [0, .85, .55, .26, .4], [0, 1.1, .85, .3, .5]];
+      for (const [x, y, z, w, h] of seg) bx(g, w, h, .36, m('post'), x, y, z, .5);
+      bx(g, .22, .16, .5, m('post'), 0, 1.16, 1.2); bx(g, .2, .08, .42, m('post'), 0, .96, 1.14, .25);
+      if (!ghost) { for (const s of [-1, 1]) { bx(g, .06, .08, .08, BMAT.gold, s * .15, 1.24, .98); bx(g, .05, .34, .07, BMAT.gold, s * .12, 1.42, .72, -.6); } }
+      break;
+    }
+    case 'sails': { // windmill sails turning in the xy plane
+      const hub = new THREE.Group(); hub.position.set(0, 2.5, 0); g.add(hub); g.userData.sails = hub;
+      bx(g, .24, .24, .7, m('post'), 0, 2.5, -.2); bx(hub, .4, .4, .2, m('post'), 0, 0, .2);
+      for (let i = 0; i < 4; i++) { const a = new THREE.Group(); a.rotation.z = i * Math.PI / 2; hub.add(a); bx(a, .1, 2.4, .08, m('post'), 0, 1.2, .2); bx(a, .62, 1.7, .03, ghost || PM_SAIL, .36, 1.45, .2); if (!ghost) for (const y of [.7, 1.4, 2.1]) bx(a, .66, .05, .06, BMAT.post, .36, y, .22); }
       break;
     }
     case 'pillar': bx(g, .26, 2, .26, m('post'), 0, 1, 0); break;
@@ -365,12 +543,13 @@ export function makePieceMesh(id, ghost) {
       break;
     }
   }
+  if (MERGE.has(id)) mergeStatic(g, id + (ghost ? '*' : ''));
   if (ghost) g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return g;
 }
 
-const SNAP = { tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 export function createBuilder(ctx) {
   const { scene, world } = ctx;
@@ -392,8 +571,15 @@ export function createBuilder(ctx) {
     switch (p.id) {
       case 'floor': case 'sfloor': add(walk, { lx: 0, lz: 0, hx: 1.02, hz: 1.02, y: y + TOP[p.id] }); break;
       case 'wall': case 'window': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .12, y0: y, y1: y + 2 }); break;
-      case 'swall': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .19, y0: y, y1: y + 2 }); break;
-      case 'door': for (const sx of [-1, 1]) add(sol, { lx: sx * .875, lz: 0, hx: .13, hz: .14, y0: y, y1: y + 2.05 }); if (!p.open) add(sol, { lx: 0, lz: 0, hx: .75, hz: .08, y0: y, y1: y + 1.8, door: true }); break;
+      case 'gable': add(sol, { lx: -.5, lz: 0, hx: .5, hz: .12, y0: y, y1: y + .9 }); add(sol, { lx: .5, lz: 0, hx: .52, hz: .12, y0: y, y1: y + 1.9 }); break;
+      case 'sbase': add(sol, { lx: 0, lz: 0, hx: 1, hz: 1, y0: y, y1: y + 1.7 }); break; // lower than the block, so the doorstep stairs stay walkable
+      case 'stakewall': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .17, y0: y, y1: y + 2.4 }); break;
+      case 'archer': add(sol, { lx: 0, lz: 0, hx: .3, hz: .3, y0: y, y1: y + 1.8 }); break;
+      case 'ward': add(sol, { lx: 0, lz: 0, hx: .4, hz: .3, y0: y, y1: y + 2 }); break;
+      case 'merlon': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .19, y0: y, y1: y + .92 }); break;
+      case 'spire': add(walk, { lx: 0, lz: 0, hx: 2.2, hz: 2.2, y: y + .14 }); break;
+      case 'swindow': case 'swall': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .19, y0: y, y1: y + 2 }); break;
+      case 'gate': case 'door': for (const sx of [-1, 1]) add(sol, { lx: sx * .875, lz: 0, hx: .13, hz: .14, y0: y, y1: y + 2.05 }); if (!p.open) add(sol, { lx: 0, lz: 0, hx: .75, hz: .08, y0: y, y1: y + 1.8, door: true }); break;
       case 'pillar': add(sol, { lx: 0, lz: 0, hx: .14, hz: .14, y0: y, y1: y + 2 }); break;
       case 'spillar': add(sol, { lx: 0, lz: 0, hx: .22, hz: .22, y0: y, y1: y + 2 }); break;
       case 'beam': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .13, y0: y, y1: y + .24 }); break;
@@ -440,7 +626,7 @@ export function createBuilder(ctx) {
     }
     return best;
   }
-  function collide(pos, rad, h = 1.8) {
+  function collide(pos, rad, h = 1.5) { // a bit less than the hero: heads must not catch on the wall above a door while coming down the stairs
     for (const p of pieces) {
       if (Math.abs(p.x - pos.x) > 3.5 || Math.abs(p.z - pos.z) > 3.5) continue;
       for (const o of p.solids) {
@@ -459,8 +645,8 @@ export function createBuilder(ctx) {
   function sheltered(x, y, z) {
     for (const p of pieces) {
       if (p.id === 'tent' && Math.hypot(p.x - x, p.z - z) < 1.6 && Math.abs(p.y - y) < 1.6) return true;
-      if (Math.abs(p.x - x) > 2.2 || Math.abs(p.z - z) > 2.2) continue;
-      if (!['roof', 'floor', 'sfloor'].includes(p.id) || p.y < y + 1) continue;
+      if (Math.abs(p.x - x) > 2.4 || Math.abs(p.z - z) > 2.4) continue;
+      if (!['roof', 'floor', 'sfloor', 'spire'].includes(p.id) || p.y < y + 1) continue;
       const w = p.walks[0]; const [lx, lz] = local(w, x, z);
       if (Math.abs(lx) <= w.hx && Math.abs(lz) <= w.hz) return true;
     }
@@ -511,6 +697,7 @@ export function createBuilder(ctx) {
   function setIntegrityView(on) { showIntegrity = on; applyTint(); }
 
   // ---------- add / remove ----------
+  const CUTS = new Set(['floor', 'sfloor', 'sbase', 'bench', 'bed', 'forge', 'fire', 'firepit', 'ward', 'stairs']);
   function add(id, x, y, z, rot, extra = {}) {
     const g = makePieceMesh(id);
     g.position.set(x, y, z); g.rotation.y = rot;
@@ -519,18 +706,19 @@ export function createBuilder(ctx) {
     const p = { id, g, x, y, z, rot, open: false, ...extra };
     p.uid ||= Math.random().toString(36).slice(2, 10); // stable id for co-op sync
     p.top = y + TOP[id];
-    p.maxHp = PIECE_HP[PIECES.find(d => d.id === id)?.mat] || 60; if (p.hp == null) p.hp = p.maxHp;
+    p.maxHp = PIECES.find(d => d.id === id)?.hp || PIECE_HP[PIECES.find(d => d.id === id)?.mat] || 60; if (p.hp == null) p.hp = p.maxHp;
     g.userData.piece = p;
     colliders(p); computeBox(p);
     if (p.open) setDoor(p, true);
     pieces.push(p);
     stabilityDirty = true;
-    if (['floor', 'sfloor', 'bench', 'bed', 'forge', 'fire', 'stairs'].includes(id)) world.clearGrass(x, z, id === 'fire' ? 1.2 : 1.3);
+    if (CUTS.has(id) && y - world.groundY(x, z) < 1.2) { p.cut = true; world.clearGrass(x, z, 1.15); }
     return p;
   }
   function remove(p) {
     const i = pieces.indexOf(p); if (i < 0) return;
     pieces.splice(i, 1); group.remove(p.g); stabilityDirty = true;
+    if (p.cut) world.clearGrass(p.x, p.z, 1.15, -1);
   }
   function setDoor(p, open) {
     p.open = open; p.g.userData.hinge.rotation.y = open ? -Math.PI / 2 : 0; colliders(p);
@@ -664,7 +852,17 @@ export function createBuilder(ctx) {
   function pieceAt(camera, player) { const a = aim(camera, player, 9); return a?.piece || null; }
 
   function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
-  function load(list) { for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
+  // castles built before the towers were redone had two of the four roof slopes on every tower turned the wrong way
+  function fixOldRoofs(list) {
+    const near = (a, b) => Math.abs(a - b) < .05, roofs = list.filter(b => b.id === 'roof');
+    for (const a of roofs) for (let R = 0; R < 4; R++) {
+      const c = [1, 0, -1, 0][R], s = [0, 1, 0, -1][R], find = (dx, dz, r) => roofs.find(b => b.r === ((r + R) & 3) && near(b.y, a.y) && near(b.x, a.x + dx * c + dz * s) && near(b.z, a.z - dx * s + dz * c));
+      if (a.r !== ((3 + R) & 3)) continue;
+      const q2 = find(2, 0, 3), q3 = find(0, 2, 1), q4 = find(2, 2, 1);
+      if (q2 && q3 && q4) { q2.r = (1 + R) & 3; q3.r = (3 + R) & 3; break; }
+    }
+  }
+  function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
   return { group, pieces, structureOf, add, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }

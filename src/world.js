@@ -204,10 +204,13 @@ export function createWorld(seed) {
   heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter; heightTex.needsUpdate = true;
   const grassTex = new THREE.DataTexture(grassData, W, W, THREE.RGBAFormat);
   grassTex.magFilter = grassTex.minFilter = THREE.LinearFilter; grassTex.needsUpdate = true;
-  function clearGrass(x, z, r) {
-    const i0 = Math.floor((x - r + HALF) / STEP), i1 = Math.ceil((x + r + HALF) / STEP), j0 = Math.floor((z - r + HALF) / STEP), j1 = Math.ceil((z + r + HALF) / STEP);
-    for (let j = Math.max(0, j0); j <= Math.min(SEG, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(SEG, i1); i++) grassData[(j * W + i) * 4 + 3] = 0;
-    grassTex.needsUpdate = true;
+  // grass is cut on its own fine grid (0.7 m): the terrain grid (3.5 m) left big crooked bald patches around buildings
+  const MW = 2048, cut = new Uint8Array(MW * MW), cutN = new Uint8Array(MW * MW);
+  const cutTex = new THREE.DataTexture(cut, MW, MW, THREE.RedFormat); cutTex.magFilter = cutTex.minFilter = THREE.LinearFilter; cutTex.needsUpdate = true;
+  function clearGrass(x, z, r, by = 1) { // by = -1: the building is gone, the grass grows back
+    const c = v => Math.max(0, Math.min(MW - 1, v)), at = v => (v + HALF) / SIZE * MW - .5;
+    for (let j = c(Math.ceil(at(z - r))); j <= c(Math.floor(at(z + r))); j++) for (let i = c(Math.ceil(at(x - r))); i <= c(Math.floor(at(x + r))); i++) { const k = j * MW + i; cutN[k] = Math.max(0, Math.min(255, cutN[k] + by)); cut[k] = cutN[k] ? 255 : 0; }
+    cutTex.needsUpdate = true;
   }
 
   // ---------- boss altars ----------
@@ -421,5 +424,5 @@ export function createWorld(seed) {
   }
 
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addResources, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addResources, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

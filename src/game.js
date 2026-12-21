@@ -44,7 +44,7 @@ const TIPS = {
   block: 'ПКМ — блок, вчасно — парирування. Пробіл під час блоку — перекид.',
   build: 'Колір = міцність. X — розібрати, T — полагодити.',
   rested: 'Відпочилий: швидше відновлення.',
-  raid: 'Набіг! Тримай базу.',
+  raid: 'Набіг! Тримай базу. У будівництві (B → «Оборона») є частокіл, брама, вартові лучники, вогняні ями й рунний оберіг, а в готових будівлях (V) — «Форт».',
   biome1: 'Сутінковий Бір: мідь (Кайло I).',
   biome2: 'Гнилі Топи: залізо (Кайло II), отрута.',
   biome3: 'Крижані Вершини: без плаща замерзнеш.',
@@ -109,7 +109,7 @@ export function createGame(ctx) {
   const mySpace = () => D ? `${D.site.id}:${D.floor}:${D.heat}` : 'surface';
   // short announcements the host sends to friends (sent as a key, the text is put together on their side)
   const NOTES = {
-    raid: b => UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[b]?.name || '?'}) йдуть на вашу базу`, '#ff7a5e'),
+    raid: b => UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[b]?.name || '?'}) будуть біля бази за 25 секунд. Зачиняйте браму!`, '#ff7a5e'),
     champion: b => { const c = CHAMPIONS.find(x => x.id === b); if (c) UI.banner(`💀 ${c.n} вийшов на полювання`, 'Сильний чемпіон біому шукає вас', '#ff9d7a'); },
     trader: () => UI.toast('🧺 Неподалік з\'явився мандрівний торговець', 'gold'),
     camp: () => UI.toast('⚔️ Розвідка: неподалік табір ворогів зі скарбом — позначено ⚔️', 'gold'),
@@ -336,7 +336,8 @@ export function createGame(ctx) {
         case 'pets': onPets(m); break;
         case 'edie': dropReplica(m.nid, true); break;
         case 'hurt': hurt(m.amount, m.sx != null ? { x: m.sx, z: m.sz } : null, { melee: m.melee, poison: m.poison, slow: m.slow, fire: m.fire, enemy: replicas.get(m.nid) }); break;
-        case 'proj': if (m.sp === mySpace()) shoot(new V3(...m.f), new V3(...m.to), { ...m.o, dmg: 0, visual: true }); break;
+        case 'proj': if (m.sp === mySpace()) shoot(new V3(...m.f), new V3(...m.tgt), { ...m.o, dmg: 0, visual: true }); break;
+        case 'trc': if (!D) { const p = pieceByUid(m.u); if (p) fireAt(p, new V3(...m.p)); } break;
         case 'tel': if (m.sp === mySpace()) telegraph(m.x, m.z, m.r, m.time, m.c); break;
         case 'beam': if (m.sp === mySpace()) beam(m.x, m.z, m.c); break;
         case 'loot': { giveLoot(m.items); heroXp(m.xp); skillXp('combat', 2); dailyEvent('kill', m.kill, 1); st.stats.kills++; break; }
@@ -546,11 +547,13 @@ export function createGame(ctx) {
   }
   const projGeo = new THREE.SphereGeometry(.22, 8, 6);
   function shoot(from, to, opt) {
-    if (NW.role === 'host' && !opt.visual) NW.guests({ t: 'proj', sp: mySpace(), f: [from.x, from.y, from.z], to: [to.x, to.y, to.z], o: { color: opt.color, speed: opt.speed, size: opt.size, arc: opt.arc, aoe: opt.aoe } });
+    if (NW.role === 'host' && !opt.visual) NW.guests({ t: 'proj', sp: mySpace(), f: [from.x, from.y, from.z], tgt: [to.x, to.y, to.z], /* not `to`: that field is the network address */ o: { color: opt.color, speed: opt.speed, size: opt.size, arc: opt.arc, aoe: opt.aoe } });
     snd('shoot', from, { pitch: opt.slow ? .6 : 1 });
     const m = new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(opt.color).multiplyScalar(5) }));
     m.scale.setScalar(opt.size ? opt.size / .22 : 1);
     m.position.copy(from); scene.add(m);
+    const halo = new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(opt.color).multiplyScalar(1.6), transparent: true, opacity: .35, depthWrite: false })); halo.scale.setScalar(2.1); m.add(halo); // easier to notice and dodge
+    burst(from, opt.color, 6, 2.5, .35, true);
     const d = to.clone().sub(from); const dist = d.length(); d.normalize();
     const vel = d.multiplyScalar(opt.speed);
     if (opt.arc) vel.y += dist * .35;
@@ -878,7 +881,7 @@ export function createGame(ctx) {
             // raiders smash buildings that stand in their way
             const smash = e.raid && !e.atk && d > 4 && builder.pieces.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.9 && Math.abs(q.y - p.y) < 2.5);
             const fire = !smash && def.fearFire && fires.find(f => Math.hypot(f.x - p.x, f.z - p.z) < 8);
-            if (smash) { e.cd -= dt; atkK = Math.max(0, 1 - e.cd / .5); if (e.cd <= 0) { e.cd = 1.6; damagePiece(smash, e.dmg * 1.5, false); } }
+            if (smash) { e.cd -= dt; atkK = Math.max(0, 1 - e.cd / .5); if (e.cd <= 0) { e.cd = 1.7; damagePiece(smash, e.dmg * .9, false); } }
             else if (fire) { dir = new V3(p.x - fire.x, 0, p.z - fire.z).normalize(); sp = 2.5; }
             else if (e.atk) {
               e.atkT += dt; atkK = Math.min(1, e.atkT / e.atk.wind);
@@ -954,6 +957,8 @@ export function createGame(ctx) {
       pr.vel.y -= pr.gravity * dt; pr.m.position.addScaledVector(pr.vel, dt); pr.life -= dt;
       const mp = pr.m.position;
       let hit = false;
+      if ((pr.trail = (pr.trail || 0) - dt) <= 0) { pr.trail = .04; burst(mp, pr.color, 1, .5, .4, true); }
+      if (pr.visual) hit = [P.pos, ...NW.players().map(r => r.pos)].some(q => mp.distanceTo(tmpV.set(q.x, q.y + 1, q.z)) < pr.r + .6); // the host deals the damage, here it only bursts
       for (const T of pr.visual ? [] : targets()) {
         if (hit) break;
         if (mp.distanceTo(tmpV.set(T.pos.x, T.pos.y + 1, T.pos.z)) < pr.r + .6) { hurtT(T, pr.dmg, mp, { poison: pr.poison, slow: pr.slow }); hit = true; }
@@ -1124,7 +1129,7 @@ export function createGame(ctx) {
     }
     for (const p of builder.pieces) {
       const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (d > 2.6 || Math.abs(p.y - P.pos.y) > 2.5) continue;
-      if (p.id === 'door') res.push({ d, text: p.open ? 'зачинити двері' : 'відчинити двері', act: () => { builder.setDoor(p, !p.open); snd('door', p); } });
+      if (p.id === 'door' || p.id === 'gate') res.push({ d, text: (p.open ? 'зачинити ' : 'відчинити ') + (p.id === 'gate' ? 'браму' : 'двері'), act: () => { builder.setDoor(p, !p.open); snd('door', p); } });
       if (p.id === 'bed' || p.id === 'tent') res.push({ d, text: (p.id === 'tent' ? '⛺ ' : '') + (isNight() ? 'спати 💤' : 'зробити точкою відродження'), act: () => useBed(p) });
       if (p.id === 'fire' && has('meat')) res.push({ d, text: `смажити м'ясо (${st.inv.meat}) 🍖`, act: () => { const n = st.inv.meat; st.inv.meat = 0; give('cooked', n); dailyEvent('cook', 'cooked', n); AU.sfx('fireup'); burst(new V3(p.x, p.y + .8, p.z), 0xffaa44, 12, 2, .8, true); } });
       if (p.id === 'fire') res.push({ d: d + .5, text: 'вогнище: готувати їжу 🍲 (Tab)', act: () => UI.openInv() });
@@ -1184,7 +1189,7 @@ export function createGame(ctx) {
   }
 
   // ---------- building glue ----------
-  function availablePieces() { return PIECES.filter(p => !p.prefab && (!p.req || st.bosses.has(p.req))); }
+  function availablePieces() { return PIECES.filter(p => !p.prefab && !p.hidden && (!p.req || st.bosses.has(p.req))); }
   function selectBlueprint(id) {
     const def = PIECES.find(p => p.id === id); if (!def) return;
     if (def.req && !st.bosses.has(def.req)) return UI.toast('Відкриється після першого боса');
@@ -1219,6 +1224,7 @@ export function createGame(ctx) {
   }
   function damagePiece(pc, dmg, byPlayer) {
     const def = PIECES.find(d => d.id === pc.id);
+    if (!byPlayer && warded(pc)) dmg *= .6;
     pc.hp -= dmg;
     const at = new V3(pc.x, pc.y + 1, pc.z);
     burst(at, def.mat === 'stone' ? 0x8b8b86 : 0x8a6235, 8, 4); snd(def.mat === 'stone' ? 'mine' : 'chop', at, { pitch: .8 });
@@ -1270,12 +1276,27 @@ export function createGame(ctx) {
     if (changed) { builder.retint(); if (!st.tips.has('wear')) { st.tips.add('wear'); UI.guide('Дощ точить дерев\'яні деталі без даху: вони темнішають і слабшають (до 50%). У режимі будівництва T — полагодити деталь, Shift+T — все поруч. Дах над стінами їх береже.'); } }
   }
   // base defense: spikes hurt foes that push into them, the ballista shoots by itself, the bell warns you
-  let defT = 0, bellCd = 0; const tracers = [];
+  let defT = 0, bellCd = 0, wardT = 0; const tracers = [];
+  const warded = p => builder.pieces.some(q => q.id === 'ward' && Math.hypot(q.x - p.x, q.z - p.z) < 14);
+  const SHOOTERS = { archer: { range: 20, cd: 1.5, dmg: () => 12 + st.bosses.size * 6, y: 1.6 }, ballista: { range: 26, cd: 2.2, dmg: () => 30 + st.bosses.size * 12, y: 1.2 } };
+  function fireAt(p, to) { // turn the shooter and draw the shot; friends see it too
+    if (NW.role === 'host' && !NW.applying) NW.guests({ t: 'trc', u: p.uid, p: [to.x, to.y, to.z] });
+    const head = p.g.userData.head; if (head) head.rotation.y = Math.atan2(to.x - p.x, to.z - p.z) - p.rot;
+    const from = new V3(p.x, p.y + SHOOTERS[p.id].y, p.z), len = from.distanceTo(to);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, len, 4), new THREE.MeshBasicMaterial({ color: 0xffe8b0, transparent: true }));
+    m.position.copy(from).lerp(to, .5); m.quaternion.setFromUnitVectors(new V3(0, 1, 0), to.clone().sub(from).normalize()); scene.add(m); tracers.push({ m, life: .25 });
+    snd('shoot', from, { pitch: p.id === 'archer' ? 1.2 : .7 });
+  }
   function updateDefense(dt) {
     bellCd -= dt;
     for (let i = tracers.length - 1; i >= 0; i--) { const t = tracers[i]; t.life -= dt; t.m.material.opacity = Math.max(0, t.life / .25); if (t.life <= 0) { scene.remove(t.m); tracers.splice(i, 1); } }
     for (const p of builder.pieces) if (p.ring > 0) { p.ring -= dt; const b = p.g.userData.bell; if (b) b.rotation.z = Math.sin(p.ring * 18) * .4 * p.ring; }
     defT -= dt; if (defT > 0 || D) return; defT = .25;
+    if (!NW.remoteMode() && (wardT -= .25) <= 0) { // ward stones slowly mend everything around them
+      wardT = 5; let any = false;
+      if (piecesOf('ward').length) for (const p of builder.pieces) if (p.hp < p.maxHp && warded(p)) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * .05); any = true; }
+      if (any) builder.retint();
+    }
     const hostile = enemies.filter(e => !e.tame && !e.trader && e.aggro && !e.dungeon && e.hp > 0);
     if (!hostile.length) return;
     const owner = !NW.remoteMode(); // the host (or a solo player) runs the traps
@@ -1286,15 +1307,17 @@ export function createGame(ctx) {
         e.spikeCd = (e.spikeCd || 0) - .25; if (e.spikeCd > 0) continue; e.spikeCd = 1;
         damageEnemy(e, 10 + st.bosses.size * 5, { x: p.x, z: p.z }); damagePiece(p, 3, false); if (!builder.pieces.includes(p)) break;
       }
-      if (p.id === 'ballista' && owner) {
+      if (p.id === 'firepit' && owner) for (const e of hostile) {
+        if (e.remote || Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z) > 1.3 + e.size * .3 || Math.abs(e.g.position.y - p.y) > 1.5) continue;
+        e.slowT = Math.max(e.slowT || 0, .8); e.pitCd = (e.pitCd || 0) - .25; if (e.pitCd > 0) continue; e.pitCd = .5;
+        damageEnemy(e, 6 + st.bosses.size * 3, { x: p.x, z: p.z });
+      }
+      const gun = SHOOTERS[p.id];
+      if (gun && owner) {
         p.cd = (p.cd || 0) - .25; if (p.cd > 0) continue;
-        let tgt = null, bd = 24; for (const e of hostile) { if (e.remote) continue; const d = Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z); if (d < bd) { bd = d; tgt = e; } }
+        let tgt = null, bd = gun.range; for (const e of hostile) { if (e.remote) continue; const d = Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z); if (d < bd) { bd = d; tgt = e; } }
         if (!tgt) continue;
-        p.cd = 2.2; const head = p.g.userData.head; if (head) head.rotation.y = Math.atan2(tgt.g.position.x - p.x, tgt.g.position.z - p.z) - p.rot;
-        const from = new V3(p.x, p.y + 1.2, p.z), to = tgt.g.position.clone().add(new V3(0, tgt.size, 0)), len = from.distanceTo(to);
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, len, 4), new THREE.MeshBasicMaterial({ color: 0xffe8b0, transparent: true }));
-        m.position.copy(from).lerp(to, .5); m.quaternion.setFromUnitVectors(new V3(0, 1, 0), to.clone().sub(from).normalize()); scene.add(m); tracers.push({ m, life: .25 });
-        snd('shoot', from, { pitch: .7 }); damageEnemy(tgt, 28 + st.bosses.size * 10, from);
+        p.cd = gun.cd; fireAt(p, tgt.g.position.clone().add(new V3(0, tgt.size, 0))); damageEnemy(tgt, gun.dmg(), { x: p.x, z: p.z });
       }
       if (p.id === 'bell' && bellCd <= 0 && hostile.some(e => Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z) < 30)) {
         bellCd = 30; p.ring = 1.6; for (let k = 0; k < 3; k++) setTimeout(() => snd('clink', p, { pitch: .5, vol: 1, range: 120 }), k * 350);
@@ -1361,7 +1384,7 @@ export function createGame(ctx) {
   }
   // ---------- radial build menu: hold Q, aim, release to apply ----------
   // radial groups are finer than PIECES.cat so no ring is crowded
-  const RGROUP = { floor: 'Каркас', pillar: 'Каркас', beam: 'Каркас', roof: 'Каркас', stairs: 'Каркас', wall: 'Стіни', halfwall: 'Стіни', window: 'Стіни', door: 'Стіни', fence: 'Стіни', table: 'Декор', stool: 'Декор' };
+  const RGROUP = { floor: 'Каркас', pillar: 'Каркас', beam: 'Каркас', roof: 'Каркас', gable: 'Каркас', spire: 'Каркас', stairs: 'Каркас', wall: 'Стіни', halfwall: 'Стіни', window: 'Стіни', door: 'Стіни', fence: 'Стіни', table: 'Декор', stool: 'Декор' };
   const rgroup = p => RGROUP[p.id] || p.cat;
   const radialLast = {};
   let radial = null;
@@ -1551,7 +1574,7 @@ export function createGame(ctx) {
     if (st.waypoint) g.push(`📍 <b>Мітка:</b> ${dirText(st.waypoint.x, st.waypoint.z)}`);
     for (const gr of st.graves) g.push(`⚰️ <b>Твої речі тут:</b> ${dirText(gr.x, gr.z)} (E біля могили)`);
     const q = QUESTS[st.quest];
-    if (q) { g.push(`<b>📜 Крок ${st.quest + 1}/${QUESTS.length}: ${q.t}</b>${q.prog ? ' · ' + q.prog() : ''}<small class="how">${q.how}</small>`); if (q.target) { const t = q.target(); if (t) g.push(`Ціль: ${dirText(t.x, t.z)}`); } if (raid) g.unshift(`⚔️ Набіг: лишилось ворогів ${raid.left}`); return g.slice(0, 5); }
+    if (q) { g.push(`<b>📜 Крок ${st.quest + 1}/${QUESTS.length}: ${q.t}</b>${q.prog ? ' · ' + q.prog() : ''}<small class="how">${q.how}</small>`); if (q.target) { const t = q.target(); if (t) g.push(`Ціль: ${dirText(t.x, t.z)}`); } if (raid) g.unshift(raid.first ? `⚔️ Набіг за ${Math.max(0, Math.ceil(raid.nextWave))} с` : `⚔️ Набіг: лишилось ворогів ${raid.left}`); return g.slice(0, 5); }
     if (D) g.push('⛬ Підземелля: знайди скрині, вихід — сходи зі світлом');
     if (false) g.push(`Збери гілки (E) і збудуй верстак (B): 🪵 ${Math.min(st.inv.wood || 0, 10)}/10`);
     else if (!st.owned.has('axe')) g.push(`Створи кам'яну сокиру (Tab): 🪵 ${Math.min(st.inv.wood || 0, 5)}/5 🪨 ${Math.min(st.inv.stone || 0, 4)}/4`);
@@ -1569,7 +1592,7 @@ export function createGame(ctx) {
       g.push(`Бос: ${next.n} — ${st.discovered.has(next.id) ? dirText(alt.x, alt.z) : rum ? `за чутками ${dirText(rum.x, rum.z)} (коло на карті)` : `вівтар десь у «${BIOMES[next.biome].name}». Чутки — у скринях руїн і в торговця`}`);
       g.push(`Підношення: ${off}`);
     } else g.push('Усі боси переможені! Ти — легенда Frostholm 👑');
-    if (raid) g.unshift(`⚔️ Набіг: лишилось ворогів ${raid.left}`);
+    if (raid) g.unshift(raid.first ? `⚔️ Набіг за ${Math.max(0, Math.ceil(raid.nextWave))} с` : `⚔️ Набіг: лишилось ворогів ${raid.left}`);
     return g.slice(0, 4);
   }
 
@@ -2662,16 +2685,17 @@ export function createGame(ctx) {
     const base = builder.pieces.find(p => (p.id === 'bench' || p.id === 'fire') && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 45);
     if (!base || Math.random() > diff.raids * (.55 + st.bosses.size * .15) || st.day < 2) return;
     const tier = clamp(st.bosses.size + 1, 1, 5);
-    raid = { base, tier, waves: 2, nextWave: 4, left: 0 };
+    raid = { base, tier, waves: st.day < 5 ? 1 : 2, nextWave: 25, left: 0, first: true }; // time to run home, shut the gate and light the pits
     AU.sfx('howl', { wet: .6 }); setTimeout(() => AU.sfx('roar', { vol: .5 }), 1200);
-    UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[tier - 1].name}) йдуть на твою базу`, '#ff7a5e');
+    UI.banner('⚔️ Набіг!', `Вороги (${BIOMES[tier - 1].name}) будуть біля бази за 25 секунд. Зачиняй браму!`, '#ff7a5e');
     tip('raid'); tell('raid', tier - 1);
   }
   function raidWave() {
-    raid.waves--; raid.nextWave = 25;
-    const n = 2 + raid.tier + (diff.dmg > 1 ? 2 : 0);
+    raid.waves--; raid.nextWave = 35;
+    const n = (raid.first ? 1 : 2) + raid.tier + (diff.dmg > 1 ? 2 : 0);
+    raid.first = false; const side = Math.random() * 6.28; // they come from one side, so a wall with archers can hold them
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.28, x = raid.base.x + Math.sin(a) * 32, z = raid.base.z + Math.cos(a) * 32;
+      const a = side + rand(-.5, .5), x = raid.base.x + Math.sin(a) * 42, z = raid.base.z + Math.cos(a) * 42;
       if (gY(x, z) < .3) continue;
       spawnEnemy(pick(TIER_ENEMIES[raid.tier]), x, z, { raid: true }); raid.left++;
     }
@@ -2761,6 +2785,7 @@ export function createGame(ctx) {
     for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.life -= dt; f.o.material.opacity = f.life / f.max; f.o.scale.x = f.o.scale.z = f.life / f.max; if (f.life <= 0) { scene.remove(f.o); fx.splice(i, 1); } }
     for (let i = telegraphs.length - 1; i >= 0; i--) { const t = telegraphs[i]; t.time -= dt; t.disc.scale.setScalar(Math.max(.001, 1 - t.time / t.max)); if (t.time <= 0) { scene.remove(t.g); telegraphs.splice(i, 1); } }
     // flames & pooled lights flicker
+    for (const p of builder.pieces) if (p.g.userData.sails) p.g.userData.sails.rotation.z = clock * .6 + p.x;
     for (const p of builder.pieces) if (p.g.userData.flames) { const n = .85 + Math.sin(clock * 17 + p.x) * .08 + Math.sin(clock * 29 + p.z) * .07; p.g.userData.flames.forEach((f, i) => { f.scale.set(1, i ? 2 - n : n * 1.1, 1); f.rotation.y += dt * 2; }); }
     for (const l of lightPool) { const s = l.userData; if (s?.follow && l.intensity) l.position.set(s.follow.x, s.follow.y + 3, s.follow.z); if (s && s.i) l.intensity = s.i * (s.flick ? .85 + Math.sin(clock * 17 + s.x) * .1 + Math.sin(clock * 31) * .07 : 1) * (s.d > 50 ? Math.max(0, (70 - s.d) / 20) : 1); }
     for (const a of altars) { a.g.userData.glyph.rotation.z += dt; }

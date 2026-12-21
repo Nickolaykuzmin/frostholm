@@ -5,7 +5,7 @@ import { makePlayerModel, dressPlayer, animatePlayer, applyLook } from './actors
 import { EQUIP } from './config.js';
 
 const PREFIX = 'frostholm-v1-', CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_GUESTS = 3, SEND_HZ = 15;
-const VER = 2;               // bump when messages change: both players must run the same version
+const VER = 3;               // bump when messages change: both players must run the same version
 const SILENCE = 12000;       // no data for this long = the connection is gone
 const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the world stands still meanwhile
 const LOADING = 90000;       // a friend who has just joined is still generating the world

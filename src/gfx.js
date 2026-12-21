@@ -114,12 +114,12 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
   geo.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rnd, 1));
   geo.instanceCount = count;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-  const uniforms = { uCenter: center, uR: { value: R }, uInner: { value: inner }, uWide: { value: wide }, uHeight: { value: world.heightTex }, uGrass: { value: world.grassTex }, uSize: { value: SIZE } };
+  const uniforms = { uCenter: center, uR: { value: R }, uInner: { value: inner }, uWide: { value: wide }, uHeight: { value: world.heightTex }, uGrass: { value: world.grassTex }, uCut: { value: world.cutTex }, uSize: { value: SIZE } };
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8 });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms, { uTime: U.uTime, uPlayer: U.uPlayer, uWind: U.uWind, uDayL: U.uDayL });
     sh.vertexShader = `attribute vec4 aOff; attribute float aRnd;
-      uniform float uTime, uR, uSize, uInner, uWide; uniform vec2 uCenter, uWind; uniform sampler2D uHeight, uGrass; uniform vec3 uPlayer;
+      uniform float uTime, uR, uSize, uInner, uWide; uniform vec2 uCenter, uWind; uniform sampler2D uHeight, uGrass, uCut; uniform vec3 uPlayer;
       varying vec3 vGCol; varying float vGH;\n` + NOISE + sh.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace('#include <begin_vertex>', `
@@ -132,7 +132,7 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
         vec4 gi = texture2D(uGrass, tuv);
         float dist = length(wp - cameraPosition.xz);
         float fade = (1. - smoothstep(uR * .62, uR * .97, dist)) * (uInner > 0. ? smoothstep(uInner * .75, uInner, dist) : 1.);
-        float keep = step(aRnd, gi.a) * step(.1, gy);
+        float keep = step(aRnd, gi.a) * step(.1, gy) * step(texture2D(uCut, tuv).r, .4);
         float hgt = aOff.w * (.55 + .5 * gi.a) * fade * keep;
         float hk = position.y;
         float c = cos(aOff.z), s = sin(aOff.z);
