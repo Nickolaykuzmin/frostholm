@@ -1043,6 +1043,39 @@ export function createGame(ctx) {
     }
     if (changed) { builder.retint(); if (!st.tips.has('wear')) { st.tips.add('wear'); UI.guide('Дощ точить дерев\'яні деталі без даху: вони темнішають і слабшають (до 50%). У режимі будівництва T — полагодити деталь, Shift+T — все поруч. Дах над стінами їх береже.'); } }
   }
+  // base defense: spikes hurt foes that push into them, the ballista shoots by itself, the bell warns you
+  let defT = 0, bellCd = 0; const tracers = [];
+  function updateDefense(dt) {
+    bellCd -= dt;
+    for (let i = tracers.length - 1; i >= 0; i--) { const t = tracers[i]; t.life -= dt; t.m.material.opacity = Math.max(0, t.life / .25); if (t.life <= 0) { scene.remove(t.m); tracers.splice(i, 1); } }
+    for (const p of builder.pieces) if (p.ring > 0) { p.ring -= dt; const b = p.g.userData.bell; if (b) b.rotation.z = Math.sin(p.ring * 18) * .4 * p.ring; }
+    defT -= dt; if (defT > 0 || D) return; defT = .25;
+    const hostile = enemies.filter(e => !e.tame && !e.trader && e.aggro && !e.dungeon && e.hp > 0);
+    if (!hostile.length) return;
+    const owner = !NW.remoteMode(); // the host (or a solo player) runs the traps
+    for (const p of builder.pieces.slice()) {
+      if (p.id === 'spikes' && owner) for (const e of hostile) {
+        if (e.remote || e.bossDef) continue;
+        const ep = e.g.position; if (Math.hypot(ep.x - p.x, ep.z - p.z) > 1.5 + e.size * .4 || Math.abs(ep.y - p.y) > 2) continue;
+        e.spikeCd = (e.spikeCd || 0) - .25; if (e.spikeCd > 0) continue; e.spikeCd = 1;
+        damageEnemy(e, 10 + st.bosses.size * 5, { x: p.x, z: p.z }); damagePiece(p, 3, false); if (!builder.pieces.includes(p)) break;
+      }
+      if (p.id === 'ballista' && owner) {
+        p.cd = (p.cd || 0) - .25; if (p.cd > 0) continue;
+        let tgt = null, bd = 24; for (const e of hostile) { if (e.remote) continue; const d = Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z); if (d < bd) { bd = d; tgt = e; } }
+        if (!tgt) continue;
+        p.cd = 2.2; const head = p.g.userData.head; if (head) head.rotation.y = Math.atan2(tgt.g.position.x - p.x, tgt.g.position.z - p.z) - p.rot;
+        const from = new V3(p.x, p.y + 1.2, p.z), to = tgt.g.position.clone().add(new V3(0, tgt.size, 0)), len = from.distanceTo(to);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, len, 4), new THREE.MeshBasicMaterial({ color: 0xffe8b0, transparent: true }));
+        m.position.copy(from).lerp(to, .5); m.quaternion.setFromUnitVectors(new V3(0, 1, 0), to.clone().sub(from).normalize()); scene.add(m); tracers.push({ m, life: .25 });
+        snd('shoot', from, { pitch: .7 }); damageEnemy(tgt, 28 + st.bosses.size * 10, from);
+      }
+      if (p.id === 'bell' && bellCd <= 0 && hostile.some(e => Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z) < 30)) {
+        bellCd = 30; p.ring = 1.6; for (let k = 0; k < 3; k++) setTimeout(() => snd('clink', p, { pitch: .5, vol: 1, range: 120 }), k * 350);
+        UI.toast('🔔 Дзвін: вороги біля бази!', 'gold');
+      }
+    }
+  }
   function demolish() {
     const p = builder.pieceAt(camera, P); if (!p) return;
     const def = PIECES.find(d => d.id === p.id);
@@ -2128,7 +2161,7 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    updateFeatures(dt); updateDungeon(dt); netTick(dt); updateWear(dt);
+    updateFeatures(dt); updateDungeon(dt); netTick(dt); updateWear(dt); updateDefense(dt);
     updateEnemies(dt); updateProjectiles(dt);
     if (raid && raid.waves > 0) { raid.nextWave -= dt; if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); }
