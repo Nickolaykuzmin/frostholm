@@ -1,7 +1,7 @@
 // Co-op, stage 1: peer-to-peer (WebRTC via PeerJS). One player hosts and shares a short code, friends join with it.
 // The host relays messages between guests. Synced so far: positions/animation/equipment, chat, time of day.
 import * as THREE from 'three';
-import { makePlayerModel, dressPlayer, animatePlayer } from './actors.js';
+import { makePlayerModel, dressPlayer, animatePlayer, applyLook } from './actors.js';
 import { EQUIP } from './config.js';
 
 const PREFIX = 'frostholm-v1-', CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_GUESTS = 3, SEND_HZ = 12;
@@ -96,6 +96,7 @@ function onData(from, d, viaHost) {
     r.name = clean(d.n); r.target.set(d.x, d.y, d.z); r.facing = d.f; r.vel.set(d.vx, 0, d.vz); r.onGround = !!d.g; r.space = d.sp; r.hp = d.hp; r.last = performance.now();
     if (d.sw > r.p.swingT + .05) { r.p.swingT = d.sw; r.p.swingDur = d.sd || .45; r.p.combo = d.cb || 0; }
     r.p.blocking = !!d.bl; if (d.rl > r.p.rollT + .05) r.p.rollT = d.rl;
+    if (d.lk) { const lk = JSON.stringify(d.lk); if (lk !== r.lookKey) { r.lookKey = lk; applyLook(r.model, d.lk); r.eqKey = ''; } }
     const eqKey = JSON.stringify(d.eq || {}); if (eqKey !== r.eqKey) { r.eqKey = eqKey; dressPlayer(r.model, d.eq || {}, EQUIP); }
     if (d.day != null && net.role === 'guest') net.time = { day: d.day, t: d.tm, blood: !!d.bm };
     if (!r.seen) { r.seen = true; r.model.position.copy(r.target); }
@@ -152,7 +153,7 @@ export function update(dt, g) {
   if (sendT <= 0 && net.conns.size) {
     sendT = 1 / SEND_HZ;
     const m = { t: 's', id: net.myId, n: net.name, x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2), f: +P.facing.toFixed(3), vx: +P.vel.x.toFixed(2), vz: +P.vel.z.toFixed(2), g: P.onGround ? 1 : 0,
-      sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), eq: g.st.equip, sp: space, hp: +(P.hp / g.maxHp()).toFixed(2) };
+      sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), eq: g.st.equip, lk: net.look, sp: space, hp: +(P.hp / g.maxHp()).toFixed(2) };
     if (net.role === 'host') { m.day = g.st.day; m.tm = +g.st.t.toFixed(5); m.bm = g.st.blood ? 1 : 0; }
     send(m);
   }

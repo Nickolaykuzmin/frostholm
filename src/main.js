@@ -8,6 +8,7 @@ import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { listSlots, loadSlot, saveSlot, deleteSlot, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
 import * as NET from './net.js';
+import { LOOK, randomLook, applyLook, dressPlayer } from './actors.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -71,6 +72,10 @@ const game = createGame({ renderer, scene, camera, world, post, sky, water, weat
 game.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 UI.init(game, world); UI.bindInv(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels()); UI.bindBlueprints(id => { closePanels(); game.selectBlueprint(id); }, () => closePanels());
 game.openPanel = openPanel; game.closePanels = () => closePanels();
+// hero look (each player gets a random one the first time, so friends don't look the same)
+if (!settings.look) { settings.look = randomLook(); saveSettings(settings); }
+function refreshLook() { applyLook(game.P.obj, settings.look); dressPlayer(game.P.obj, game.st.equip, EQUIP); NET.net.look = settings.look; }
+refreshLook();
 // ---------- co-op ----------
 NET.net.scene = scene;
 game.netLabels = NET.labels; game.netParty = NET.party; game.netDots = NET.dots;
@@ -225,6 +230,12 @@ function fillSettings() {
     <label>Музика <input type="range" id="setMus" min="0" max="1" step=".05" value="${settings.musicVol}"></label>
     <label>Звуки <input type="range" id="setSfx" min="0" max="1" step=".05" value="${settings.sfxVol}"></label>
     <label><input type="checkbox" id="setFps" ${settings.showFps ? 'checked' : ''}> Показувати FPS</label>
+    <h3 style="margin:14px 0 4px">🧔 Зовнішність героя</h3>
+    <label>Шкіра <select id="lkSkin">${LOOK.skinN.map((n, i) => `<option value="${i}" ${settings.look.skin === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>Волосся й борода <select id="lkHair">${LOOK.hairN.map((n, i) => `<option value="${i}" ${settings.look.hair === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>Туніка <select id="lkTunic">${LOOK.tunicN.map((n, i) => `<option value="${i}" ${settings.look.tunic === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label><input type="checkbox" id="lkHelm" ${settings.look.helm !== false ? 'checked' : ''}> Рогатий шолом</label>
+    <label><input type="checkbox" id="lkBeard" ${settings.look.beard !== false ? 'checked' : ''}> Борода</label>
     <div class="row"><button data-back>Готово</button></div>`;
   s.querySelector('#setQ').onchange = e => applyQuality(e.target.value);
   s.querySelector('#setAuto').onchange = e => { settings.autoQ = e.target.checked; saveSettings(settings); };
@@ -233,6 +244,12 @@ function fillSettings() {
   s.querySelector('#setMus').oninput = e => { settings.musicVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
   s.querySelector('#setSfx').oninput = e => { settings.sfxVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
   s.querySelector('#setFps').onchange = e => { settings.showFps = e.target.checked; $('#fps').style.display = settings.showFps ? '' : 'none'; saveSettings(settings); };
+  const setLook = (k, v) => { settings.look[k] = v; saveSettings(settings); refreshLook(); };
+  s.querySelector('#lkSkin').onchange = e => setLook('skin', +e.target.value);
+  s.querySelector('#lkHair').onchange = e => setLook('hair', +e.target.value);
+  s.querySelector('#lkTunic').onchange = e => setLook('tunic', +e.target.value);
+  s.querySelector('#lkHelm').onchange = e => setLook('helm', e.target.checked);
+  s.querySelector('#lkBeard').onchange = e => setLook('beard', e.target.checked);
   s.querySelector('[data-back]').onclick = () => mode === 'play' ? openPanel('pause') : ($('#settings').style.display = 'none');
 }
 

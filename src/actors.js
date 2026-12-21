@@ -76,11 +76,14 @@ export function makePlayerModel() {
   mk(new THREE.TorusGeometry(.11, .04, 8, 14, Math.PI), hair, 0, -.05, .21, head).rotation.z = Math.PI;
   for (const s of [-1, 1]) { for (let k = 0; k < 4; k++) mk(new THREE.SphereGeometry(.042 - k * .005, 10, 8), hair, s * .08, -.3 - k * .072, .16, head); mk(new THREE.TorusGeometry(.028, .01, 6, 12).rotateX(Math.PI / 2), gold, s * .08, -.57, .16, head); }
   // helmet with nasal guard and outward-curving horns
-  mk(new THREE.SphereGeometry(.275, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), metal, 0, .05, 0, head);
-  mk(new THREE.TorusGeometry(.272, .028, 8, 30).rotateX(Math.PI / 2), gold, 0, .06, 0, head);
-  mk(new THREE.BoxGeometry(.05, .2, .04), metal, 0, -.02, .27, head);
+  const helm = pivot(head, 0, 0, 0);
+  mk(new THREE.SphereGeometry(.275, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), metal, 0, .05, 0, helm);
+  mk(new THREE.TorusGeometry(.272, .028, 8, 30).rotateX(Math.PI / 2), gold, 0, .06, 0, helm);
+  mk(new THREE.BoxGeometry(.05, .2, .04), metal, 0, -.02, .27, helm);
+  // hair shown when the helmet is off
+  const hairCap = mk(new THREE.SphereGeometry(.265, 20, 12, 0, Math.PI * 2, 0, Math.PI * .55), hair, 0, .03, -.01, head); hairCap.visible = false;
   for (const s of [-1, 1]) {
-    const hp = pivot(head, s * .25, .15, 0); hp.rotation.z = -s * 1.05;
+    const hp = pivot(helm, s * .25, .15, 0); hp.rotation.z = -s * 1.05;
     mk(new THREE.ConeGeometry(.06, .22, 10), horn, 0, .1, 0, hp);
     const tip = pivot(hp, 0, .2, 0); tip.rotation.z = s * .9; mk(new THREE.ConeGeometry(.04, .2, 10), horn, 0, .09, 0, tip);
   }
@@ -100,7 +103,7 @@ export function makePlayerModel() {
   const disc = mk(new THREE.CylinderGeometry(.48, .48, .05, 36), [shMat, new THREE.MeshStandardMaterial({ map: shieldTexture(), roughness: .8 }), shMat], 0, 0, 0, shield); disc.rotation.x = Math.PI / 2;
   const rim = mk(new THREE.TorusGeometry(.48, .028, 8, 36), dmetal, 0, 0, 0, shield);
   mk(new THREE.SphereGeometry(.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), dmetal, 0, 0, .03, shield).rotation.x = Math.PI / 2;
-  g.userData = { body, legs, armR, armL, weapons, shield, cloak, tunic, rim, shMat };
+  g.userData = { body, legs, armR, armL, weapons, shield, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
   return g;
 }
 export function dressPlayer(model, eq, EQUIP) {
@@ -118,8 +121,21 @@ export function dressPlayer(model, eq, EQUIP) {
   u.shield.visible = !!eq.shield;
   if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : 0x7d5530);
   u.cloak.visible = !!eq.cloak;
-  u.tunic.color.setHex(eq.armor ? EQUIP[eq.armor].color : 0x7c2f24);
+  u.tunic.color.setHex(eq.armor ? EQUIP[eq.armor].color : (u.tunicBase ?? 0x7c2f24));
   if (eq.armor) u.tunic.metalness = eq.armor === 'armor_lea' ? 0 : .45; else u.tunic.metalness = 0;
+}
+// hero look: skin, hair & beard colour, tunic colour, helmet on/off, beard on/off
+export const LOOK = {
+  skin: [0xf0c4a6, 0xdcaa84, 0xb07a52, 0x7a5236], hair: [0x9a5a26, 0x2a1d14, 0xd8c07a, 0xbdbdbd, 0x6a2e14],
+  tunic: [0x7c2f24, 0x2f4f7c, 0x3f6a2f, 0x5a3f7c, 0x8a6a2a, 0x3a3a3a],
+  skinN: ['Світла', 'Смаглява', 'Засмагла', 'Темна'], hairN: ['Руде', 'Чорне', 'Русяве', 'Сиве', 'Каштанове'], tunicN: ['Червона', 'Синя', 'Зелена', 'Фіолетова', 'Вохра', 'Чорна'],
+};
+export const randomLook = () => ({ skin: Math.floor(Math.random() * 4), hair: Math.floor(Math.random() * 5), tunic: Math.floor(Math.random() * 6), helm: Math.random() < .6, beard: Math.random() < .8 });
+export function applyLook(model, L) {
+  const u = model.userData; if (!L || !u.skin) return;
+  u.skin.color.setHex(LOOK.skin[L.skin] ?? LOOK.skin[0]); u.hair.color.setHex(LOOK.hair[L.hair] ?? LOOK.hair[0]);
+  u.helm.visible = L.helm !== false; u.hairCap.visible = L.helm === false; u.beard.visible = L.beard !== false;
+  u.tunicBase = LOOK.tunic[L.tunic] ?? LOOK.tunic[0];
 }
 export function animatePlayer(model, p, dt) {
   const u = model.userData;
