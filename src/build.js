@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PIECES, STABILITY, PIECE_HP } from './config.js';
 import { makeChest } from './dungeon.js';
+import { detail } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- ready-made blueprints (offsets in metres from the centre, r = quarter turns) ----------
@@ -257,7 +258,9 @@ export const BMAT = {
   wood: PM(0xa5753f), wood2: PM(0x7d5530), post: PM(0x5a3c22), stone: PM(0x8d8c86), stone2: PM(0x6c6b66),
   straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
-const PM_SAIL = PM(0xe8dcc0, { roughness: 1 });
+const PM_SAIL = detail(PM(0xe8dcc0, { roughness: 1 }), 'cloth', { box: true, s: 1, bump: .004 });
+for (const [k, t, o] of [['wood', 'wood', { bump: .03 }], ['wood2', 'wood', { bump: .03 }], ['post', 'wood', { bump: .03, swap: true }], ['stone', 'stone', { bump: .05 }], ['stone2', 'stone', { bump: .05 }], ['slate', 'stone', { bump: .04, s: .8 }],
+  ['straw', 'straw', { bump: .03, s: .55 }], ['cloth', 'cloth', { bump: .004, s: 1.2 }], ['iron', 'leather', { bump: .003, s: .8, amt: .6 }], ['gold', 'skin', { bump: .001, s: 1 }], ['coal', 'rock', { bump: .05, s: 1.5 }]]) detail(BMAT[k], t, { box: true, ...o });
 const GLOW = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), transparent: true, opacity: .92 });
 // tinted copies for integrity view (blue → green → yellow → orange → red)
 const TINTS = [0x3a7bff, 0x3fd35a, 0xe6d33a, 0xf08a2a, 0xe8342a];

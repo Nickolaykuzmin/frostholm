@@ -1,8 +1,10 @@
 // Procedural low-poly models for the player, enemies and bosses + their animation.
 import * as THREE from 'three';
+import { detail, addFur } from './detail.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: .85, ...o });
-const glowMat = (hex, k = 6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
+const M = (color, o = {}) => detail(new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: .85, ...o }), 'rock', { s: .6, bump: .04 });
+const glowC = {}, glowMat = (hex, k = 6) => glowC[hex + '_' + k] ||= new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
 function box(w, h, d, mat, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; parent?.add(m); return m; }
 function sph(r, mat, x = 0, y = 0, z = 0, parent, ws = 10, hs = 8) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, ws, hs), mat); m.position.set(x, y, z); m.castShadow = true; parent?.add(m); return m; }
 function cyl(a, b, h, mat, x = 0, y = 0, z = 0, parent, s = 8) { const m = new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, s), mat); m.position.set(x, y, z); m.castShadow = true; parent?.add(m); return m; }
@@ -10,13 +12,40 @@ function cone(r, h, mat, x = 0, y = 0, z = 0, parent, s = 6) { const m = new THR
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 
 // smooth-shaded materials for the detailed models
-const SM = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
+// t = surface pattern; metals get reflections instead
+const LOOKS = {
+  cloth: { s: 1.6, bump: .0028, amt: .8, rim: .5 }, leather: { s: 1.6, bump: .0028, amt: .8, rim: .45 }, skin: { s: 1.4, bump: .0004, amt: .45, rim: .3 }, wood: { s: 1.6, bump: .004, rim: .2 },
+  hide: { s: 1.1, bump: .003, rim: .5 }, scale: { s: .8, bump: .014, rim: .4 }, bone: { s: 1.2, bump: .002, amt: .55, rim: .3 }, wet: { s: .9, bump: .006, amt: .7, rim: .35, env: .5 }, metal: { s: 2, bump: .0003, amt: .5, rim: .1, env: 1.1 },
+};
+const PATN = { hide: 'cloth', bone: 'rock', wet: 'leather', metal: 'skin' };
+let smCache = null; // while one creature is being built, equal materials are shared so its parts can be merged
+const SM = (color, o = {}) => { if (!smCache) return newSM(color, o); const key = color + JSON.stringify(o); return smCache[key] ||= newSM(color, o); };
+const newSM = (color, { t = 'leather', ...o }) => { const k = o.metalness > .3 ? 'metal' : t; return detail(new THREE.MeshStandardMaterial({ color, roughness: .75, ...o }), PATN[k] || k, LOOKS[k]); };
+// Joins the parts of each joint that share a material into one mesh: many small details, few draw calls. `keep` = meshes the game touches later.
+function bake(root, keep) {
+  const groups = []; root.traverse(o => { if (!o.isMesh) groups.push(o); });
+  for (const g of groups) {
+    if (g.isLOD) continue; const by = new Map();
+    for (const o of g.children) if (o.isMesh && !o.isInstancedMesh && !o.children.length && o.visible && !Array.isArray(o.material) && !keep.has(o)) { const k = o.material.uuid + o.castShadow; if (!by.has(k)) by.set(k, []); by.get(k).push(o); }
+    for (const list of by.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map(o => {
+        o.updateMatrix(); const q = o.geometry.clone(); q.morphAttributes = {}; q.clearGroups(); for (const a in q.attributes) if (!['position', 'normal', 'uv'].includes(a)) q.deleteAttribute(a);
+        if (!q.index) q.setIndex([...Array(q.attributes.position.count).keys()]); return q.applyMatrix4(o.matrix);
+      });
+      const geo = mergeGeometries(geos); if (!geo) continue;
+      const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; for (const o of list) g.remove(o); g.add(m);
+    }
+  }
+}
+// a rough boulder with the given overall size
+function rock(w, h, d, mat, x, y, z, parent) { const m = mk(new THREE.IcosahedronGeometry(.56, 1), mat, x, y, z, parent), p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .09 * Math.sin(p.getX(i) * 23 + p.getY(i) * 31 + p.getZ(i) * 17 + w * 9); const q = v => Math.sign(v) * Math.min(.46, Math.abs(v) * k); p.setXYZ(i, q(p.getX(i)), q(p.getY(i)), q(p.getZ(i))); } m.geometry.computeVertexNormals(); m.scale.set(w * 1.12, h * 1.12, d * 1.12); return m; }
 function mk(geo, mat, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent?.add(m); return m; }
 const capsule = (r, l, seg = 12) => new THREE.CapsuleGeometry(r, l, 4, seg);
 
 // ---------- weapons ----------
 function weaponModels(parent) {
-  const metal = SM(0xc3cad2, { metalness: .85, roughness: .3 }), wood = SM(0x6b4a2f, { roughness: .85 }), leather = SM(0x3a2a1a, { roughness: .9 }), gold = SM(0xd9a441, { metalness: .9, roughness: .3 });
+  const metal = SM(0xc3cad2, { metalness: .85, roughness: .3 }), wood = SM(0x6b4a2f, { roughness: .85, t: 'wood' }), leather = SM(0x3a2a1a, { roughness: .9 }), gold = SM(0xd9a441, { metalness: .9, roughness: .3 });
   const W = {};
   const g = (k) => { W[k] = pivot(parent, 0, -.66, .04); W[k].rotation.x = -1.15; return W[k]; };
   { const w = g('club'); mk(new THREE.CylinderGeometry(.035, .045, .6, 8).rotateX(Math.PI / 2), wood, 0, 0, .2, w); const h = mk(new THREE.CylinderGeometry(.09, .14, .5, 10).rotateX(Math.PI / 2), wood.clone(), 0, 0, .7, w); w.userData.head = h; for (let k = 0; k < 5; k++) mk(new THREE.ConeGeometry(.03, .09, 5), metal, Math.cos(k * 1.26) * .12, Math.sin(k * 1.26) * .12, .75, w).rotation.z = k * 1.26 - Math.PI / 2; }
@@ -42,9 +71,9 @@ function shieldTexture() {
 }
 export function makePlayerModel() {
   const g = new THREE.Group();
-  const skin = SM(0xf0c4a6, { roughness: .6 }), hair = SM(0x9a5a26, { roughness: .95 }), tunic = SM(0x7a2a22, { roughness: .9 }), wool = SM(0x5b4a3a, { roughness: 1 });
+  const skin = SM(0xf0c4a6, { roughness: .6, t: 'skin' }), hair = SM(0x9a5a26, { roughness: .95, t: 'cloth' }), tunic = SM(0x7a2a22, { roughness: .9, t: 'cloth' }), wool = SM(0x5b4a3a, { roughness: 1, t: 'cloth' });
   const leather = SM(0x5a3a22, { roughness: .85 }), metal = SM(0xc3cad2, { metalness: .85, roughness: .3 }), dmetal = SM(0x6a6f76, { metalness: .8, roughness: .45 });
-  const gold = SM(0xd9a441, { metalness: .9, roughness: .3 }), fur = SM(0x8a6a4a, { roughness: 1 }), horn = SM(0xeee2c4, { roughness: .5 }), eyeM = SM(0x1a1a1a, { roughness: .2 });
+  const gold = SM(0xd9a441, { metalness: .9, roughness: .3 }), fur = SM(0x8a6a4a, { roughness: 1 }), horn = SM(0xeee2c4, { roughness: .5, t: 'bone' }), eyeM = SM(0x1a1a1a, { roughness: .2 });
   const body = pivot(g, 0, 0, 0);
   // legs: pivot at the hip, trouser + wrapped shin + boot
   const legs = [-1, 1].map(s => {
@@ -61,12 +90,12 @@ export function makePlayerModel() {
   mk(new THREE.CylinderGeometry(.42, .46, .36, 22, 1, true), dmetal, 0, 1.0, 0, body).scale.set(1, 1, .8);
   mk(new THREE.TorusGeometry(.41, .045, 8, 28).rotateX(Math.PI / 2), leather, 0, .97, 0, body).scale.set(1, 1, .8);
   mk(new THREE.BoxGeometry(.15, .12, .05), gold, 0, .97, .34, body);
-  mk(new THREE.TorusGeometry(.32, .12, 10, 22).rotateX(Math.PI / 2), fur, 0, 1.58, 0, body).scale.set(1, 1, .8);
+  mk(new THREE.TorusGeometry(.32, .12, 10, 22).rotateX(Math.PI / 2), fur, 0, 1.58, 0, body).scale.set(1, 1, .8); addFur(body.children[body.children.length - 1], { len: .06 });
   // cloak (shown with the fur cloak item)
   const clg = new THREE.PlaneGeometry(.9, 1.15, 6, 8), cp = clg.attributes.position;
   for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i); cp.setZ(i, -Math.cos(x * 2.2) * .12 - (y < 0 ? y * y * .25 : 0)); }
   clg.computeVertexNormals();
-  const cloak = mk(clg, SM(0x5a4a3a, { roughness: 1, side: THREE.DoubleSide }), 0, 1.05, -.36, body); cloak.rotation.x = .08; cloak.visible = false;
+  const cloak = mk(clg, SM(0x5a4a3a, { roughness: 1, side: THREE.DoubleSide, t: 'cloth' }), 0, 1.05, -.36, body); cloak.rotation.x = .08; cloak.visible = false;
   // head
   const head = pivot(body, 0, 1.93, 0);
   mk(new THREE.SphereGeometry(.25, 22, 16), skin, 0, 0, 0, head).scale.set(1, 1.08, 1);
@@ -99,10 +128,12 @@ export function makePlayerModel() {
   const armR = arm(1), weapons = weaponModels(armR);
   const armL = arm(-1);
   const shield = new THREE.Group(); shield.position.set(-.1, -.42, .14); shield.rotation.y = -Math.PI / 2 + .25; armL.add(shield);
-  const shMat = SM(0x6a4a2a);
+  const shMat = SM(0x6a4a2a, { t: 'wood' });
   const disc = mk(new THREE.CylinderGeometry(.48, .48, .05, 36), [shMat, new THREE.MeshStandardMaterial({ map: shieldTexture(), roughness: .8 }), shMat], 0, 0, 0, shield); disc.rotation.x = Math.PI / 2;
   const rim = mk(new THREE.TorusGeometry(.48, .028, 8, 36), dmetal, 0, 0, 0, shield);
   mk(new THREE.SphereGeometry(.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), dmetal, 0, 0, .03, shield).rotation.x = Math.PI / 2;
+  // shoulder plates, shown with armour
+  const pads = [-1, 1].map(s => { const p = pivot(body, s * .44, 1.47, 0); p.rotation.z = -s * .5; for (let k = 0; k < 3; k++) mk(new THREE.SphereGeometry(.17 - k * .012, 16, 8, 0, Math.PI * 2, 0, 1.3), k === 1 ? leather : metal, s * k * .035, -k * .06, 0, p).scale.set(1, .75, 1.1); p.visible = false; return p; });
   // hand lantern: hangs from the left hand
   const lantern = pivot(armL, 0, -.7, .05); lantern.rotation.x = 1.05; lantern.visible = false;
   mk(new THREE.TorusGeometry(.07, .012, 6, 16), dmetal, 0, -.05, 0, lantern);
@@ -110,7 +141,9 @@ export function makePlayerModel() {
   mk(new THREE.CylinderGeometry(.075, .075, .17, 10), glowMat(0xffb84a, 3), 0, -.28, 0, lantern).castShadow = false;
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; mk(new THREE.CylinderGeometry(.01, .01, .19, 5), dmetal, Math.cos(a) * .095, -.28, Math.sin(a) * .095, lantern); }
   mk(new THREE.CylinderGeometry(.11, .12, .035, 10), dmetal, 0, -.385, 0, lantern);
-  g.userData = { body, legs, armR, armL, weapons, shield, lantern, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  const keep = new Set([hairCap, beard, cloak, disc, rim]); for (const k in weapons) for (const q in weapons[k].userData) keep.add(weapons[k].userData[q]);
+  g.userData = { pads, body, legs, armR, armL, weapons, shield, lantern, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  bake(g, keep);
   return g;
 }
 export function dressPlayer(model, eq, EQUIP) {
@@ -127,7 +160,7 @@ export function dressPlayer(model, eq, EQUIP) {
   }
   u.lantern.visible = !!eq.light; u.shield.visible = !!eq.shield && !eq.light; // one hand: lantern or shield
   if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : 0x7d5530);
-  u.cloak.visible = !!eq.cloak;
+  u.cloak.visible = !!eq.cloak; for (const p of u.pads) p.visible = !!eq.armor;
   u.tunic.color.setHex(eq.armor ? EQUIP[eq.armor].color : (u.tunicBase ?? 0x7c2f24));
   if (eq.armor) u.tunic.metalness = eq.armor === 'armor_lea' ? 0 : .45; else u.tunic.metalness = 0;
 }
@@ -162,34 +195,37 @@ export function animatePlayer(model, p, dt) {
 
 // ---------- creatures ----------
 export function makeCreature(def, scale = 1, opts = {}) {
-  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
-  const m1 = M(def.c1), m2 = M(def.c2 ?? def.c1), eye = glowMat(def.eyes ?? 0xff3a22, opts.boss ? 10 : 7);
+  smCache = {}; const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const skinT = { spider: 'hide', beetle: 'wet', frog: 'wet', blob: 'wet', hydra: 'scale', serpent: 'scale' }[def.shape] || 'hide', gloss = { beetle: .35, frog: .4, hydra: .55, serpent: .5 }[def.shape] ?? .85;
+  const m1 = SM(def.c1, { t: skinT, roughness: gloss }), m2 = SM(def.c2 ?? def.c1, { t: skinT, roughness: gloss }), eye = glowMat(def.eyes ?? 0xff3a22, opts.boss ? 10 : 7);
   const u = { inner, legs: [], mats: [m1, m2], shape: def.shape, phase: Math.random() * 6 };
-  const eyes = (x, y, z, w = .08, p = inner) => { for (const s of [-1, 1]) box(w, w * .7, .03, eye, s * x, y, z, p); };
+  const eyes = (x, y, z, w = .08, p = inner) => { for (const s of [-1, 1]) mk(new THREE.SphereGeometry(w * .55, 10, 8), eye, s * x, y, z, p).scale.set(1, .75, .6); };
+  const fur = (m, o) => addFur(m, { mats: u.mats, ...o });
   switch (def.shape) {
     case 'deer': case 'boar': case 'wolf': {
-      const sh = def.shape, S1 = SM(def.c1, { roughness: .95 }), S2 = SM(def.c2 ?? def.c1, { roughness: .95 }); u.mats = [S1, S2];
+      const sh = def.shape, S1 = SM(def.c1, { roughness: .95, t: 'hide' }), S2 = SM(def.c2 ?? def.c1, { roughness: .95, t: 'hide' }); u.mats = [S1, S2];
       const L = sh === 'deer' ? .95 : sh === 'boar' ? .5 : .62, by = L + .22;
       const eyeG = new THREE.SphereGeometry(sh === 'boar' ? .035 : .04, 10, 8);
       // body
-      if (sh === 'boar') { mk(new THREE.SphereGeometry(.55, 20, 14), S1, 0, by, 0, inner).scale.set(.85, .82, 1.45); for (let k = 0; k < 9; k++) mk(new THREE.ConeGeometry(.05, .26, 5), S2, 0, by + .42 - Math.abs(k - 3) * .03, .55 - k * .13, inner).rotation.x = -.4; }
-      else if (sh === 'wolf') { const b = mk(capsule(.3, .75, 14), S1, 0, by, -.05, inner); b.rotation.x = Math.PI / 2; mk(new THREE.SphereGeometry(.36, 16, 12), S2, 0, by + .08, .42, inner).scale.set(1, 1.05, 1.1); for (let k = 0; k < 7; k++) mk(new THREE.ConeGeometry(.06, .28, 6), S2, 0, by + .36 - k * .02, .42 - k * .14, inner).rotation.x = -.6; }
-      else { const b = mk(capsule(.27, .75, 14), S1, 0, by, 0, inner); b.rotation.x = Math.PI / 2; mk(new THREE.SphereGeometry(.2, 12, 10), S2, 0, by - .05, -.45, inner).scale.set(1, .9, .7); mk(new THREE.SphereGeometry(.24, 12, 10), S2, 0, by - .12, .1, inner).scale.set(.9, .5, 1.6); }
+      if (sh === 'boar') { { const b = mk(new THREE.SphereGeometry(.55, 20, 14), S1, 0, by, 0, inner); b.scale.set(.85, .82, 1.45); fur(b); } for (let k = 0; k < 9; k++) mk(new THREE.ConeGeometry(.05, .26, 5), S2, 0, by + .42 - Math.abs(k - 3) * .03, .55 - k * .13, inner).rotation.x = -.4; }
+      else if (sh === 'wolf') { const b = mk(capsule(.3, .75, 14), S1, 0, by, -.05, inner); b.rotation.x = Math.PI / 2; fur(b, { droop: .4 }); const mane = mk(new THREE.SphereGeometry(.36, 16, 12), S2, 0, by + .08, .42, inner); mane.scale.set(1, 1.05, 1.1); fur(mane, { len: .1 }); for (let k = 0; k < 7; k++) mk(new THREE.ConeGeometry(.06, .28, 6), S2, 0, by + .36 - k * .02, .42 - k * .14, inner).rotation.x = -.6; }
+      else { const b = mk(capsule(.27, .75, 14), S1, 0, by, 0, inner); b.rotation.x = Math.PI / 2; fur(b, { len: .028, droop: .3 }); mk(new THREE.SphereGeometry(.2, 12, 10), S2, 0, by - .05, -.45, inner).scale.set(1, .9, .7); mk(new THREE.SphereGeometry(.24, 12, 10), S2, 0, by - .12, .1, inner).scale.set(.9, .5, 1.6); }
       // neck + head
       const head = pivot(inner, 0, by + (sh === 'deer' ? .6 : sh === 'wolf' ? .2 : .02), sh === 'boar' ? .78 : .72);
       if (sh === 'deer') { const n = mk(capsule(.12, .5), S1, 0, -.32, -.1, head); n.rotation.x = -.45; }
-      if (sh === 'boar') { mk(new THREE.SphereGeometry(.32, 16, 12), S1, 0, 0, 0, head).scale.set(.95, .9, 1.1); mk(new THREE.CylinderGeometry(.14, .18, .2, 14).rotateX(Math.PI / 2), SM(0xb07a6a), 0, -.07, .33, head); }
-      else { mk(new THREE.SphereGeometry(sh === 'wolf' ? .21 : .17, 16, 12), S1, 0, 0, 0, head).scale.set(1, .95, 1.1); mk(new THREE.CylinderGeometry(sh === 'wolf' ? .07 : .06, sh === 'wolf' ? .12 : .1, sh === 'wolf' ? .32 : .28, 12).rotateX(Math.PI / 2), sh === 'deer' ? S2 : S1, 0, -.05, .24, head); mk(new THREE.SphereGeometry(.035, 8, 6), SM(0x151515, { roughness: .3 }), 0, -.04, .39, head); }
+      if (sh === 'boar') { { const hd = mk(new THREE.SphereGeometry(.32, 16, 12), S1, 0, 0, 0, head); hd.scale.set(.95, .9, 1.1); fur(hd, { len: .05, face: true }); } mk(new THREE.CylinderGeometry(.14, .18, .2, 14).rotateX(Math.PI / 2), SM(0xb07a6a, { t: 'skin' }), 0, -.07, .33, head); for (const q of [-1, 1]) mk(new THREE.SphereGeometry(.028, 8, 6), SM(0x2a1512), q * .05, -.07, .43, head).scale.z = .4; }
+      else { const hd = mk(new THREE.SphereGeometry(sh === 'wolf' ? .21 : .17, 16, 12), S1, 0, 0, 0, head); hd.scale.set(1, .95, 1.1); if (sh === 'wolf') fur(hd, { len: .045, face: true }); mk(new THREE.CylinderGeometry(sh === 'wolf' ? .07 : .06, sh === 'wolf' ? .12 : .1, sh === 'wolf' ? .32 : .28, 12).rotateX(Math.PI / 2), sh === 'deer' ? S2 : S1, 0, -.05, .24, head); mk(new THREE.SphereGeometry(.035, 8, 6), SM(0x151515, { roughness: .3 }), 0, -.04, .39, head); }
       for (const s of [-1, 1]) {
         mk(eyeG, eye, s * (sh === 'boar' ? .13 : .085), sh === 'boar' ? .09 : .05, sh === 'boar' ? .25 : .16, head);
-        if (sh === 'boar') { const t = mk(new THREE.TorusGeometry(.12, .025, 6, 10, Math.PI * .7), SM(0xf0ead8, { roughness: .5 }), s * .15, -.05, .3, head); t.rotation.set(0, s * .3, s > 0 ? -.4 : Math.PI + .4); mk(new THREE.ConeGeometry(.08, .16, 8), S2, s * .18, .27, -.05, head).rotation.z = -s * .5; }
+        if (sh === 'boar') { const t = mk(new THREE.TorusGeometry(.12, .025, 6, 10, Math.PI * .7), SM(0xf0ead8, { roughness: .5, t: 'bone' }), s * .15, -.05, .3, head); t.rotation.set(0, s * .3, s > 0 ? -.4 : Math.PI + .4); mk(new THREE.ConeGeometry(.08, .16, 8), S2, s * .18, .27, -.05, head).rotation.z = -s * .5; }
         else if (sh === 'wolf') { mk(new THREE.ConeGeometry(.07, .2, 8), S2, s * .11, .2, -.03, head).rotation.z = -s * .25; mk(new THREE.ConeGeometry(.014, .06, 5).rotateX(Math.PI), SM(0xeee2c4), s * .04, -.13, .34, head); }
         else { mk(new THREE.ConeGeometry(.05, .18, 8), S1, s * .14, .14, -.04, head).rotation.z = -s * 1.1; // ears + antlers
-          const ant = pivot(head, s * .07, .14, -.02); ant.rotation.z = -s * .35; const am = SM(0xd8ccb0, { roughness: .6 });
+          if (/баран/i.test(def.n)) { const hm = SM(0xb8a888, { roughness: .6, t: 'bone' }); for (let k = 0; k < 9; k++) { const a = -.5 + k * .5, q = .17 - k * .006; const c = mk(new THREE.SphereGeometry(.058 - k * .0045, 10, 8), hm, s * (.1 + k * .013), .1 + Math.cos(a) * q - .06, -.1 - Math.sin(a) * q, head); c.scale.set(1, 1.1, 1.1); } continue; }
+          const ant = pivot(head, s * .07, .14, -.02); ant.rotation.z = -s * .35; const am = SM(0xd8ccb0, { roughness: .6, t: 'bone' });
           mk(new THREE.CylinderGeometry(.018, .028, .55, 6), am, 0, .27, 0, ant); for (const [y, r] of [[.2, .9], [.38, -.7], [.5, .8]]) { const b2 = pivot(ant, 0, y, 0); b2.rotation.set(-.5, 0, r * s * .6); mk(new THREE.CylinderGeometry(.012, .018, .22, 5), am, 0, .1, 0, b2); } }
       }
       const tail = sh === 'wolf' ? mk(capsule(.07, .45), S2, 0, by + .02, -.72, inner) : mk(capsule(.04, sh === 'boar' ? .2 : .1), S2, 0, by + .05, sh === 'boar' ? -.82 : -.6, inner);
-      tail.rotation.x = sh === 'wolf' ? -1.0 : -.8;
+      tail.rotation.x = sh === 'wolf' ? -1.0 : -.8; if (sh === 'wolf') fur(tail, { len: .06, droop: .3 });
       const bw = sh === 'boar' ? .5 : sh === 'deer' ? .36 : .38, lr = sh === 'deer' ? .055 : sh === 'boar' ? .085 : .07;
       u.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => {
         const p = pivot(inner, sx * bw * .55, L, sz * (sh === 'boar' ? .5 : .42));
@@ -207,19 +243,19 @@ export function makeCreature(def, scale = 1, opts = {}) {
     }
     case 'spider': case 'beetle': {
       const beetle = def.shape === 'beetle';
-      const ab = sph(beetle ? .7 : .62, m1, 0, .75, -.55, inner); ab.scale.set(1, beetle ? .55 : .8, 1.2);
+      const ab = sph(beetle ? .7 : .62, m1, 0, .75, -.55, inner, 22, 16); if (!beetle) fur(ab, { len: .07 }); ab.scale.set(1, beetle ? .55 : .8, 1.2);
       if (beetle) { const st = sph(.71, glowMat(def.c2, 2.2), 0, .78, -.55, inner); st.scale.set(.25, .56, 1.21); }
       else box(.3, .1, .5, m2, 0, 1.1, -.6, inner);
-      sph(.38, m1, 0, .7, .3, inner).scale.set(1, .7, 1);
-      const head = pivot(inner, 0, .65, .62); sph(.24, m2, 0, 0, 0, head);
+      { const th = sph(.38, m1, 0, .7, .3, inner, 18, 12); th.scale.set(1, .7, 1); if (!beetle) fur(th, { len: .05 }); }
+      const head = pivot(inner, 0, .65, .62); sph(.24, m2, 0, 0, 0, head, 16, 12);
       eyes(.09, .06, .2, .06, head); if (!beetle) eyes(.05, .13, .18, .04, head);
       if (beetle) for (const s of [-1, 1]) { const mand = cone(.05, .35, m2, s * .12, -.05, .3, head, 4); mand.rotation.x = -1.4; mand.rotation.z = s * .3; }
       const nl = beetle ? 3 : 4;
       for (let i = 0; i < nl; i++) for (const s of [-1, 1]) {
         const p = pivot(inner, s * .3, .75, .35 - i * .26);
-        p.rotation.y = s * (.4 - i * .25);
-        const up = box(.07, .07, .7, m1, 0, .15, 0, p); up.position.x = s * .32; up.rotation.z = s * .5; up.rotation.y = Math.PI / 2;
-        const lo = box(.06, .8, .06, m2, s * .62, -.28, 0, p); lo.rotation.z = -s * .25;
+        p.rotation.y = -s * (beetle ? .6 - i * .6 : .85 - i * .55);
+        const up = mk(new THREE.CapsuleGeometry(.045, .62, 4, 8).rotateX(Math.PI / 2), m1, 0, .15, 0, p); up.position.x = s * .32; up.rotation.z = s * .5; up.rotation.y = Math.PI / 2;
+        const lo = mk(new THREE.CylinderGeometry(.04, .012, .84, 8), m2, s * .62, -.28, 0, p); mk(new THREE.SphereGeometry(.05, 8, 6), m1, s * .62, .12, 0, p); lo.rotation.z = -s * .25;
         p.userData.side = s; p.userData.i = i; u.legs.push(p);
       }
       u.head = head;
@@ -228,98 +264,128 @@ export function makeCreature(def, scale = 1, opts = {}) {
     }
     case 'biped': case 'golem': {
       const golem = def.shape === 'golem', bony = def.bony;
-      const S1 = golem ? M(def.c1) : SM(def.c1, { roughness: .85 }), S2 = golem ? M(def.c2) : SM(def.c2 ?? def.c1, { roughness: .85 }); u.mats = [S1, S2];
-      const bone = SM(0xe4dac4, { roughness: .7 });
+      const nm = def.n.toLowerCase(), is = re => re.test(nm), hairy = is(/шатун/), mossy = def.moss || is(/мохобор/), ghost = is(/привид/), wetB = is(/утоплен/);
+      const lava = def.c2 === 0xff5a1a, RM = (c, o) => detail(new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .85 }), lava ? 'crack' : 'rock', { s: .5, bump: .06, rim: .3, ...o });
+      const T1 = hairy || mossy ? 'hide' : wetB ? 'wet' : is(/лісовик/) ? 'leather' : 'cloth';
+      const S1 = golem ? RM(def.c1, lava ? { crack: [2.6, .55, .06] } : {}) : SM(def.c1, { roughness: .85, t: T1 }), S2 = golem ? RM(lava ? 0x2a1a18 : def.c2, lava ? { crack: [3.2, .8, .1] } : {}) : SM(def.c2 ?? def.c1, { roughness: .85, t: hairy || mossy ? 'hide' : 'leather' }); u.mats = [S1, S2];
+      const bone = SM(0xe4dac4, { roughness: .7, t: 'bone' });
       const tw = golem ? 1.1 : .6, th = golem ? 1.1 : .8;
       const torso = pivot(inner, 0, golem ? 1.4 : 1.25, 0);
       if (bony) { // skeleton: spine, ribcage, pelvis
         mk(new THREE.CylinderGeometry(.045, .05, .8, 8), bone, 0, 0, -.06, torso);
         for (let k = 0; k < 5; k++) { const rr = .22 - Math.abs(k - 1.5) * .025; mk(new THREE.TorusGeometry(rr, .025, 6, 16, Math.PI * 1.6).rotateX(Math.PI / 2), bone, 0, .3 - k * .12, 0, torso).rotation.y = Math.PI * .7; }
         mk(new THREE.TorusGeometry(.16, .05, 8, 16).rotateX(Math.PI / 2), bone, 0, -.42, 0, torso).scale.set(1, 1, .7);
+        mk(new THREE.CylinderGeometry(.04, .04, .3, 8), bone, 0, .48, -.04, torso); mk(new THREE.CapsuleGeometry(.032, .68, 4, 8).rotateZ(Math.PI / 2), bone, 0, .33, -.02, torso); // neck and collar bones
+        for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.06, 10, 8), bone, s * .37, .32, 0, torso);
+        if (def.weapon === 'sword' && !def.guard) mk(new THREE.SphereGeometry(.13, 14, 8, 0, Math.PI * 2, 0, 1.4), SM(0x7a6a58, { metalness: .7, roughness: .55 }), -.38, .34, 0, torso);
+        mk(new THREE.CylinderGeometry(.17, .24, .34, 14, 1, true), SM(0x4a3a30, { side: THREE.DoubleSide, t: 'cloth' }), 0, -.55, 0, torso).scale.set(1, 1, .7); // torn loincloth
         u.mats = [bone, bone];
-      } else if (golem) { box(tw, th, .8, S1, 0, 0, 0, torso); for (let k = 0; k < 6; k++) box(.3 + Math.random() * .2, .25, .3, S2, (Math.random() - .5) * tw, (Math.random() - .5) * th, .4, torso); }
+      } else if (golem) { rock(tw * 1.1, th * 1.1, .9, S1, 0, 0, 0, torso); for (const s of [-1, 1]) rock(.55, .5, .6, S2, s * tw * .55, th * .4, 0, torso); for (let k = 0; k < 6; k++) rock(.3 + Math.random() * .2, .25, .3, S2, (Math.random() - .5) * tw, (Math.random() - .5) * th, .4, torso); }
       else {
-        mk(capsule(.27, .35, 14), S1, 0, 0, 0, torso).scale.set(1.05, 1, .72);
+        const chest = mk(capsule(.27, .35, 18), S1, 0, 0, 0, torso); chest.scale.set(1.05, 1, .72); if (hairy || mossy) fur(chest, { len: .09 });
         mk(new THREE.TorusGeometry(.29, .045, 8, 22).rotateX(Math.PI / 2), S2, 0, -.3, 0, torso).scale.set(1, 1, .72);
         mk(new THREE.SphereGeometry(.3, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), S2, 0, .2, 0, torso).scale.set(1.15, .5, .8); // shoulder cape / pauldrons
+        mk(new THREE.CylinderGeometry(.085, .11, .2, 12), S1, 0, .46, 0, torso);
+        const metalP = SM(def.glow ? 0xa8c4dc : 0x8a8f96, { metalness: .8, roughness: .4 });
+        for (const s of [-1, 1]) { const sh = mk(new THREE.SphereGeometry(.13, 14, 10), hairy || mossy ? S1 : S2, s * .34, .28, 0, torso); if (hairy || mossy) fur(sh, { len: .07 }); }
+        if (!hairy && !mossy) { mk(new THREE.CylinderGeometry(.27, ghost || is(/відьм|шаман|торгов/) ? .42 : .33, ghost || is(/відьм|шаман|торгов/) ? .8 : .28, 18, 1, true), SM(def.c1, { side: THREE.DoubleSide, roughness: .95, t: 'cloth' }), 0, ghost || is(/відьм|шаман|торгов/) ? -.7 : -.45, 0, torso).scale.set(1, 1, .75); mk(new THREE.BoxGeometry(.11, .1, .04), metalP, 0, -.3, .22, torso); }
+        if (is(/розбійник|ватаж/)) { mk(new THREE.BoxGeometry(.07, .68, .03), S2, 0, .02, .2, torso).rotation.z = .7; if (def.weapon === 'axe') { const p = mk(new THREE.SphereGeometry(.16, 14, 8, 0, Math.PI * 2, 0, 1.4), metalP, .36, .31, 0, torso); p.rotation.z = -.4; } }
+        if (is(/ярл|король/)) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const p = mk(new THREE.SphereGeometry(.18 - k * .015, 16, 8, 0, Math.PI * 2, 0, 1.3), metalP, s * (.36 + k * .035), .34 - k * .06, 0, torso); p.rotation.z = -s * .5; }
+        if (is(/ярл|черепогол|торгов|лучник/)) fur(mk(new THREE.TorusGeometry(.2, .075, 10, 20).rotateX(Math.PI / 2), SM(is(/ярл/) ? 0xdfe8f0 : 0x6a5038, { t: 'hide' }), 0, .37, 0, torso), { len: .055 });
+        if (is(/король|утоплен/)) for (let k = 0; k < 6; k++) { const a = k * 1.05 + .4; mk(new THREE.CylinderGeometry(.03, .008, .4 + (k % 3) * .12, 6), SM(0x2f5a34, { roughness: .4, t: 'wet' }), Math.cos(a) * .27, .06, Math.sin(a) * .2, torso).rotation.z = Math.cos(a) * .2; }
       }
       const head = pivot(torso, 0, th / 2 + (golem ? .3 : .3), golem ? .15 : 0);
       if (def.skull || bony) {
         mk(new THREE.SphereGeometry(.2, 16, 12), bone, 0, .02, 0, head).scale.set(1, 1.1, 1.05);
         mk(new THREE.BoxGeometry(.24, .1, .18), bone, 0, -.15, .06, head);
         for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.055, 8, 6), SM(0x0a0a0a), s * .075, .02, .17, head);
-        if (def.skull) for (const s of [-1, 1]) { const hc = mk(new THREE.ConeGeometry(.05, .32, 8), bone, s * .2, .2, 0, head); hc.rotation.z = -s * .7; }
-      } else if (golem) box(.55, .45, .5, S2, 0, 0, 0, head);
-      else { mk(new THREE.SphereGeometry(.19, 16, 12), S1, 0, 0, 0, head).scale.set(1, 1.1, 1); mk(new THREE.SphereGeometry(.2, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), S2, 0, .03, 0, head); }
+        if (def.skull && !is(/відьм|привид/)) for (const s of [-1, 1]) { const hc = mk(new THREE.ConeGeometry(.05, .32, 8), bone, s * .2, .2, 0, head); hc.rotation.z = -s * .7; }
+      } else if (golem) { rock(.6, .5, .55, S2, 0, 0, 0, head); rock(.5, .16, .2, S1, 0, .17, .2, head); }
+      else { const human = is(/розбійник|торгов/); mk(new THREE.SphereGeometry(.19, 20, 14), human ? SM(0xb98a68, { t: 'skin' }) : S1, 0, 0, 0, head).scale.set(1, 1.1, 1);
+        if (hairy || mossy) { fur(head.children[head.children.length - 1], { len: .07, face: true }); mk(new THREE.SphereGeometry(.1, 12, 8), S2, 0, -.07, .13, head).scale.set(1.1, .8, .8); if (mossy) fur(mk(new THREE.ConeGeometry(.15, .42, 14).rotateX(Math.PI), S1, 0, -.27, .12, head), { len: .06 }); }
+        else mk(new THREE.ConeGeometry(.035, .1, 8).rotateX(Math.PI / 2), human ? SM(0xb98a68, { t: 'skin' }) : S1, 0, -.02, .2, head); }
+      if (!golem && !bony) { // headgear
+        const clothM = SM(is(/розбійник/) ? 0x5a2a24 : def.c2 ?? def.c1, { side: THREE.DoubleSide, roughness: 1, t: 'cloth' });
+        if (is(/розбійник|привид|торгов/)) { // hood and scarf
+          mk(new THREE.SphereGeometry(.225, 22, 14, Math.PI / 2 + .8, Math.PI * 2 - 1.6, 0, 2.2), clothM, 0, .02, -.015, head).scale.set(1, 1.12, 1.08);
+          mk(new THREE.ConeGeometry(.12, .24, 12), clothM, 0, .14, -.16, head).rotation.x = -1.1; mk(new THREE.TorusGeometry(.17, .055, 10, 20).rotateX(Math.PI / 2), clothM, 0, -.2, 0, head);
+          if (is(/розбійник/)) mk(new THREE.SphereGeometry(.2, 16, 8, 0, Math.PI, 1.62, .9), clothM, 0, 0, .012, head).scale.set(1, 1.1, 1.04); // mask
+        } else if (is(/відьм/)) { mk(new THREE.CylinderGeometry(.42, .44, .025, 24), clothM, 0, .13, 0, head).rotation.x = -.08; const h1 = mk(new THREE.ConeGeometry(.21, .5, 16), clothM, 0, .37, -.02, head); h1.rotation.x = -.18; mk(new THREE.ConeGeometry(.07, .22, 10), clothM, 0, .62, -.14, head).rotation.x = -1.1; mk(new THREE.TorusGeometry(.2, .025, 8, 20).rotateX(Math.PI / 2), SM(0xb08a3a, { metalness: .8, roughness: .4 }), 0, .16, 0, head); mk(new THREE.ConeGeometry(.035, .2, 8).rotateX(Math.PI / 2 + .3), S1, 0, -.04, .25, head); }
+        else if (is(/лісовик/)) { for (let k = 0; k < 9; k++) { const a = k * .7, l = mk(new THREE.ConeGeometry(.06, .3, 5), SM(k % 2 ? 0x4f7a2c : 0x6a8a34, { t: 'cloth' }), Math.cos(a) * .13, .17, Math.sin(a) * .13 - .03, head); l.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); } }
+        else if (is(/ярл/)) { mk(new THREE.SphereGeometry(.215, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), SM(0xa8c4dc, { metalness: .85, roughness: .3 }), 0, .03, 0, head); mk(new THREE.BoxGeometry(.04, .18, .03), SM(0xa8c4dc, { metalness: .85, roughness: .3 }), 0, -.02, .215, head); fur(mk(new THREE.ConeGeometry(.13, .36, 14).rotateX(Math.PI), SM(0xe8f0f6, { t: 'hide' }), 0, -.25, .1, head), { len: .05 }); }
+        else if (!hairy && !def.skull) mk(new THREE.SphereGeometry(.2, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), S2, 0, .03, 0, head);
+      }
       eyes(golem ? .13 : .075, .04, golem ? .26 : .18, golem ? .1 : .055, head);
       if (opts.crown || def.crown) for (let i = 0; i < 5; i++) cone(.06, .35, glowMat(def.glow ?? 0x9ff0ff, 2.5), Math.cos(i * 1.256) * .2, .32, Math.sin(i * 1.256) * .2, head, 6);
-      if (def.n === 'Мохобород' || def.moss) for (let i = 0; i < 7; i++) box(.18, .5 + Math.random() * .4, .18, M(0x2f4a22), (Math.random() - .5) * tw, th / 2 + .1, (Math.random() - .5) * .35, torso);
+      if (def.n === 'Мохобород' || def.moss) for (let i = 0; i < 7; i++) mk(new THREE.ConeGeometry(.1, .4 + Math.random() * .3, 6), SM(0x2f4a22, { t: 'cloth' }), (Math.random() - .5) * tw, th / 2 + .1, (Math.random() - .5) * .35, torso);
       const limb = (r, l, mat) => bony ? new THREE.Mesh(new THREE.CylinderGeometry(r * .45, r * .45, l, 6), bone) : golem ? null : new THREE.Mesh(capsule(r, l - r * 2), mat);
       const arms = [-1, 1].map(s => {
         const p = pivot(torso, s * (tw / 2 + (golem ? .25 : .08)), th / 2 - .1, 0);
-        if (golem) { box(.4, 1.1, .4, S2, 0, -.5, 0, p); box(.5, .45, .5, S2, 0, -1.15, 0, p); }
-        else { const up = limb(.085, .36, S1); up.position.y = -.18; up.castShadow = true; p.add(up); const lo = limb(.075, .36, bony ? bone : S2); lo.position.y = -.5; lo.castShadow = true; p.add(lo); mk(new THREE.SphereGeometry(bony ? .04 : .07, 8, 6), bony ? bone : SM(0x6a5040), 0, -.7, 0, p); }
+        if (golem) { rock(.45, .7, .45, S2, 0, -.3, 0, p); rock(.42, .65, .42, S1, 0, -.78, 0, p); rock(.58, .5, .58, S2, 0, -1.18, 0, p); }
+        else { const up = limb(.085, .36, S1); up.position.y = -.18; up.castShadow = true; p.add(up); const lo = limb(.075, .36, bony ? bone : S2); lo.position.y = -.5; lo.castShadow = true; p.add(lo); if (hairy || mossy) { fur(up, { len: .06, droop: .3 }); fur(lo, { len: .06, droop: .3 }); } mk(new THREE.SphereGeometry(bony ? .04 : .07, 8, 6), bony ? bone : hairy || mossy ? S2 : wetB ? S1 : ghost ? S1 : SM(0xa07858, { t: 'skin' }), 0, -.7, 0, p); }
         return p;
       });
       const legL = golem ? .9 : .8;
       u.legs = [-1, 1].map(s => {
         const p = pivot(inner, s * (golem ? .3 : .15), legL, 0);
-        if (golem) box(.45, legL, .45, S2, 0, -legL / 2, 0, p);
-        else { const a = limb(.1, .42, S2); a.position.y = -.2; a.castShadow = true; p.add(a); const b2 = limb(.085, .42, S2); b2.position.y = -.56; b2.castShadow = true; p.add(b2); mk(capsule(.08, .1), bony ? bone : SM(0x3a2a1a), 0, -legL + .06, .05, p).rotation.x = Math.PI / 2; }
+        if (golem) { rock(.5, legL * .8, .5, S1, 0, -legL * .35, 0, p); rock(.55, legL * .4, .62, S2, 0, -legL * .8, .04, p); }
+        else { const a = limb(.1, .42, S2); a.position.y = -.2; a.castShadow = true; p.add(a); if (hairy || mossy) fur(a, { len: .06, droop: .3 }); const b2 = limb(.085, .42, S2); b2.position.y = -.56; b2.castShadow = true; p.add(b2); mk(capsule(.08, .1), bony ? bone : SM(0x3a2a1a), 0, -legL + .06, .05, p).rotation.x = Math.PI / 2; }
         return p;
       });
       if (def.weapon) {
-        const wp = pivot(arms[1], 0, golem ? -1 : -.72, 0), steel = SM(0x9aa3ad, { metalness: .7, roughness: .35 }), wd = SM(0x5a3c22);
+        const wp = pivot(arms[1], 0, golem ? -1 : -.72, 0), steel = SM(0x9aa3ad, { metalness: .7, roughness: .35 }), wd = SM(0x5a3c22, { t: 'wood' });
         if (def.weapon === 'sword') { mk(new THREE.BoxGeometry(.06, .02, .9), steel, 0, 0, .5, wp); mk(new THREE.BoxGeometry(.22, .04, .04), SM(0x6a5a3a), 0, 0, .06, wp); }
-        if (def.weapon === 'axe') { mk(new THREE.CylinderGeometry(.03, .035, 1.1, 8).rotateX(Math.PI / 2), wd, 0, 0, .45, wp); box(.05, .45, .35, SM(def.glow ? 0xcfefff : 0x7a7a74, { metalness: .6 }), 0, .15, .95, wp); }
+        if (def.weapon === 'axe') { mk(new THREE.CylinderGeometry(.03, .035, 1.1, 8).rotateX(Math.PI / 2), wd, 0, 0, .45, wp); { const am = SM(def.glow ? 0xcfefff : 0x8f959c, { metalness: .75, roughness: .4 }), sh = new THREE.Shape(); sh.moveTo(-.07, -.02); sh.quadraticCurveTo(-.12, .2, -.24, .34); sh.quadraticCurveTo(0, .44, .24, .34); sh.quadraticCurveTo(.12, .2, .07, -.02); const ax = mk(new THREE.ExtrudeGeometry(sh, { depth: .03, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 1 }).rotateY(Math.PI / 2), am, -.015, .02, .95, wp); ax.scale.setScalar(1.05); mk(new THREE.CylinderGeometry(.05, .05, .1, 10).rotateX(Math.PI / 2), am, 0, 0, .95, wp); } }
         if (def.weapon === 'club') { mk(new THREE.CylinderGeometry(.08, .16, 1, 10).rotateX(Math.PI / 2), wd, 0, 0, .5, wp); }
-        if (def.weapon === 'staff') { mk(new THREE.CylinderGeometry(.035, .04, 1.6, 8), wd, 0, .3, .1, wp); sph(.14, glowMat(def.proj?.color ?? 0xff33ff, 4), 0, 1.1, .1, wp, 14, 10); }
+        if (def.weapon === 'staff' && is(/лучник/)) { const bow = pivot(wp, 0, 0, .06); mk(new THREE.TorusGeometry(.6, .026, 8, 24, Math.PI * .8).rotateZ(Math.PI * .1).rotateY(-Math.PI / 2).translate(0, -.0, -.2), wd, 0, 0, 0, bow).rotation.x = Math.PI / 2; mk(new THREE.CylinderGeometry(.005, .005, 1.14, 4), SM(0xeeeeee), 0, 0, -.015, bow);
+          mk(new THREE.CylinderGeometry(.07, .06, .5, 12), SM(0x4a3020), .08, .12, -.26, torso).rotation.z = -.35; for (let k = 0; k < 4; k++) mk(new THREE.ConeGeometry(.025, .12, 4), SM(0xd8d0c0, { t: 'cloth' }), .16 + (k % 2) * .05, .42, -.24 - (k >> 1) * .04, torso).rotation.z = -.35; }
+        else if (def.weapon === 'staff') { mk(new THREE.CylinderGeometry(.035, .04, 1.6, 8), wd, 0, .3, .1, wp); sph(.14, glowMat(def.proj?.color ?? 0xff33ff, 4), 0, 1.1, .1, wp, 14, 10); }
       }
       if (def.guard) { // tower shield on the left arm
-        const sp = pivot(arms[0], -.1, -.55, .25), wd = SM(0x5a3c22), rim = SM(0x6a6f76, { metalness: .7, roughness: .4 });
+        const sp = pivot(arms[0], -.1, -.55, .25), wd = SM(0x5a3c22, { t: 'wood' }), rim = SM(0x6a6f76, { metalness: .7, roughness: .4 });
         box(.08, .9, .62, wd, 0, 0, 0, sp); box(.1, .94, .06, rim, 0, 0, .31, sp); box(.1, .94, .06, rim, 0, 0, -.31, sp); mk(new THREE.SphereGeometry(.09, 10, 8), rim, -.06, 0, 0, sp);
       }
       u.arms = arms; u.head = head; u.torso = torso;
       break;
     }
     case 'blob': {
-      const b = sph(.7, new THREE.MeshStandardMaterial({ color: def.c1, roughness: .2, transparent: true, opacity: .85 }), 0, .6, 0, inner, 14, 10); b.scale.set(1, .85, 1);
+      const b = sph(.7, detail(new THREE.MeshStandardMaterial({ color: def.c1, roughness: .15, transparent: true, opacity: .82 }), 'skin', { s: .6, bump: .01, env: .9, rim: .8 }), 0, .6, 0, inner, 28, 20); for (let k = 0; k < 5; k++) sph(.05 + (k % 3) * .025, m2, Math.cos(k * 2.4) * .33, .4 + k * .11, Math.sin(k * 2.4) * .33, inner); b.scale.set(1, .85, 1);
       u.mats[0] = b.material; u.blob = b;
       sph(.3, m2, 0, .5, 0, inner);
       eyes(.18, .8, .6, .1);
       break;
     }
     case 'frog': {
-      const b = sph(.6, m1, 0, .55, 0, inner); b.scale.set(1.1, .7, 1.2);
-      sph(.3, m2, 0, .45, .45, inner).scale.set(1.3, .6, 1);
-      for (const s of [-1, 1]) { sph(.16, m1, s * .28, .95, .35, inner); box(.1, .1, .03, eye, s * .28, .97, .5, inner); }
-      u.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const p = pivot(inner, sx * .5, .4, sz * .4); box(.15, .4, .4, m2, 0, -.2, 0, p); return p; });
+      const b = sph(.6, m1, 0, .55, 0, inner, 24, 16); for (let k = 0; k < 12; k++) { const a = k * 2.4, q = .2 + (k % 4) * .1; sph(.04 + (k % 3) * .015, m2, Math.cos(a) * q * 1.1, .55 + .42 * Math.sqrt(1 - q * q * 2.6), Math.sin(a) * q * 1.2 - .05, inner, 8, 6); } b.scale.set(1.1, .7, 1.2);
+      sph(.3, m2, 0, .45, .45, inner, 18, 12).scale.set(1.3, .6, 1);
+      for (const s of [-1, 1]) { sph(.16, m1, s * .28, .95, .35, inner, 14, 10); mk(new THREE.SphereGeometry(.08, 10, 8), eye, s * .28, .97, .45, inner); }
+      u.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const p = pivot(inner, sx * .5, .4, sz * .4); mk(new THREE.SphereGeometry(.2, 12, 8), m1, 0, -.08, 0, p).scale.set(.7, 1, 1.2); mk(new THREE.SphereGeometry(.15, 10, 6), m2, 0, -.36, .1, p).scale.set(1, .3, 1.5); return p; });
       u.head = b;
       break;
     }
     case 'hydra': {
-      const b = sph(1.3, m1, 0, 1.1, 0, inner, 12, 8); b.scale.set(1.2, .8, 1.4);
+      const b = sph(1.3, m1, 0, 1.1, 0, inner, 28, 20); b.scale.set(1.2, .8, 1.4);
       for (let i = 0; i < 5; i++) cone(.15, .5, m2, 0, 1.9, -.9 + i * .45, inner, 4);
       u.necks = [-1, 0, 1].map((s, i) => {
         const base = pivot(inner, s * .7, 1.5, .9); base.rotation.z = -s * .35;
         const segs = []; let parent = base;
-        for (let k = 0; k < 4; k++) { const sg = pivot(parent, 0, k ? .55 : 0, 0); cyl(.25 - k * .03, .3 - k * .03, .6, k % 2 ? m2 : m1, 0, .3, 0, sg); segs.push(sg); parent = sg; }
-        const head = pivot(parent, 0, .7, .15); box(.5, .4, .7, m1, 0, 0, .2, head); box(.4, .15, .5, m2, 0, -.18, .3, head); eyes(.15, .12, .5, .09, head);
+        for (let k = 0; k < 4; k++) { const sg = pivot(parent, 0, k ? .55 : 0, 0); cyl(.25 - k * .03, .3 - k * .03, .62, k % 2 ? m2 : m1, 0, .3, 0, sg, 16); sph(.27 - k * .03, m1, 0, .58, 0, sg, 14, 10); segs.push(sg); parent = sg; }
+        const head = pivot(parent, 0, .7, .15); sph(.32, m1, 0, .02, .1, head, 18, 12).scale.set(.95, .8, 1.1); sph(.24, m1, 0, -.02, .42, head, 16, 10).scale.set(.85, .55, 1.3); sph(.22, m2, 0, -.17, .34, head, 14, 8).scale.set(.85, .35, 1.4); eyes(.17, .13, .34, .12, head); for (const q of [-1, 1]) { const h = cone(.05, .35, m2, q * .16, .3, -.08, head, 8); h.rotation.set(-.7, 0, -q * .3); for (let t = 0; t < 2; t++) cone(.02, .1, SM(0xeee2c4, { t: 'bone' }), q * .12, -.13, .5 + t * .1, head, 6).rotation.x = Math.PI; }
         return { base, segs, head };
       });
-      u.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const p = pivot(inner, sx * 1.1, .7, sz * .9); box(.35, .7, .35, m2, 0, -.35, 0, p); return p; });
+      u.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const p = pivot(inner, sx * 1.1, .7, sz * .9); mk(capsule(.2, .42), m1, 0, -.28, 0, p); mk(new THREE.SphereGeometry(.24, 12, 8), m2, 0, -.62, .1, p).scale.set(1, .45, 1.35); return p; });
       break;
     }
     case 'serpent': {
       const head = pivot(inner, 0, 1.2, 0);
-      box(1, .7, 1.4, m1, 0, 0, .2, head); box(.9, .25, 1.1, m2, 0, -.35, .3, head);
+      sph(.62, m1, 0, .02, 0, head, 24, 16).scale.set(.95, .72, 1.1); sph(.45, m1, 0, -.02, .62, head, 20, 14).scale.set(.95, .6, 1.25); sph(.44, m2, 0, -.26, .45, head, 18, 10).scale.set(.95, .35, 1.5); for (const q of [-1, 1]) for (let t = 0; t < 4; t++) cone(.045, .2, SM(0xeee2c4, { t: 'bone' }), q * (.36 - t * .05), -.2, .55 + t * .17, head, 8).rotation.x = Math.PI;
       for (const s of [-1, 1]) { cone(.12, .9, glowMat(def.glow, 3), s * .4, .55, -.3, head, 4).rotation.x = -.8; }
-      eyes(.3, .15, .92, .14, head);
+      eyes(.34, .24, .48, .2, head);
       u.head = head;
       u.segs = [];
       for (let i = 0; i < 14; i++) {
         const sg = new THREE.Group(); const r = .62 - i * .03;
-        const m = sph(r, i % 2 ? m2 : m1, 0, 0, 0, sg, 10, 8); m.scale.set(1, .85, 1.2);
+        const m = sph(r, i % 2 ? m2 : m1, 0, 0, 0, sg, 20, 14); m.scale.set(1, .85, 1.2);
         cone(.12, .5, glowMat(def.glow, 2), 0, r * .9, 0, sg, 4);
         g.add(sg); u.segs.push(sg);
       }
@@ -327,6 +393,7 @@ export function makeCreature(def, scale = 1, opts = {}) {
     }
   }
   if (opts.boss) { const l = new THREE.PointLight(def.glow ?? 0xffffff, 30, 18, 1.5); l.position.y = 2.5; inner.add(l); u.light = l; }
+  smCache = null; bake(g, new Set([u.blob, u.head, u.tail]));
   g.scale.setScalar(scale);
   g.userData = u;
   return g;

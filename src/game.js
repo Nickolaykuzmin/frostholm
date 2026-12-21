@@ -1,5 +1,6 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
+import { DET } from './detail.js';
 import { gearOf, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
@@ -1505,7 +1506,7 @@ export function createGame(ctx) {
     const sc = sun.shadow.camera, texel = (sc.right - sc.left) / sun.shadow.mapSize.x;
     const cx = Math.round(P.pos.x / texel) * texel, cz = Math.round(P.pos.z / texel) * texel;
     sun.target.position.set(cx, P.pos.y, cz); sun.position.set(cx, P.pos.y, cz).addScaledVector(L, 160);
-    hemi.intensity = .75 + .03 * day; hemi.color.copy(C.hNight).lerp(new THREE.Color(0xcfe8ff), day).lerp(new THREE.Color(0x8fa2e0), night * .75);
+    hemi.intensity = .75 + .36 * day; DET.uEnv.value = .12 + .88 * day; hemi.color.copy(C.hNight).lerp(new THREE.Color(0xcfe8ff), day).lerp(new THREE.Color(0x8fa2e0), night * .75);
     hemi.groundColor.setHex(0x3a4a2a).multiplyScalar(.6 + .4 * day);
     renderer.toneMappingExposure = .95 - .13 * day;
     post.grade.uniforms.uTint.value.set(P.biome === 4 ? 1.06 : P.biome === 2 ? .98 : 1.02, P.biome === 2 ? 1.02 : 1, P.biome === 3 ? 1.04 : .97);
@@ -1525,7 +1526,7 @@ export function createGame(ctx) {
     if (st.blood && night > .3) { const red = new THREE.Color(.5, .05, .04); scene.fog.color.lerp(red, .55); sky.uniforms.uHorizon.value.lerp(red, .6); sky.uniforms.uZenith.value.lerp(new THREE.Color(.15, .01, .02), .5); post.grade.uniforms.uTint.value.set(1.18, .86, .84); }
     if (D) { // underground: no sun, warm dim ambient, close dark fog
       sun.intensity = 0; hemi.intensity = .5; hemi.color.setHex(0x9a8670); hemi.groundColor.setHex(0x2a2218);
-      scene.fog.color.setHex(0x07060a); scene.fog.near = 6; scene.fog.far = 60; wu.uAlpha.value = 0; U.uDayL.value = .25;
+      scene.fog.color.setHex(0x07060a); scene.fog.near = 6; scene.fog.far = 60; wu.uAlpha.value = 0; U.uDayL.value = .25; DET.uEnv.value = .22;
       renderer.toneMappingExposure = 1.05;
     }
   }

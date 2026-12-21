@@ -1,5 +1,6 @@
 // Shaders & rendering: height fog, terrain, trees (wind), GPU grass, sky, water, weather, post-processing.
 import * as THREE from 'three';
+import { detail } from './detail.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -97,9 +98,9 @@ export function treeMaterial() {
         transformed.x += sway * hk * hk * .01; transformed.z += sway * hk * hk * .006;
       #endif`);
   };
-  return m;
+  return detail(m, 'bark', { s: .42, bump: .2, leafy: 'leaf' });
 }
-export function propMaterial() { return new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }); }
+export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .45, bump: .08, leafy: 'leaf' }); }
 
 // ---------- GPU grass: positions wrap around the player, height/tint/density read from textures ----------
 function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
@@ -337,7 +338,7 @@ export function makePost(renderer, scene, camera, hideForAO, samples = 4) {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uVig: { value: .32 }, uSat: { value: 1.1 }, uTint: { value: new THREE.Vector3(1.02, 1, .97) }, uFlash: { value: 0 }, uHurt: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uVig: { value: .32 }, uSat: { value: 1.14 }, uTint: { value: new THREE.Vector3(1.02, 1, .97) }, uFlash: { value: 0 }, uHurt: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uFlash, uHurt; uniform vec3 uTint; varying vec2 vUv;
       void main(){

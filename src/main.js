@@ -4,6 +4,7 @@ import { PIECES, QUALITY, QUALITY_ORDER, DIFFS, DAY_PRESETS, BIOMES, BOSSES, EQU
 import { createWorld, SIZE } from './world.js';
 import { patchFog, makeSky, makeWater, makeGrass, makeWeather, makePost, U } from './gfx.js';
 import { createGame } from './game.js';
+import { initDetail, detailQuality } from './detail.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { listSlots, loadSlot, saveSlot, deleteSlot, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
@@ -60,7 +61,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
-patchFog();
+patchFog(); initDetail(renderer); detailQuality(settings.quality);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xa9cbe6, 80, Q.view);
 const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, .1, 2000);
@@ -172,7 +173,7 @@ function showCoop() {
 
 // ---------- quality ----------
 function applyQuality(key, persist = true) {
-  Q = QUALITY[key]; settings.quality = key; settings.view = Q.view; if (persist) saveSettings(settings);
+  Q = QUALITY[key]; detailQuality(key); settings.quality = key; settings.view = Q.view; if (persist) saveSettings(settings);
   renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr)); onResize();
   post.gtao.enabled = Q.ao; post.bloom.enabled = Q.bloom;
   const s = game.sun.shadow; if (s.mapSize.x !== Q.shadow) { s.mapSize.set(Q.shadow, Q.shadow); s.map?.dispose(); s.map = null; }

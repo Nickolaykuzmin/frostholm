@@ -1,5 +1,6 @@
 // Archipelago: four extra islands around the main one (each its own biome & difficulty), boats and the sea.
 import * as THREE from 'three';
+import { detail } from './detail.js';
 import { makeNoise, mulberry, S } from './noise.js';
 import { BIOMES, RES, BIOME_RES } from './config.js';
 import { HALF } from './world.js';
@@ -120,7 +121,7 @@ export function createIslands(world, seed, scene) {
 }
 
 // ---------- boats ----------
-const BM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
+const BM = (c, o = {}) => detail(new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o }), 'wood', { box: true, bump: .03 });
 export function makeBoat(type) {
   const g = new THREE.Group(), wood = BM(0x7a5232), dark = BM(0x5a3a22);
   if (type === 'raft') {

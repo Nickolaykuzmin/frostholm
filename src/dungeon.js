@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './noise.js';
+import { detail } from './detail.js';
 
 // ---------- loot ----------
 const LOOT = {
@@ -23,6 +24,7 @@ export function rollLoot(tier, rng, big = false) {
 // ---------- shared meshes ----------
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .85, ...o });
 const MAT = { wood: M(0x8a5a32), wood2: M(0x6b4424), iron: M(0x4a4d52, { metalness: .5, roughness: .5 }), gold: M(0xd8a640, { metalness: .6, roughness: .35 }), stone: M(0x7d7c76), stone2: M(0x5e5d58), moss: M(0x4a6a34), dirt: M(0x5a4a34), dark: new THREE.MeshBasicMaterial({ color: 0x020202 }) };
+for (const [k, t, o] of [['wood', 'wood', { bump: .03 }], ['wood2', 'wood', { bump: .03 }], ['iron', 'leather', { bump: .003, s: .8, amt: .6 }], ['stone', 'stone', { bump: .05 }], ['stone2', 'stone', { bump: .05 }], ['moss', 'leaf', { bump: .06, s: .5 }], ['dirt', 'rock', { bump: .06, s: .45 }]]) detail(MAT[k], t, { box: true, ...o });
 const glow = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
 function bx(p, w, h, d, m, x, y, z, ry = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = true; p.add(o); return o; }
 
@@ -217,7 +219,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
     put(new THREE.BoxGeometry(.8, WALL_H, .8), x, WALL_H / 2, z, T.pillar);
   }
   const group = new THREE.Group();
-  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95 }));
+  const mesh = new THREE.Mesh(mergeGeometries(parts), detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .95 }), 'stone', { box: true, bump: .05, s: .42 }));
   mesh.receiveShadow = true; group.add(mesh);
   if (glowParts.length) { const gm = new THREE.Mesh(mergeGeometries(glowParts), new THREE.MeshBasicMaterial({ vertexColors: true })); gm.material.color.setScalar(3); group.add(gm); }
   const fl = glow(T.torch, 6);
@@ -225,7 +227,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   // exit stairs (up)
   const sx = cx(start.i), sz = cz(start.j) + CELL / 2 - 1.2;
   for (let k = 0; k < 5; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(2.4, .3, .6), MAT.stone); s.position.set(sx, .15 + k * .3, sz - k * .5 + 1); group.add(s); }
-  const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.6), glow(0xbfe8ff, 2.2)); exitGlow.position.set(sx, 2.6, sz + .9); exitGlow.rotation.y = Math.PI; group.add(exitGlow);
+  const exitGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.6), glow(0xbfe8ff, 2.2)); exitGlow.position.set(sx, 2.6, sz + .78); exitGlow.rotation.y = Math.PI; group.add(exitGlow);
   // ---------- contents ----------
   const roomBox = rm => ({ x0: ox + rm.i * CELL, z0: oz + rm.j * CELL, x1: ox + (rm.i + rm.w) * CELL, z1: oz + (rm.j + rm.h) * CELL });
   const roomPt = (rm, m = 1.2) => { const b = roomBox(rm); return { x: b.x0 + m + rng() * (b.x1 - b.x0 - 2 * m), z: b.z0 + m + rng() * (b.z1 - b.z0 - 2 * m) }; };
