@@ -24,8 +24,12 @@ export const net = {
 
 function newPeer(Peer, id) {
   return new Promise((res, rej) => {
-    const p = id ? new Peer(id) : new Peer();
-    const t = setTimeout(() => { p.destroy(); rej(new Error('Сервер з\'єднання не відповідає. Перевір інтернет.')); }, 12000);
+    // Always use TLS to PeerJS Cloud. On localhost the page itself is HTTP,
+    // and PeerJS otherwise picks an insecure ws:// signaling socket which the
+    // public cloud endpoint may reject.
+    const options = { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 1 };
+    const p = id ? new Peer(id, options) : new Peer(options);
+    const t = setTimeout(() => { p.destroy(); rej(new Error('PeerJS сервер не відповідає через WSS. Перевір інтернет або блокування порту 443.')); }, 12000);
     p.on('open', () => { clearTimeout(t); res(p); });
     p.on('error', e => { clearTimeout(t); p.destroy(); rej(e); });
   });
