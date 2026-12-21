@@ -30,6 +30,7 @@ export const net = {
   ready: false, queue: [], lost: false, ping: null, // ready: the game is built and can take world messages
   get active() { return !!this.role; },
   get count() { return this.remotes.size + 1; },
+  get shared() { return this.role === 'guest' || this.role === 'host' && this.remotes.size > 0; }, // somebody else is in the world: it can't be paused
 };
 
 // Smooth motion: positions are shown ~0.1 s in the past, between two known samples, so uneven packets don't cause jerks.
@@ -119,9 +120,10 @@ export async function host(name, getHello, opts = {}) {
 }
 
 // ---------- guest ----------
+const stop = text => Object.assign(new Error(text), { stop: true }); // waiting for the host won't help
 export async function join(code, name) {
   code = String(code || '').trim().toUpperCase();
-  if (!/^[A-HJ-NP-Z2-9]{4}$/.test(code)) throw new Error('Код має містити 4 символи (без I, O, 0 та 1).');
+  if (!/^[A-HJ-NP-Z2-9]{4}$/.test(code)) throw stop('Код має містити 4 символи (без I, O, 0 та 1).');
   return connect(code, name);
 }
 async function connect(code, name) {
@@ -139,8 +141,8 @@ async function connect(code, name) {
     conn.on('error', e => { log('conn error', String(e?.type || e)); fail(new Error(`Не вдалося з’єднатися з хостом (${e.type || 'канал даних'}). Спробуйте іншу мережу або перезапустіть кімнату.`)); });
     conn.on('open', () => conn.send({ t: 'join', name, v: VER, cid: CID }));
     conn.on('data', d => {
-      if (d?.t === 'full') return fail(new Error('У цьому світі вже максимум гравців (4).'));
-      if (d?.t === 'old' || d?.t === 'hello' && d.v !== VER) return fail(new Error('У вас різні версії гри. Обидва оновіть сторінку (Cmd+Shift+R або Ctrl+F5) і спробуйте ще раз.'));
+      if (d?.t === 'full') return fail(stop('У цьому світі вже максимум гравців (4).'));
+      if (d?.t === 'old' || d?.t === 'hello' && d.v !== VER) return fail(stop('У вас різні версії гри. Обидва оновіть сторінку (Cmd+Shift+R або Ctrl+F5) і спробуйте ще раз.'));
       if (d?.t === 'hello') {
         if (settled) return; settled = true; clearTimeout(t);
         net.conns.clear(); net.conns.set(conn.peer, conn);

@@ -28,15 +28,26 @@ if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: '
 // joining a friend: connect first, then build the same world from the host's seed
 let hello = null;
 if (params.get('join')) {
-  $('#loading .lt').textContent = `Підключаюсь до друга (код ${params.get('join').toUpperCase()})…`;
+  const code = params.get('join').toUpperCase(), known = listSlots().find(s => s.join === code), menu = async () => { location.href = location.pathname; await new Promise(() => {}); };
+  $('#loading .lt').textContent = known ? `Заходжу: ${known.name}…` : `Підключаюсь до друга (код ${code})…`;
+  $('#joinMenu').onclick = menu; $('#joinSolo').onclick = () => location.search = '?play=' + known.id; $('#joinSolo').style.display = known ? '' : 'none';
+  // the friend may not have opened the world yet: wait and walk in by ourselves as soon as it is there
+  while (!hello) {
+    try { hello = await NET.join(code, settings.playerName || 'Друг'); }
+    catch (e) {
+      if (e.stop) { alert('Не вдалося приєднатися: ' + e.message); await menu(); }
+      $('#loading .lt').textContent = known ? `${known.name}: друг ще не відкрив світ. Зайду сам, щойно він з'явиться…` : `Світ із кодом ${code} зараз не відкрито. Зайду сам, щойно він з'явиться…`;
+      $('#joinWait').style.display = 'flex'; await new Promise(r => setTimeout(r, 4000));
+    }
+  }
+  $('#joinWait').style.display = 'none';
   try {
-    hello = await NET.join(params.get('join'), settings.playerName || 'Друг');
     const id = 'coop' + hello.seed;
     slot = loadSlot(id) || { v: 2, id, name: `🤝 Світ гравця ${hello.hostName}`, seed: hello.seed, diff: hello.diff, dayLen: hello.dayLen, created: Date.now(), playTime: 0, fresh: true };
     if (hello.prog) Object.assign(slot, hello.prog, { fresh: false }); // character progress kept in the host's world
     if (hello.world) Object.assign(slot, { removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests, boats: hello.world.boats || [] }); // host world state
     if (hello.yourName) hello.renamed = hello.yourName !== (settings.playerName || 'Друг');
-    Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx }); saveSlot(slot); mode = 'play';
+    Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx, join: code }); saveSlot(slot); mode = 'play';
   } catch (e) { alert('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }
 }
 if (!slot) slot = { v: 2, id: 'menu', seed: seedOf('frostholm'), diff: 'peaceful', t: .3, day: 1, menu: true };
@@ -107,7 +118,7 @@ function wireNet() {
 }
 NET.net.onWorld = (m, from) => game.onNet(m, from);
 NET.net.onEvent = (ev, name, back) => {
-  if (ev === 'join') { UI.banner(`🤝 ${name} ${back ? 'повернувся' : 'приєднався'}`, 'Enter — написати в чат', '#7fd8ff'); updateCoopChip(); }
+  if (ev === 'join') { game.setPaused(false); UI.banner(`🤝 ${name} ${back ? 'повернувся' : 'приєднався'}`, 'Enter — написати в чат', '#7fd8ff'); updateCoopChip(); }
   if (ev === 'lost') { // the host reloads, sleeps or lost the network: wait for them instead of drifting apart
     game.releaseKeys(); game.net.frozen = true; game.setPaused(true); if (document.pointerLockElement) document.exitPointerLock();
     $('#coopLost').style.display = 'flex'; updateCoopChip();
@@ -119,7 +130,7 @@ NET.net.onEvent = (ev, name, back) => {
   }
   if (ev === 'hostLeft') { game.goSolo(); unfreeze(); UI.banner('🤝 Хост вийшов з гри', 'Ти граєш далі сам у своїй копії світу', '#ff9d7a'); updateCoopChip(); }
 };
-function unfreeze() { game.net.frozen = false; $('#coopLost').style.display = 'none'; game.setPaused(panel === 'pause' && !NET.net.active); game.P.iframes = Math.max(game.P.iframes, 3); }
+function unfreeze() { game.net.frozen = false; $('#coopLost').style.display = 'none'; game.setPaused(panel === 'pause' && !NET.net.shared); game.P.iframes = Math.max(game.P.iframes, 3); }
 $('#coopSolo').onclick = () => NET.goSolo();
 // friends' characters are saved inside the host's world
 const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'story', 'storyIntro', 'rested', 'foodlessT', 'powerCd', 'upg', 'flags', 'daily', 'cleared', 'sitesSeen', 'islSeen', 'islVisited', 'explored', 'spawn', 'graves', 'discovered', 'stats', 'ach', 'pets'];
@@ -134,27 +145,29 @@ function closeChat() { chatIn.style.display = 'none'; chatIn.blur(); chatLog.cla
 chatIn.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') { NET.chat(chatIn.value); closeChat(); } if (e.code === 'Escape') { e.preventDefault(); closeChat(); } });
 chatIn.addEventListener('keyup', e => e.stopPropagation());
 // a world keeps its code, so friends can come back with the same link
-const HOSTING = 'fh_hosting';
+let opening = false;
 async function startHosting(resume = false) {
   if (NET.net.active) return showCoop();
+  if (opening) return UI.toast('🤝 Кімната вже відкривається, зачекай кілька секунд');
+  opening = true;
   const name = settings.playerName || 'Вікінг';
-  if (resume) UI.toast('🤝 Відновлюю кімнату для друзів…', 'dim');
+  if (resume) UI.toast('🤝 Відкриваю світ для друзів…', 'dim');
   else { $('#coopInfo').innerHTML = '<div class="dim">Створюю код…</div>'; $('#coop').style.display = 'flex'; }
   try {
     await NET.host(name, guest => ({ world: game.worldSnapshot(), seed: slot.seed, diff: slot.diff, dayLen: slot.dayLen || 'normal', day: game.st.day, tm: game.st.t, wx: game.st.wx, x: game.surfacePos().x, z: game.surfacePos().z, prog: slot.coopGuests?.[guest] || null }), { code: slot.coopCode, keep: resume });
-    wireNet(); updateCoopChip(); slot.coopCode = NET.net.code; sessionStorage[HOSTING] = slot.id;
-    game.setPaused(false); // friends are coming: the world must run even with a menu open
-    if (resume) UI.toast(`🤝 Кімнату відновлено, код ${NET.net.code}`, 'gold'); else showCoop();
-  } catch (e) { if (resume) UI.toast('Не вдалося відновити кімнату: Esc → «Запросити друга»'); $('#coopInfo').innerHTML = `<div class="warn">Не вдалося: ${e.message || e.type || e}</div>`; }
+    wireNet(); updateCoopChip(); slot.coopCode = NET.net.code; delete slot.join; saveSlot(slot);
+    if (resume) UI.toast('🤝 Світ відкрито: друзі заходять без коду', 'gold'); else showCoop();
+  } catch (e) { if (resume) UI.toast('Не вдалося відкрити світ для друзів: Esc → «Запросити друга»'); $('#coopInfo').innerHTML = `<div class="warn">Не вдалося: ${e.message || e.type || e}</div>`; }
+  finally { opening = false; }
 }
 function showCoop() {
   $('#coop').style.display = 'flex';
   const link = `${location.origin}${location.pathname}?join=${NET.net.code}`;
   $('#coopInfo').innerHTML = `<div class="code">${NET.net.code}</div>
-    <div>Скажи другові цей код: він відкриває гру → «🤝 Приєднатися до друга» → вводить код.</div>
+    <div>Код потрібен лише першого разу: друг відкриває гру → «🤝 Приєднатися до друга» → вводить код. Далі він заходить кнопкою «Зайти», а твій світ відкривається для нього сам.</div>
     <div class="dim">Або посилання: <code>${link}</code></div>
     ${['localhost', '127.0.0.1', '::1'].includes(location.hostname) ? '<div class="warn">Гра відкрита лише на цьому пристрої. Для кооперативу обом потрібне посилання на опубліковану HTTPS версію гри; localhost-посилання другові не працюватиме.</div>' : ''}
-    <div class="dim">Гравців зараз: ${NET.net.count} з 4. Гра не стає на паузу, поки ти в меню.</div>`;
+    <div class="dim">Гравців зараз: ${NET.net.count} з 4. Поки друг у світі, гра не стає на паузу.</div>`;
 }
 
 // ---------- quality ----------
@@ -197,7 +210,7 @@ function openPanel(p) {
   if (p === 'blue') { $('#blue').style.display = 'flex'; UI.renderBlueprints(PIECES); }
   if (p === 'char') { $('#char').style.display = 'flex'; UI.renderChar(); }
   if (p === 'map') UI.toggleMap(true);
-  if (p === 'pause') { $('#pause').style.display = 'flex'; game.setPaused(!NET.net.active); }
+  if (p === 'pause') { $('#pause').style.display = 'flex'; game.setPaused(!NET.net.shared); }
   if (p === 'help') $('#help').style.display = 'flex';
   if (p === 'settings') { $('#settings').style.display = 'flex'; fillSettings(); }
   if (document.pointerLockElement) document.exitPointerLock();
@@ -247,7 +260,7 @@ $('#pause').addEventListener('click', e => {
   if (a === 'save') { game.saveGame(false); }
   if (a === 'settings') openPanel('settings');
   if (a === 'help') openPanel('help');
-  if (a === 'menu') { game.saveGame(true); pushProgress(); delete sessionStorage[HOSTING]; const go = () => location.href = location.pathname; if (NET.net.active) { NET.leave(true); setTimeout(go, 250); } else go(); }
+  if (a === 'menu') { game.saveGame(true); pushProgress(); const go = () => location.href = location.pathname; if (NET.net.active) { NET.leave(true); setTimeout(go, 250); } else go(); }
   if (a === 'full') toggleFull();
   if (a === 'coop') { if (slot.demo && !params.get('coopdemo')) return UI.toast('У демо-режимі кооп вимкнено'); startHosting(); }
 });
@@ -298,9 +311,9 @@ function renderMenu() {
       <div class="sn">${s.name}</div>
       <div class="sm">День ${s.day} · ${DIFFS[s.diff]?.n || s.diff} · босів ${s.bosses}/5 · ${fmtTime(s.playTime)}</div>
       <div class="sm dim">Сід ${s.seed} · ${new Date(s.updated).toLocaleString('uk-UA')}</div>
-      <div class="sa"><button data-play>Грати</button><button data-exp title="Експорт у файл">⤓</button><button data-del title="Видалити">✕</button></div>
+      <div class="sa">${s.join ? '<button data-join>🤝 Зайти</button><button data-play title="Грати самому у своїй копії світу">Сам</button>' : '<button data-play>Грати</button>'}<button data-exp title="Експорт у файл">⤓</button><button data-del title="Видалити">✕</button></div>
     </div>`).join('') : '<div class="dim">Ще немає збережених світів — створи новий!</div>';
-  $('#btnContinue').style.display = slots.length ? '' : 'none';
+  $('#btnContinue').style.display = slots.length ? '' : 'none'; $('#btnContinue').textContent = slots[0]?.join ? `▶ Зайти: ${slots[0].name.replace('🤝 ', '')}` : '▶ Продовжити';
 }
 function showMenu() {
   $('#menu').style.display = 'flex'; $('#hud').style.display = 'none';
@@ -312,10 +325,11 @@ function showMenu() {
 $('#menu').addEventListener('click', e => {
   const c = e.target.closest('.slotc');
   if (c && e.target.closest('[data-play]')) location.search = '?play=' + c.dataset.id;
+  if (c && e.target.closest('[data-join]')) location.search = '?join=' + listSlots().find(s => s.id === c.dataset.id).join;
   if (c && e.target.closest('[data-exp]')) exportSlot(c.dataset.id);
   if (c && e.target.closest('[data-del]') && confirm('Видалити цей світ назавжди?')) { deleteSlot(c.dataset.id); renderMenu(); }
 });
-$('#btnContinue').onclick = () => { const s = listSlots()[0]; if (s) location.search = '?play=' + s.id; };
+$('#btnContinue').onclick = () => { const s = listSlots()[0]; if (s) location.search = s.join ? '?join=' + s.join : '?play=' + s.id; };
 $('#btnNew').onclick = () => { $('#newWorld').style.display = 'flex'; };
 $('#btnCreate').onclick = () => {
   const name = $('#nName').value.trim() || 'Мій світ';
@@ -446,7 +460,7 @@ function simulate(dt) {
 if (mode === 'play' && !DEMO) {
   const src = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }));
   new Worker(src).onmessage = () => {
-    if (!NET.net.active) return;
+    if (!NET.net.shared) return;
     let late = (performance.now() - lastSim) / 1000; if (late < .15 && !document.hidden || late < .04) return;
     for (late = Math.min(late, .5); late > .001; late -= .05) simulate(Math.min(late, .05));
     clock.getDelta();
@@ -496,7 +510,7 @@ if (hello) { wireNet(); game.netApplyEmpty(hello.world?.empty); }
 if (hello && !hello.prog?.player) { const P = game.P, x = hello.x + 2, z = hello.z + 2; P.pos.set(x, world.groundY(x, z) + .2, z); P.vel.set(0, 0, 0); world.updateChunks(x, z, Q.view); updateCoopChip(); }
 if (hello) { updateCoopChip(); UI.banner(`🤝 Ти в світі гравця ${hello.hostName}`, hello.prog ? 'Прогрес твого героя збережено в цьому світі · Enter — чат' : 'Enter або T — чат · Esc — меню', '#7fd8ff'); }
 if (hello?.renamed) UI.toast(`Таке ім'я вже є у світі, тож ти тут «${hello.yourName}»`, 'gold');
-if (mode === 'play' && !hello && !slot.demo && sessionStorage[HOSTING] === slot.id) startHosting(true); // the page was reloaded while friends were here
+if (mode === 'play' && !hello && !slot.demo && slot.coopCode) startHosting(true); // friends have been here before: open the room by itself
 window.NET = NET;
 window.game = { game, world, scene, camera, renderer, post, applyQuality, U, AU };
 frame();

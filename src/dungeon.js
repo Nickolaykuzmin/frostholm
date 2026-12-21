@@ -38,7 +38,7 @@ export function makeChest(fancy) {
 }
 export function openChestAnim(g) { if (g?.userData.lid) g.userData.lid.rotation.x = -1.1; }
 
-function makeRuin(rng) {
+function makeRuin(rng, ground) {
   const g = new THREE.Group();
   const n = 7;
   for (let i = 0; i < n; i++) {
@@ -48,6 +48,17 @@ function makeRuin(rng) {
     if (rng() < .4) bx(g, .7, .5, .7, MAT.stone2, Math.cos(a) * (r + 1), .2, Math.sin(a) * (r + 1), rng());
   }
   bx(g, 3.2, .25, 2.4, MAT.stone2, 0, .05, 0);
+  if (ground) { // what is left of the outer hall: broken walls, two gateways and fallen columns
+    const stone = () => rng() < .35 ? MAT.moss : MAT.stone, at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2, [x, z] = at(a, 9.5), y = ground(x, z), ry = -a + Math.PI / 2;
+      if (i % 6 === 0) { // gateway
+        for (const s of [-1, 1]) { const [px, pz] = [x - Math.sin(a) * s * 1.5, z + Math.cos(a) * s * 1.5]; bx(g, .8, 4.2, .8, stone(), px, ground(px, pz) + 1.7, pz, ry); }
+        bx(g, 4.2, .6, .9, MAT.stone2, x, y + 4, z, ry);
+      } else if (rng() < .75) { const h = .8 + rng() * 2; bx(g, 3 + rng(), h + .8, .7, stone(), x, y + h / 2 - .4, z, ry); if (rng() < .5) bx(g, 1.2, h + 2, .7, stone(), x, y + h / 2 + .2, z, ry); }
+      else { const c = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, 3.2, 8), MAT.stone2); c.position.set(x, y + .3, z); c.rotation.set(0, rng() * 3, Math.PI / 2); c.castShadow = c.receiveShadow = true; g.add(c); }
+    }
+  }
   return g;
 }
 function makeEntrance(tier) {
@@ -87,8 +98,8 @@ export function generateSites(world, seed) {
   sites.forEach((s, i) => { s.id = (s.kind === 'ruin' ? 'r' : 'd') + i; s.tier = s.biome + 1; });
   return sites;
 }
-export function buildSiteMesh(site, rng) {
-  if (site.kind === 'ruin') { const g = makeRuin(rng); const c = makeChest(false); c.position.set(0, .18, 0); g.add(c); g.userData.chest = c; return g; }
+export function buildSiteMesh(site, rng, ground) {
+  if (site.kind === 'ruin') { const g = makeRuin(rng, ground); const c = makeChest(false); c.position.set(0, .18, 0); g.add(c); g.userData.chest = c; return g; }
   return makeEntrance(site.tier);
 }
 

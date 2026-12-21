@@ -405,9 +405,10 @@ export function createGame(ctx) {
   const islands = createIslands(world, slot.seed, scene);
   const islandSites = islands.flatMap((isl, k) => (islands.siteSpots[k] || []).map((p, j) => ({ id: (j ? 'd' : 'r') + (900 + k * 10 + j), kind: j ? 'dungeon' : 'ruin', biome: isl.biome, tier: isl.tier, x: p.x, z: p.z, y: p.y })));
   const sites = [...generateSites(world, slot.seed), ...islandSites].map(sv => {
-    const g = buildSiteMesh(sv, mulberry(sv.x * 13 + sv.z * 7 | 0)); g.position.set(sv.x, sv.y - .05, sv.z); scene.add(g);
+    const wide = sv.kind === 'ruin' && !(slot.builds || []).some(b => Math.hypot(b.x - sv.x, b.z - sv.z) < 14); // don't push stones into somebody's house
+    const g = buildSiteMesh(sv, mulberry(sv.x * 13 + sv.z * 7 | 0), wide && ((x, z) => world.groundY(sv.x + x, sv.z + z) - sv.y)); g.position.set(sv.x, sv.y - .05, sv.z); scene.add(g);
     if (sv.kind === 'ruin' && st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length) openChestAnim(g.userData.chest);
-    for (const r of world.query(sv.x, sv.z + (sv.kind === 'dungeon' ? -1 : 0), sv.kind === 'dungeon' ? 10 : 7.5, [])) if (!RES[r.kind].pickup) world.hideRes(r); // clear trees/rocks off the site
+    for (const r of world.query(sv.x, sv.z + (sv.kind === 'dungeon' ? -1 : 0), sv.kind === 'dungeon' ? 10 : wide ? 12 : 7.5, [])) if (!RES[r.kind].pickup) world.hideRes(r); // clear trees/rocks off the site
     world.clearGrass(sv.x, sv.z, sv.kind === 'dungeon' ? 2 : 1.5);
     return { ...sv, g };
   });
@@ -594,9 +595,9 @@ export function createGame(ctx) {
 
   // ---------- enemies ----------
   // How much stronger foes are than their base stats. Only the place matters, never the day, the bosses or the barrows cleared:
-  // the biome's tier and the distance from the starting shore. 0 at home, .5 (HP x1.5, damage x1.2) at most.
+  // the biome's tier and the distance from the starting shore. 0 at home, .68 (HP x1.7, damage x1.3) at most.
   function threat(x, z) {
-    return .05 * (BIOMES[world.biomeAt(x, z)].tier - 1) + .3 * clamp((Math.hypot(x, z) - 150) / 550, 0, 1);
+    return .07 * (BIOMES[world.biomeAt(x, z)].tier - 1) + .4 * clamp((Math.hypot(x, z) - 150) / 550, 0, 1);
   }
   function spawnEnemy(type, x, z, o = {}) {
     const def = ENEMIES[type];
@@ -687,7 +688,7 @@ export function createGame(ctx) {
     // player with nothing to fight or loot from.
     let near = 0; for (const e of enemies) if (!e.bossDef && !e.tame && !e.trader && (e.aggro || e.def.beh === 'hostile') && e.g.position.distanceTo(C.pos) < 85) near++;
     const night = isNight();
-    const maxN = 2 + Math.ceil(BIOMES[Cb].tier / 2) + (night ? 2 : 0) + (diff.stars > .15 ? 1 : 0) + (st.blood ? 3 : 0);
+    const maxN = 3 + Math.ceil(BIOMES[Cb].tier / 2) + (night ? 2 : 0) + (diff.stars > .15 ? 1 : 0) + (st.blood ? 3 : 0);
     if (near >= maxN) return;
     for (let k = 0; k < 8; k++) {
       const a = Math.random() * 6.28, d = rand(55, 80), x = C.pos.x + Math.sin(a) * d, z = C.pos.z + Math.cos(a) * d;
@@ -2004,7 +2005,8 @@ export function createGame(ctx) {
   function makeCampVisual(x, z) {
     const g = new THREE.Group(); g.position.set(x, world.groundY(x, z), z); scene.add(g);
     const tentM = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 1, flatShading: true });
-    for (const [dx, dz] of [[-3, 0], [3, 1]]) { const t = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 4), tentM); t.position.set(dx, 1.3, dz); t.castShadow = true; g.add(t); }
+    for (const [dx, dz] of [[-3, 0], [3, 1], [-5, 5.5], [5.5, 6]]) { const t = new THREE.Mesh(new THREE.ConeGeometry(1.8, 2.6, 4), tentM); t.position.set(dx, world.groundY(x + dx, z + dz) - g.position.y + 1.2, dz); t.castShadow = true; g.add(t); }
+    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283; if (Math.abs(a - 1.57) < .35) continue; const px = Math.cos(a) * 9, pz = Math.sin(a) * 9, s = new THREE.Mesh(new THREE.ConeGeometry(.16, 1.9, 5), tentM); s.position.set(px, world.groundY(x + px, z + pz) - g.position.y + .75, pz); s.castShadow = true; g.add(s); } // a ring of stakes with a way in
     const chest = makeChest(true); chest.position.set(0, 0, -2.5); g.add(chest);
     const fireM = new THREE.Mesh(new THREE.ConeGeometry(.3, .8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a2a).multiplyScalar(5) })); fireM.position.set(0, .4, 1); g.add(fireM);
     return { g, chest };
@@ -2058,10 +2060,10 @@ export function createGame(ctx) {
       ruinGuardSpawned.add(sv.id);
       const foes = (SPAWNS[sv.biome] || []).filter(([t]) => ENEMIES[t]?.beh === 'hostile').map(([t]) => t);
       if (!foes.length) foes.push('boar');
-      const count = 2 + (sv.tier >= 4 ? 1 : 0);
+      const count = sv.id === 'r0' ? 2 : 3 + (sv.tier >= 3 ? 1 : 0); // r0 is the first ruin a new player meets
       for (let k = 0; k < count; k++) {
         const a = k / count * Math.PI * 2 + .4;
-        const e = spawnEnemy(pick(foes), sv.x + Math.cos(a) * (4.5 + k % 2), sv.z + Math.sin(a) * (4.5 + k % 2), { stars: sv.tier >= 3 && k === 0 ? 1 : 0 });
+        const e = spawnEnemy(pick(foes), sv.x + Math.cos(a) * (6 + k % 2), sv.z + Math.sin(a) * (6 + k % 2), { stars: sv.tier >= 3 && k === 0 ? 1 : 0 });
         e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
       }
       UI.toast('⚔️ Вороги охороняють скарб у руїнах', 'gold');
@@ -2092,6 +2094,7 @@ export function createGame(ctx) {
       const h = world.groundY(x, z); if (h < 1.5 || world.slopeAt(x, z) > .4) continue;
       if (sameBiome && world.biomeAt(x, z) !== P.biome) continue;
       if (builder.pieces.some(q => Math.hypot(q.x - x, q.z - z) < 25)) continue;
+      if (sites.some(q => Math.hypot(q.x - x, q.z - z) < 24)) continue; // not on top of ruins and barrows
       return { x, z, y: h };
     }
     return null;
@@ -2108,8 +2111,8 @@ export function createGame(ctx) {
     const { g, chest: ch } = makeCampVisual(s.x, s.z);
     const tier = BIOMES[P.biome].tier, ev = { kind: 'camp', x: s.x, z: s.z, g, chest: ch, tier, items: null, done: false, id: 'camp' + Math.floor(Math.random() * 1e6) };
     const foes = SPAWNS[P.biome].filter(([t]) => ENEMIES[t].beh === 'hostile').map(([t]) => t); if (!foes.length) foes.push('boar');
-    const n = 3 + Math.floor(tier / 2);
-    for (let i = 0; i < n; i++) { const a = i / n * 6.28, e = spawnEnemy(pick(foes), s.x + Math.cos(a) * 4, s.z + Math.sin(a) * 4, { stars: Math.random() < .3 ? 1 : 0 }); e.camp = ev.id; e.aggro = false; }
+    const n = 4 + Math.floor(tier / 2);
+    for (let i = 0; i < n; i++) { const a = i / n * 6.28, e = spawnEnemy(pick(foes), s.x + Math.cos(a) * 6, s.z + Math.sin(a) * 6, { stars: Math.random() < .3 ? 1 : 0 }); e.camp = ev.id; e.aggro = false; }
     events.push(ev); tell('camp');
     UI.toast('⚔️ Розвідка: неподалік табір ворогів зі скарбом — позначено ⚔️', 'gold');
   }

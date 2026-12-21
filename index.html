@@ -254,7 +254,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 </style>
 </head>
 <body>
-<div id="loading"><div class="logo">FROSTHOLM</div><div class="lt dim">Завантаження…</div><div class="lbar"><i></i></div></div>
+<div id="loading"><div class="logo">FROSTHOLM</div><div class="lt dim">Завантаження…</div><div class="lbar"><i></i></div><div id="joinWait" style="display:none;gap:10px"><button id="joinSolo">Грати поки самому</button><button id="joinMenu">У меню</button></div></div>
 <div id="fps"></div>
 <div id="toasts"></div>
 <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="200" placeholder="Повідомлення… (Enter — надіслати, Esc — закрити)" autocomplete="off"></div>
@@ -351,7 +351,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 </div>
 <div id="join" class="panel"><div class="glass"><button class="close">✕</button>
   <h2>🤝 Приєднатися до друга</h2>
-  <div class="dim">Друг запускає свій світ, натискає Esc → «Запросити друга» і каже тобі код.</div>
+  <div class="dim">Друг запускає свій світ, натискає Esc → «Запросити друга» і каже тобі код. Код потрібен лише раз: далі заходитимеш однією кнопкою.</div>
   <label>Твоє ім'я</label><input type="text" id="joinName" maxlength="20" placeholder="Вікінг">
   <label>Код світу</label><input type="text" id="joinCode" maxlength="4" placeholder="K7P2" style="text-transform:uppercase;font-size:22px;letter-spacing:6px;text-align:center">
   <div class="row"><button class="primary" id="btnJoinGo">Приєднатися</button></div>

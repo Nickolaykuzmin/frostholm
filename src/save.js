@@ -10,7 +10,7 @@ export function saveSlot(state) {
   state.updated = Date.now();
   localStorage.setItem(SLOT(state.id), JSON.stringify(state));
   const list = listSlots().filter(s => s.id !== state.id);
-  list.push({ id: state.id, name: state.name, seed: state.seed, diff: state.diff, day: state.day, bosses: (state.bosses || []).length, created: state.created, updated: state.updated, playTime: state.playTime || 0 });
+  list.push({ id: state.id, name: state.name, seed: state.seed, diff: state.diff, day: state.day, bosses: (state.bosses || []).length, created: state.created, updated: state.updated, playTime: state.playTime || 0, join: state.join });
   writeIndex(list);
 }
 export function deleteSlot(id) { localStorage.removeItem(SLOT(id)); writeIndex(listSlots().filter(s => s.id !== id)); }
@@ -36,6 +36,7 @@ export function importFile(file) {
       throw new Error('Файл пошкоджений або має непідтримуваний формат збереження');
     s.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     s.name = (s.name || 'Світ') + ' (імпорт)';
+    delete s.coopCode; delete s.join; // a copy must not take over the original's room
     saveSlot(s);
     return s;
   });
