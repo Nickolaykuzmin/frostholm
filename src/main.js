@@ -102,7 +102,7 @@ NET.net.onChat = (who, text, color) => {
 // shared world: the game sends world changes through these
 function wireNet() {
   const N = game.net; N.role = NET.net.role;
-  Object.assign(N, { send: NET.sendWorld, host: NET.sendHost, guests: NET.sendGuests, to: NET.sendTo, players: NET.players, hostSpace: NET.hostSpace });
+  Object.assign(N, { send: NET.sendWorld, host: NET.sendHost, guests: NET.sendGuests, to: NET.sendTo, players: NET.players, myId: () => NET.net.myId, myName: () => NET.net.name, hostSpace: NET.hostSpace });
   game.netPrime(); NET.setReady();
 }
 NET.net.onWorld = (m, from) => game.onNet(m, from);
@@ -122,7 +122,7 @@ NET.net.onEvent = (ev, name, back) => {
 function unfreeze() { game.net.frozen = false; $('#coopLost').style.display = 'none'; game.setPaused(panel === 'pause' && !NET.net.active); game.P.iframes = Math.max(game.P.iframes, 3); }
 $('#coopSolo').onclick = () => NET.goSolo();
 // friends' characters are saved inside the host's world
-const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'story', 'storyIntro', 'rested', 'foodlessT', 'powerCd', 'upg', 'flags', 'daily', 'cleared', 'sitesSeen', 'islSeen', 'islVisited', 'explored', 'spawn', 'graves', 'discovered', 'stats', 'ach'];
+const PROG_KEYS = ['player', 'inv', 'owned', 'equip', 'foods', 'skills', 'hero', 'talents', 'powers', 'activePower', 'tips', 'quest', 'story', 'storyIntro', 'rested', 'foodlessT', 'powerCd', 'upg', 'flags', 'daily', 'cleared', 'sitesSeen', 'islSeen', 'islVisited', 'explored', 'spawn', 'graves', 'discovered', 'stats', 'ach', 'pets'];
 NET.net.onProgress = (name, data) => { if (!data || typeof data !== 'object') return; (slot.coopGuests ||= {})[name] = Object.fromEntries(PROG_KEYS.filter(k => k in data).map(k => [k, data[k]])); slot.coopGuests[name].at = Date.now(); };
 function pushProgress() { if (NET.net.role === 'guest' && !NET.net.lost && !game.st.dead) { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }
 setInterval(pushProgress, 15000);

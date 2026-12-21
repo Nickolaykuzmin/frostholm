@@ -10,7 +10,7 @@ const SILENCE = 12000;       // no data for this long = the connection is gone
 const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the world stands still meanwhile
 const LOADING = 90000;       // a friend who has just joined is still generating the world
 const RETRY_FOR = 120000;    // how long a guest tries to come back
-const VOLATILE = new Set(['s', 'en', 'coopworld', 'boat']); // only the newest one matters: skipped when the channel is clogged
+const VOLATILE = new Set(['s', 'en', 'coopworld', 'boat', 'pets']); // only the newest one matters: skipped when the channel is clogged
 let PeerCls = null;
 async function loadPeer() {
   if (!PeerCls) PeerCls = (await import('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm')).Peer;
@@ -247,7 +247,7 @@ export function sendHost(msg) { if (net.role !== 'guest') return; msg.rq = 1; se
 export function sendTo(id, msg) { const c = net.conns.get(id); if (c?.open) { msg.to = id; c.send(msg); } }
 export function sendGuests(msg) { if (net.role === 'host') { msg.to = '*'; send(msg); } }
 // players the host's enemies can target
-export function players() { return [...net.remotes.values()].filter(r => r.seen).map(r => ({ id: r.id, name: r.name, pos: r.target, vel: r.vel, space: r.space, blocking: r.p.blocking, dead: r.dead })); }
+export function players() { return [...net.remotes.values()].filter(r => r.seen).map(r => ({ id: r.id, name: r.name, pos: r.target, vel: r.vel, space: r.space, blocking: r.p.blocking, dead: r.dead, model: r.model, light: !!r.eq?.light })); }
 export function hostSpace() { if (net.role !== 'guest') return null; const r = net.remotes.get(net.hostId); return r ? r.space : 'surface'; }
 // guest -> host: my character's progress, stored in the host's world save
 export function sendProgress(data) { if (net.role === 'guest') send({ t: 'prog', data }); }

@@ -1,6 +1,6 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
-import { ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { gearOf, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, pieceThumb } from './build.js';
@@ -118,7 +118,25 @@ export function createGame(ctx) {
   };
   const tell = (k, a) => { if (NW.role === 'host') NW.guests({ t: 'note', k, a }); };
   const setItems = (dst, src) => { for (const k in dst) delete dst[k]; return Object.assign(dst, src || {}); }; // keep the same object: a chest window may be showing it
-  const giveLoot = items => { for (const k in items || {}) { if (ITEMS[k]) give(k, items[k]); else if (EQUIP[k]) { if (st.owned.has(k)) give('wood', 2, true); else { st.owned.add(k); UI.toast(`Нове спорядження: ${EQUIP[k].i} ${EQUIP[k].n}`, 'gold'); } } } UI.markDirty(); };
+  const giveLoot = items => { for (const k in items || {}) { if (ITEMS[k]) give(k, items[k]); else if (gearOf(k)) { if (gearBlock(k)) give('wood', 2, true); else gainGear(k); } } UI.markDirty(); };
+  // ---- gear can change hands through a chest; its improvements travel with it ----
+  const gotGear = new Set(); // taken from a chest just now: the host may still say that a friend was first
+  function gearBlock(key) { // why this gear can't be taken (null = it can)
+    const { id } = gearOf(key); if (st.owned.has(id)) return `У тебе вже є: ${EQUIP[id].n}`;
+    const L = lineOf(id), better = L && L.line.ids.slice(L.tier + 1).find(x => st.owned.has(x));
+    return better ? `У тебе вже є кращий предмет: ${EQUIP[better].n}` : null;
+  }
+  function gainGear(key) {
+    const { id, L, def } = gearOf(key); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id];
+    normalizeLines(); dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}`, 'gold');
+  }
+  function loseGear(id) {
+    const def = EQUIP[id]; st.owned.delete(id);
+    for (const x of lineOf(id)?.line.ids || [id]) delete st.upg[x];
+    if (st.equip[def.slot] === id) st.equip[def.slot] = def.slot === 'weapon' ? 'fists' : null;
+    if (st.equip.weapon === 'fists' && def.slot === 'weapon') st.equip.weapon = hotbar()[0] || 'fists';
+    dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
+  }
   const LOCAL = { local: true, get pos() { return P.pos; }, get vel() { return P.vel; }, get blocking() { return P.blocking; }, get dead() { return st.dead; } };
   function targets() { if (NW.role !== 'host') return [LOCAL]; const sp = mySpace(); return [LOCAL, ...NW.players().filter(r => r.space === sp)]; }
   function pickTarget(e) {
@@ -159,6 +177,33 @@ export function createGame(ctx) {
     animateCreature(e.g, dt, e.rsp || 0, e.ratk || 0, clock);
     if (e.def.shape === 'serpent') { e.trail.unshift(p.clone()); if (e.trail.length > 70) e.trail.pop(); updateSerpentTrail(e.g, e.trail); }
     if (e.bossDef) UI.bossBar(e.def.n, e.hp / e.maxHp);
+  }
+  // ---- friends' pets: every guest runs their own pets and shows them to everybody (the host's pets travel with the enemies) ----
+  const petGhosts = new Map();
+  let petT = 0;
+  const dropGhost = k => { const p = petGhosts.get(k); if (p) scene.remove(p.g); petGhosts.delete(k); };
+  function onPets(m) {
+    const seen = new Set(), now = performance.now();
+    for (const [nid, type, x, y, z, ry, hpf, sp, atk, size, name] of m.l) {
+      const def = ENEMIES[type]; if (!def) continue;
+      const k = `${m.o}:${nid}`; seen.add(k);
+      let p = petGhosts.get(k);
+      if (!p) { p = { g: makeCreature(def, size), track: new Track(230) }; p.g.position.set(x, y, z); scene.add(p.g); petGhosts.set(k, p); }
+      p.track.push(m.ts, x, y, z, ry); Object.assign(p, { owner: m.o, who: m.n, def, size, name, hp: hpf, speed: sp, atk, sp: m.sp, seenAt: now });
+    }
+    for (const [k, p] of [...petGhosts]) if (p.owner === m.o && !seen.has(k)) dropGhost(k);
+  }
+  function petsTick(dt) {
+    for (const [k, p] of [...petGhosts]) {
+      if (!NW.role || performance.now() - p.seenAt > 5000) { dropGhost(k); continue; }
+      p.g.visible = p.sp === mySpace(); p.track.sample(p.g.position, p.g); animateCreature(p.g, dt, p.speed, p.atk, clock);
+    }
+    if (NW.role !== 'guest' || (petT -= dt) > 0) return;
+    petT = .15;
+    const mine = enemies.filter(e => e.tame && !e.remote);
+    if (!mine.length && !petsTick.sent) return;
+    petsTick.sent = mine.length > 0; // one last empty list when the pet is gone
+    NW.send({ t: 'pets', o: NW.myId(), n: NW.myName(), sp: mySpace(), ts: Math.round(performance.now()), l: mine.map(e => { const q = e.g.position; return [e.nid, e.type, +q.x.toFixed(2), +q.y.toFixed(2), +q.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), +(e.netSp || 0).toFixed(1), +(e.netAtk || 0).toFixed(2), +e.size.toFixed(2), e.petName]; }) });
   }
   function dropReplica(nid, died) {
     const e = replicas.get(nid); if (!e) return; replicas.delete(nid);
@@ -203,7 +248,7 @@ export function createGame(ctx) {
     if (!Object.keys(late).length) return;
     if (NW.role === 'host') NW.to(from, { t: 'undo', items: late }); else undoItems(late);
   }
-  function undoItems(items) { for (const k in items) if (ITEMS[k]) st.inv[k] = Math.max(0, (st.inv[k] || 0) - items[k]); UI.toast('🤝 Друг забрав це на мить раніше', 'dim'); UI.markDirty(); }
+  function undoItems(items) { for (const k in items) if (gotGear.delete(k)) loseGear(gearOf(k).id); else if (ITEMS[k]) st.inv[k] = Math.max(0, (st.inv[k] || 0) - items[k]); UI.toast('🤝 Друг забрав це на мить раніше', 'dim'); UI.markDirty(); }
   // a resource was gathered: guests report what they got, so the host can cancel a double pick
   const claimed = new Set();
   function gather(key, items) { for (const k in items) give(k, items[k]); if (NW.role === 'guest') NW.host({ t: 'claim', key, items }); }
@@ -288,6 +333,7 @@ export function createGame(ctx) {
         case 'gift': giveLoot(m.items); if (m.xp) heroXp(m.xp); if (m.camp) { st.stats.camps++; UI.banner('✔ Табір зачищено', 'Скарб твій!', '#7fe08a'); } if (m.why) UI.toast(m.why === 'boss' ? 'Бос уже пробуджений — підношення повернуто' : `Спершу переможи охорону табору (лишилось ${+m.n || 0})`); break;
         // host -> guest
         case 'en': onEnemies(m); break;
+        case 'pets': onPets(m); break;
         case 'edie': dropReplica(m.nid, true); break;
         case 'hurt': hurt(m.amount, m.sx != null ? { x: m.sx, z: m.sz } : null, { melee: m.melee, poison: m.poison, slow: m.slow, fire: m.fire, enemy: replicas.get(m.nid) }); break;
         case 'proj': if (m.sp === mySpace()) shoot(new V3(...m.f), new V3(...m.to), { ...m.o, dmg: 0, visual: true }); break;
@@ -399,7 +445,7 @@ export function createGame(ctx) {
   const lvlOf = id => st.upg[id] || 0;
   const weapon = () => { const b = EQUIP[st.equip.weapon] || EQUIP.fists, L = lvlOf(st.equip.weapon); return L ? { ...b, dmg: Math.round(b.dmg * (1 + .18 * L)), chop: b.chop > 1 ? b.chop + L * .5 : b.chop } : b; };
   const armorOf = () => (st.equip.armor ? EQUIP[st.equip.armor].armor + .04 * lvlOf(st.equip.armor) : 0) + (EQUIP[st.equip.cloak]?.armor || 0);
-  const blockOf = () => st.equip.shield ? Math.min(.95, EQUIP[st.equip.shield].block + .05 * lvlOf(st.equip.shield)) : .3;
+  const blockOf = () => st.equip.shield && !st.equip.light ? Math.min(.95, EQUIP[st.equip.shield].block + .05 * lvlOf(st.equip.shield)) : .3;
   // gear lines: one item per line, re-forged to the next tier; keep only the best of each line
   function normalizeLines() {
     for (const k in LINES) {
@@ -415,7 +461,7 @@ export function createGame(ctx) {
     return { name: L.line.n, tier: L.tier + 1, of: L.line.ids.length, what: L.line.what?.[L.tier], next: nextId ? { id: nextId, n: EQUIP[nextId].n, cost: r?.cost, station: r?.station, what: L.line.what?.[L.tier + 1], ok: r && hasStation(r.station) && canPay(r.cost) } : null };
   }
   function upgInfo(id) {
-    const e = EQUIP[id]; if (!e || id === 'fists') return null;
+    const e = EQUIP[id]; if (!e || id === 'fists' || e.slot === 'light') return null;
     const L = lvlOf(id); if (L >= 3) return { L, max: true };
     const r = RECIPES.find(x => x.id === id);
     const cost = {}; const base = r ? r.cost : { iron: 3, coin: 20 };
@@ -1030,6 +1076,7 @@ export function createGame(ctx) {
       const L = lineOf(id), prev = L && L.line.ids.slice(0, L.tier).find(x => st.owned.has(x));
       st.owned.add(id); const e = EQUIP[id];
       if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = id;
+      if (e.slot === 'shield') st.equip.light = null; if (e.slot === 'light') UI.guide('Ліхтар у лівій руці, зброя — у правій. L — увімкнути або сховати. Поки він світить, щит за спиною: блок слабший.');
       normalizeLines();
       dressPlayer(P.obj, st.equip, EQUIP); UI.toast(prev ? `⬆ Перековано: ${EQUIP[prev].n} → ${e.i} ${e.n}` : `Створено: ${e.i} ${e.n}`, 'gold');
     }
@@ -1037,10 +1084,16 @@ export function createGame(ctx) {
   }
   function equip(id) {
     const e = EQUIP[id]; if (!e || !st.owned.has(id)) return;
-    if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = st.equip[e.slot] === id ? null : id;
+    // clicking the shield that is put away behind the lantern takes it back into the hand
+    if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = st.equip[e.slot] === id && !(e.slot === 'shield' && st.equip.light) ? null : id;
+    if (e.slot === 'shield') st.equip.light = null;
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
   }
   // hotbar: one slot per kind (weapon, axe, pickaxe, bow, rod) — the equipped one, else the best you own
+  function toggleLamp() {
+    if (!st.owned.has('lamp')) return UI.toast('Немає ліхтаря 🏮: створи його на верстаку (Tab)');
+    equip('lamp'); AU.sfx('clink', { vol: .4, pitch: 1.5 });
+  }
   const hotbar = () => ['melee', 'axe', 'pick', 'bow', 'rod'].map(c => {
     const own = [...st.owned].filter(w => EQUIP[w]?.slot === 'weapon' && wcat(EQUIP[w]) === c);
     if (!own.length) return null;
@@ -1169,6 +1222,7 @@ export function createGame(ctx) {
   function demolishAll() {
     const p = builder.pieceAt(camera, P); if (!p) return UI.toast('Наведи приціл на будову');
     const all = builder.structureOf(p), back = {};
+    if (all.some(hasGear)) return UI.toast('У скрині цієї будови лежить спорядження: спершу забери його');
     for (const q of all) { const d = PIECES.find(x => x.id === q.id); for (const k in d.cost) back[k] = (back[k] || 0) + d.cost[k]; if (q.items) for (const k in q.items) back[k] = (back[k] || 0) + q.items[k]; builder.remove(q); burst(new V3(q.x, q.y + 1, q.z), 0x7d5530, 4, 4); }
     for (const k in back) if (ITEMS[k]) give(k, back[k], true);
     AU.sfx('collapse'); UI.toast(`🏚️ Знесено будову: ${all.length} дет. Повернено ${costStr(Object.fromEntries(Object.entries(back).filter(([k]) => ITEMS[k])))}`, 'gold');
@@ -1236,8 +1290,10 @@ export function createGame(ctx) {
       }
     }
   }
+  const hasGear = p => Object.keys(p.items || {}).some(k => gearOf(k));
   function demolish() {
     const p = builder.pieceAt(camera, P); if (!p) return;
+    if (hasGear(p)) return UI.toast('У скрині лежить спорядження: спершу забери його');
     const def = PIECES.find(d => d.id === p.id);
     builder.remove(p); for (const k in def.cost) give(k, def.cost[k], true); if (p.items) giveLoot(p.items); AU.sfx('place', { pitch: .7 });
     UI.toast(`Розібрано: ${def.n} (ресурси повернено)`);
@@ -1273,6 +1329,7 @@ export function createGame(ctx) {
     if (e.code === 'KeyT' && st.buildMode) repair();
     if (e.code === 'KeyE') { const it = findInteract(); if (it) it.act(); }
     if (e.code === 'KeyF') eat();
+    if (e.code === 'KeyL' && !e.repeat) toggleLamp();
     if (e.code === 'KeyQ' && !st.buildMode) usePower();
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = +e.code.slice(5), n = d === 0 ? 9 : d - 1;
@@ -1445,6 +1502,8 @@ export function createGame(ctx) {
     if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: 0xffc35a, i: 8, r: 10 });
     if (D) { src.length = 0; for (const t of D.torches) src.push({ x: t.x, y: t.y, z: t.z, c: t.c || 0xff8a3a, i: 16, r: 15, flick: true }); }
     for (const gr of graveObjs) src.push({ x: gr.position.x, y: gr.position.y + 1.2, z: gr.position.z, c: 0x9fd8ff, i: 6, r: 8 });
+    // friends' hand lanterns move with them
+    if (NW.role) for (const r of NW.players()) if (r.light && r.model.visible) { const q = r.model.position; src.push({ x: q.x, y: q.y + 3, z: q.z, c: 0xffc070, i: 18, r: 18, flick: true, follow: q }); }
     src.forEach(s => s.d = Math.hypot(s.x - P.pos.x, s.z - P.pos.z));
     src.sort((a, b) => a.d - b.d);
     lightPool.forEach((l, i) => { const s = src[i]; if (!s || s.d > 70) { l.intensity = 0; return; } l.position.set(s.x, s.y, s.z); l.color.setHex(s.c); l.distance = s.r; l.userData = s; });
@@ -1578,6 +1637,7 @@ export function createGame(ctx) {
     for (const c of comps) m.push({ x: c.pos.x, z: c.pos.z, icon: '🧔', label: c.name, small: true });
     for (const gr of st.compGraves) m.push({ x: gr.x, z: gr.z, icon: '🪦', label: `Могила: ${gr.name}`, compass: true, color: '#c9c9c9' });
     for (const e of enemies) if (e.tame) m.push({ x: e.g.position.x, z: e.g.position.z, icon: e.def.shape === 'wolf' ? '🐺' : '🐗', label: e.petName, small: true });
+    for (const p of petGhosts.values()) if (p.sp === mySpace()) m.push({ x: p.g.position.x, z: p.g.position.z, icon: p.def.shape === 'wolf' ? '🐺' : '🐗', label: p.name, small: true });
     if (st.waypoint) m.push({ x: st.waypoint.x, z: st.waypoint.z, icon: '📍', label: 'Твоя мітка', compass: true, target: true, color: '#ff6a5a' });
     for (const a of altars) if (st.discovered.has(a.boss) && !st.bosses.has(a.boss)) m.push({ x: a.x, z: a.z, icon: '', compass: false, label: '' });
     return m;
@@ -1631,11 +1691,23 @@ export function createGame(ctx) {
       title, items, inv: st.inv,
       take: k => {
         const n = items[k]; if (!n) return;
-        if (!ITEMS[k] && EQUIP[k]) { if (!st.owned.has(k)) { st.owned.add(k); UI.toast(`Нове спорядження: ${EQUIP[k].i} ${EQUIP[k].n}`, 'gold'); } else give('wood', 2, true); }
-        else st.inv[k] = (st.inv[k] || 0) + n;
-        delete items[k]; pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
+        if (gearOf(k)) {
+          const no = gearBlock(k);
+          if (no && piece) return UI.toast(no); // somebody's gear stays in our own chest; found loot turns into wood
+          if (no) give('wood', 2, true); else { gainGear(k); gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); }
+          if (n > 1) items[k] = n - 1; else delete items[k];
+        } else { st.inv[k] = (st.inv[k] || 0) + n; delete items[k]; }
+         pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
       capacity: { slots: CHEST_SLOTS, stack: CHEST_STACK },
+      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), on: st.equip[EQUIP[id].slot] === id })) : null,
+      putGear: id => {
+        if (!st.owned.has(id) || id === 'fists') return;
+        const L = lvlOf(id), key = L ? `${id}+${L}` : id;
+        if (!chestRoom(items, key)) return UI.toast('Скриня заповнена: забери предмети або звільни комірку');
+        items[key] = (items[key] || 0) + 1; loseGear(id); pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 });
+        UI.toast(`У скрині: ${EQUIP[id].i} ${EQUIP[id].n}${L ? ' +' + L : ''}`);
+      },
       piece, sort: () => { const o = Object.fromEntries(Object.entries(items).sort((a, b) => (ITEMS[a[0]]?.n || a[0]).localeCompare(ITEMS[b[0]]?.n || b[0]))); for (const k in items) delete items[k]; Object.assign(items, o); pieceT = 0; },
       stack: () => { for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0) { const n = Math.min(st.inv[k], chestRoom(items, k)); if (n) { items[k] = (items[k] || 0) + n; st.inv[k] -= n; } } pieceT = 0; UI.markDirty(); },
       put: k => { const n = Math.min(st.inv[k] || 0, chestRoom(items, k)); if (!n) { UI.toast(Object.keys(items).length >= CHEST_SLOTS && !items[k] ? 'Скриня заповнена: забери предмети або звільни комірку' : 'У цій стопці вже максимум 99'); return; } items[k] = (items[k] || 0) + n; st.inv[k] -= n; pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
@@ -2539,7 +2611,7 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt);
+    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt);
     safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt);
     if (raid && raid.waves > 0) { raid.nextWave -= dt; if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); }
@@ -2656,7 +2728,13 @@ export function createGame(ctx) {
     U.uPlayer.value.copy(P.pos);
     const indoor = !D && builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z);
     lampK += ((indoor ? 1 : isNight() && !D ? .35 : 0) - lampK) * Math.min(1, dt * 3);
-    lamp.intensity = lampK * 9; lamp.position.set(P.pos.x, P.pos.y + 2.1, P.pos.z);
+    const lit = !!st.equip.light && !st.dead; // the hand lantern: brighter, wider and in front of the hero
+    lamp.distance = lit ? 24 : 9; lamp.decay = lit ? 1.15 : 1.6; lamp.intensity = lit ? 12 * (.94 + Math.sin(clock * 13) * .04 + Math.sin(clock * 29) * .02) : lampK * 9;
+    if (lit) { // ahead of the hero, unless that is inside a barrow wall
+      const lx = P.pos.x + Math.sin(P.facing) * 1.5 - Math.cos(P.facing) * .5, lz = P.pos.z + Math.cos(P.facing) * 1.5 + Math.sin(P.facing) * .5, bad = D && D.blocked(lx, lz, .3);
+      lamp.position.set(bad ? P.pos.x : lx, P.pos.y + (bad ? 3.2 : 2.6), bad ? P.pos.z : lz);
+    }
+    else lamp.position.set(P.pos.x, P.pos.y + 2.1, P.pos.z);
     grassRef.mesh.userData.uniforms.uCenter.value.set(P.pos.x, P.pos.z);
     updateEnv(dt);
     // falling trees
@@ -2672,7 +2750,7 @@ export function createGame(ctx) {
     for (let i = telegraphs.length - 1; i >= 0; i--) { const t = telegraphs[i]; t.time -= dt; t.disc.scale.setScalar(Math.max(.001, 1 - t.time / t.max)); if (t.time <= 0) { scene.remove(t.g); telegraphs.splice(i, 1); } }
     // flames & pooled lights flicker
     for (const p of builder.pieces) if (p.g.userData.flames) { const n = .85 + Math.sin(clock * 17 + p.x) * .08 + Math.sin(clock * 29 + p.z) * .07; p.g.userData.flames.forEach((f, i) => { f.scale.set(1, i ? 2 - n : n * 1.1, 1); f.rotation.y += dt * 2; }); }
-    for (const l of lightPool) { const s = l.userData; if (s && s.i) l.intensity = s.i * (s.flick ? .85 + Math.sin(clock * 17 + s.x) * .1 + Math.sin(clock * 31) * .07 : 1) * (s.d > 50 ? Math.max(0, (70 - s.d) / 20) : 1); }
+    for (const l of lightPool) { const s = l.userData; if (s?.follow && l.intensity) l.position.set(s.follow.x, s.follow.y + 3, s.follow.z); if (s && s.i) l.intensity = s.i * (s.flick ? .85 + Math.sin(clock * 17 + s.x) * .1 + Math.sin(clock * 31) * .07 : 1) * (s.d > 50 ? Math.max(0, (70 - s.d) / 20) : 1); }
     for (const a of altars) { a.g.userData.glyph.rotation.z += dt; }
     for (let i = dying.length - 1; i >= 0; i--) { const d = dying[i]; d.t += dt; const k = Math.min(1, d.t / .45); d.g.userData.inner.rotation.z = d.side * k * Math.PI / 2; d.g.userData.inner.position.y = Math.sin(k * Math.PI) * .3 - (d.t > 1 ? (d.t - 1) * 1.2 : 0); if (d.t > 1.8) { scene.remove(d.g); dying.splice(i, 1); } }
     for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; t.t += dt; t.m.material.opacity = Math.max(0, .55 * (1 - t.t / .2)); t.m.rotation.z += dt * 14 * t.dir; if (t.t > .2) { scene.remove(t.m); trails.splice(i, 1); } }
@@ -2685,13 +2763,15 @@ export function createGame(ctx) {
       if (d < 28 && (e.aggro || e.hitT > 0 || e.tame || e.trader || e.mini)) nearE.push({ pos: e.g.position.clone().add(new V3(0, e.size * 1.9 + .4, 0)), name: e.tame ? `❤ ${e.petName}` : e.wanderer ? '🧔 Мандрівний вікінг (E — найняти)' : e.trader ? '🧺 Торговець (E)' : e.mini ? `👑 ${e.def.n}` : e.def.n, stars: e.tame || e.trader ? 0 : e.stars, hp: e.trader ? 1 : e.hp / e.maxHp });
     }
     for (const p of builder.pieces) if ((p.id === 'chest' && p.label) || p.id === 'portal') { const dd = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (dd < (p.id === 'portal' ? 18 : 9)) nearE.push({ pos: new V3(p.x, p.y + (p.id === 'portal' ? 3.8 : 1.3), p.z), name: (p.id === 'portal' ? '🌀 ' : '📦 ') + (p.label || 'Портал'), stars: 0, hp: null }); }
+    for (const p of petGhosts.values()) if (p.g.visible && p.g.position.distanceTo(P.pos) < 28) nearE.push({ pos: p.g.position.clone().add(new V3(0, p.size * 1.9 + .4, 0)), name: `❤ ${p.name} · ${p.who}`, stars: 0, hp: p.hp, ally: true });
     if (game.netLabels) nearE.push(...game.netLabels());
     UI.labels(nearE, camera);
     UI.hud({
+      lamp: st.owned.has('lamp') ? (st.equip.light ? 'on' : 'off') : null,
       hero: st.hero, heroNeed: heroNeed(st.hero.lvl), hp: P.hp, mh: maxHp(), st: P.st, ms: maxSt(), foods: st.foods, status: st.status, rested: st.status.rested, swimming: P.swimming,
       day: st.day, t: st.t, night: isNight(), untilNight: isNight() ? 0 : untilNight(), yaw: cam.yaw, pos: P.pos, altars, discovered: st.discovered, bosses: st.bosses, graves: st.graves, spawn: st.spawn,
       marks: mapMarks(), dungeon: D ? { N: D.N, open: D.open, ox: D.ox, oz: D.oz, C: D.CELL, down: D.down, chests: D.chests.filter(c => !c.hidden).map(c => ({ x: c.x, z: c.z, done: !!(st.chests[c.id] && !Object.keys(st.chests[c.id]).length) })), exit: D.exit } : null,
-      party: [...(game.netParty?.() || []), ...comps.map(c => ({ name: '🧔 ' + c.name, hp: c.hp / c.maxHp, order: ORDERS[c.order], hungry: c.hungry })), ...enemies.filter(e => e.tame).map(e => ({ name: (e.def.shape === 'wolf' ? '🐺 ' : '🐗 ') + e.petName, hp: e.hp / e.maxHp, order: PET_ORDERS[e.order] }))],
+      party: [...(game.netParty?.() || []), ...comps.map(c => ({ name: '🧔 ' + c.name, hp: c.hp / c.maxHp, order: ORDERS[c.order], hungry: c.hungry })), ...enemies.filter(e => e.tame && !e.remote).map(e => ({ name: (e.def.shape === 'wolf' ? '🐺 ' : '🐗 ') + e.petName, hp: e.hp / e.maxHp, order: PET_ORDERS[e.order] }))],
       wx: (st.wx?.type || 'clear') === 'clear' ? '' : WEATHER[st.wx.type].i, comfort: st.comfortNow || 0, arrows: st.inv.arrow || 0, daily: st.daily, hotbar: hotbar(), weapon: st.equip.weapon, power: st.activePower, powerCd: st.powerCd, biome: P.biome, exhausted: P.exhausted,
     });
   }

@@ -135,12 +135,17 @@ export const EQUIP = {
   armor_fe: { n: 'Залізна броня', i: '🦺', slot: 'armor', armor: .34, color: 0x8a9298 },
   armor_ag: { n: 'Срібна броня', i: '🦺', slot: 'armor', armor: .46, color: 0xd8e0ea },
   cloak: { n: 'Хутряний плащ', i: '🧥', slot: 'cloak', cold: true },
+  lamp: { n: 'Ручний ліхтар', i: '🏮', slot: 'light', light: true }, // held in the left hand: the shield is put away while it burns
 };
+
+// gear inside a chest: "sword_fe" or, when it was improved, "sword_fe+2"
+export const gearOf = key => { const [id, l] = String(key).split('+'); return EQUIP[id] && !ITEMS[id] ? { id, L: +l || 0, def: EQUIP[id] } : null; };
 
 export const RECIPES = [
   { id: 'club', station: null, cost: { wood: 5 } },
   { id: 'axe', station: 'bench', cost: { wood: 5, stone: 4 } },
   { id: 'bow', station: 'bench', cost: { wood: 12, leather: 3 } },
+  { id: 'lamp', station: 'bench', cost: { wood: 4, stone: 2, leather: 1 } },
   { id: 'raft', station: 'bench', cost: { wood: 30, leather: 4 }, item: true },
   { id: 'drakkar', station: 'forge', cost: { wood: 60, iron: 8, leather: 10 }, item: true },
   { id: 'arrow', station: 'bench', cost: { wood: 3, stone: 1 }, item: true, qty: 10 },

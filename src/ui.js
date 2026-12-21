@@ -1,6 +1,6 @@
 // DOM HUD: bars, food, compass, minimap, big map, inventory/crafting, build bar, toasts, labels, menus.
 import * as THREE from 'three';
-import { wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon } from './icons.js';
 
@@ -169,6 +169,7 @@ export function hud(d) {
   // hotbar
   let hb = d.hotbar.map((w, i) => `<div class="slot${w === d.weapon ? ' sel' : ''}"><b>${i + 1}</b><span>${EQUIP[w].i}</span><em>${EQUIP[w].ranged ? '🏹 ' + d.arrows : EQUIP[w].n}</em></div>`).join('');
   if (d.power) hb += `<div class="slot power${d.powerCd > 0 ? ' cd' : ''}"><b>Q</b><span>${POWERS[d.power].i}</span><em>${d.powerCd > 0 ? Math.ceil(d.powerCd) + 'с' : POWERS[d.power].n}</em></div>`;
+  if (d.lamp) hb += `<div class="slot${d.lamp === 'on' ? ' sel' : ''}"><b>L</b><span>🏮</span><em>${d.lamp === 'on' ? 'світить' : 'ліхтар'}</em></div>`;
   const hbb = $('#hotbar'); if (hbb._h !== hb) { hbb._h = hb; hbb.innerHTML = hb; }
   // clock
   const hrs = (d.t * 24 + 0) % 24, hh = Math.floor(hrs), mm = Math.floor((hrs - hh) * 60 / 10) * 10;
@@ -341,7 +342,7 @@ export function renderInv(force) {
     <div id="iteminfo" class="iinfo"><span class="dim">Наведи мишку на предмет: де його взяти і для чого він.</span></div>
     <details class="foodd"><summary>🍽️ Таблиця їжі <small>F — з'їсти найситнішу</small></summary><table class="foodt"><tr><th></th><th>❤</th><th>⚡</th><th>⏱</th><th>є</th></tr>${foods.map(f => `<tr class="${st.inv[f] ? '' : 'none'}" data-item="${f}"><td>${icon(f, 18)} ${ITEMS[f].n}</td><td>+${FOODS[f].hp}</td><td>+${FOODS[f].st}</td><td>${Math.round(FOODS[f].dur / 60)}хв</td><td>${st.inv[f] || 0}</td></tr>`).join('')}</table></details></div>`;
   // ---- column 2: equipment ----
-  const statOf = (e, L = 0) => e.dmg != null ? `⚔ ${Math.round(e.dmg * (1 + .18 * L))}${e.chop > 1 ? ' · 🪓 ' + e.chop : ''}${e.mine ? ' · ⛏ ' + e.mine : ''}${e.fx ? ' · ✨' : ''}` : e.block ? `🛡 ${Math.round(Math.min(.95, e.block + .05 * L) * 100)}%` : e.armor ? `🦺 −${Math.round((e.armor + .04 * L) * 100)}%${e.cold ? ' · 🧥 тепло' : ''}` : '🧥 тепло';
+  const statOf = (e, L = 0) => e.light ? '💡 світло в руці · клавіша L' : e.dmg != null ? `⚔ ${Math.round(e.dmg * (1 + .18 * L))}${e.chop > 1 ? ' · 🪓 ' + e.chop : ''}${e.mine ? ' · ⛏ ' + e.mine : ''}${e.fx ? ' · ✨' : ''}` : e.block ? `🛡 ${Math.round(Math.min(.95, e.block + .05 * L) * 100)}%` : e.armor ? `🦺 −${Math.round((e.armor + .04 * L) * 100)}%${e.cold ? ' · 🧥 тепло' : ''}` : '🧥 тепло';
   const card = id => {
     const e = EQUIP[id], on = st.equip[e.slot] === id, u = G.upgInfo(id), L = u?.L || 0, li = G.lineInfo(id);
     const upBtn = u && !u.max ? `<button class="upb" data-up="${id}" ${u.ok ? '' : 'disabled'} title="Покращити до +${L + 1}: ${Object.entries(u.cost).map(([k, n]) => ITEMS[k].n + ' ' + n).join(', ')} (${STATION_NAMES[u.station]})">⬆ +${L + 1}</button>` : u?.max ? '<em class="maxl">+3 MAX</em>' : '';
@@ -350,7 +351,7 @@ export function renderInv(force) {
     return `<div class="gitem${on ? ' on' : ''}${e.unique ? ' unique' : ''}" data-eq="${id}"><span class="gi">${e.i}</span><div class="gb"><b>${e.n}${L ? ` <span class="lvl">+${L}</span>` : ''}</b><small>${statOf(e, L)}</small>${tier}${nx}</div>${on ? '<em class="eqd">✔</em>' : ''}${upBtn}</div>`;
   };
   const owned = [...st.owned].filter(id => EQUIP[id] && id !== 'fists');
-  const groups = [['melee', '⚔️ Зброя'], ['axe', '🪓 Сокири'], ['pick', '⛏️ Кайло'], ['bow', '🏹 Луки'], ['rod', '🎣 Вудка'], ['shield', '🛡️ Щити'], ['armor', '🦺 Броня'], ['cloak', '🧥 Плащі']];
+  const groups = [['melee', '⚔️ Зброя'], ['axe', '🪓 Сокири'], ['pick', '⛏️ Кайло'], ['bow', '🏹 Луки'], ['rod', '🎣 Вудка'], ['shield', '🛡️ Щити'], ['armor', '🦺 Броня'], ['cloak', '🧥 Плащі'], ['light', '🏮 Світло']];
   const catOf = id => EQUIP[id].slot === 'weapon' ? wcat(EQUIP[id]) : EQUIP[id].slot;
   const slotBox = (sl, n, emptyI) => { const id = st.equip[sl], e = EQUIP[id]; return `<div class="slotb${id && id !== 'fists' ? ' full' : ''}" ${id ? `data-eq="${id}"` : ''}><span>${e && id !== 'fists' ? e.i : emptyI}</span><small>${e && id !== 'fists' ? e.n + (st.upg[id] ? ' +' + st.upg[id] : '') : n}</small></div>`; };
   let gearH = '';
@@ -360,7 +361,7 @@ export function renderInv(force) {
   }
   const bossTile = b => { const got = st.bosses.has(b.id), seen = st.discovered.has(b.id); return `<div class="btile${got ? ' got' : ''}${b.lord ? ' lord' : ''}" ${b.trophy ? `data-item="${b.trophy}"` : ''} title="${seen || got ? b.n : 'Ще не знайдено'}">${b.trophy ? icon(b.trophy, 26) : `<span>${got ? EQUIP[b.reward].i : '👑'}</span>`}<small>${seen || got ? b.n : '???'}</small>${got ? '<i>✔</i>' : ''}</div>`; };
   html += `<div class="col"><h3>Спорядження <small>клацни — одягнути</small></h3>
-    <div class="slots">${slotBox('weapon', 'Зброя', '✊')}${slotBox('shield', 'Щит', '🛡️')}${slotBox('armor', 'Броня', '👕')}${slotBox('cloak', 'Плащ', '🧥')}</div>
+    <div class="slots">${slotBox('weapon', 'Зброя', '✊')}${slotBox('shield', 'Щит', '🛡️')}${slotBox('armor', 'Броня', '👕')}${slotBox('cloak', 'Плащ', '🧥')}${slotBox('light', 'Світло', '🏮')}</div>
     <div class="gear">${gearH || '<div class="emptyt">Ще нічого немає — створи дубину (Ремесло).</div>'}</div>
     <h3>Боси <small>${[...st.bosses].length}/${BOSSES.length + LORDS.length}</small></h3><div class="btiles">${BOSSES.map(bossTile).join('')}</div><div class="btiles">${LORDS.map(bossTile).join('')}</div><div class="hint">Верхній ряд — головні боси (відкривають нове кайло). Нижній — володарі біомів: необов'язкові, дають унікальне спорядження.</div></div>`;
   // ---- column 3: crafting (gear lines show only the next step) ----
@@ -374,7 +375,7 @@ export function renderInv(force) {
   for (const { r, reqOk, payOk, up } of shown) {
     const def = r.item ? ITEMS[r.id] : EQUIP[r.id];
     const cost = Object.entries(r.cost).map(([k, n]) => chip(k, G.stock(k), n)).join('');
-    const stat = def.dmg != null || def.block || def.armor || def.cold ? statOf(def) : FOODS[r.id] ? `+${FOODS[r.id].hp}❤ +${FOODS[r.id].st}⚡` : '';
+    const stat = def.dmg != null || def.block || def.armor || def.cold || def.light ? statOf(def) : FOODS[r.id] ? `+${FOODS[r.id].hp}❤ +${FOODS[r.id].st}⚡` : '';
     const why = !reqOk ? `Потрібно стати біля: ${STATION_NAMES[r.station]}` : !payOk ? 'Бракує матеріалів' : '';
     const L = !r.item && lineOf(r.id);
     html += `<div class="rec${reqOk && payOk ? ' can' : ''}${up ? ' upg' : ''}"><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${up ? '⬆ ' : ''}${def.n}</b> <small class="stat">${stat}</small>${L ? ` ${pips(L.tier + 1, L.line.ids.length)}` : ''}${up ? `<div class="dim" style="font-size:11px">Перекувати ${EQUIP[L.line.ids[L.tier - 1]].n} — старе зникне, покращення +N збережеться</div>` : ''}<div class="chips">${cost}</div>${why ? `<small class="nope">${why}</small>` : `<small class="got">✔ ${r.station ? STATION_NAMES[r.station] : 'Можна будь-де'}</small>`}</div><button data-craft="${r.id}" ${reqOk && payOk ? '' : 'disabled'}>${up ? 'Перекувати' : 'Створити'}</button></div>`;
@@ -403,7 +404,7 @@ export function chest(ctx) { CH = ctx; renderChest(); }
 export function chestChanged(items) { if (CH?.items === items && $('#chest').style.display === 'flex' && document.activeElement?.id !== 'chLabel') renderChest(); }
 export function renderChest() {
   if (!CH) return;
-  const name = k => ITEMS[k] ? ITEMS[k] : EQUIP[k] ? { n: EQUIP[k].n, i: EQUIP[k].i } : { n: k, i: '?' };
+  const name = k => { const q = !ITEMS[k] && gearOf(k); return ITEMS[k] || (q ? { n: q.def.n + (q.L ? ` +${q.L}` : ''), i: q.def.i } : { n: k, i: '?' }); };
   const cell = (k, n, side) => `<div class="cell click" data-${side}="${k}" title="${name(k).n}">${ITEMS[k] ? icon(k, 30) : `<span>${name(k).i}</span>`}<b>${n}</b><em>${name(k).n}</em></div>`;
   const ci = Object.entries(CH.items).filter(([, n]) => n > 0), ii = Object.entries(CH.inv).filter(([, n]) => n > 0);
   const slots = CH.capacity?.slots || 20, stack = CH.capacity?.stack || 99, used = ci.length, pct = used / slots * 100;
@@ -411,6 +412,7 @@ export function renderChest() {
     <div class="col"><h3>📦 ${CH.title}<small class="chcapnum">${used}/${slots} типів</small></h3><div class="chcap"><i style="width:${pct}%"></i></div><div class="hint chhint">${used >= slots ? 'Скриня заповнена' : `Вільно комірок: ${slots - used}`} · до ${stack} шт. одного типу</div><div class="grid">${ci.map(([k, n]) => cell(k, n, 'take')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
       <button class="primary" data-all="take" ${ci.length ? '' : 'disabled'}>Забрати все</button></div>
     <div class="col"><h3>🎒 Інвентар</h3><div class="grid">${ii.map(([k, n]) => cell(k, n, 'put')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
+      ${CH.gear ? `<h3>⚔️ Спорядження <small>поклади, щоб передати другові</small></h3><div class="grid">${CH.gear().map(g => `<div class="cell click" data-gear="${g.id}" title="${EQUIP[g.id].n}${g.on ? ' · зараз одягнено' : ''}"><span>${EQUIP[g.id].i}</span><b>${g.on ? '✔' : ''}${g.L ? '+' + g.L : ''}</b><em>${EQUIP[g.id].n}</em></div>`).join('') || '<div class="emptyt">Немає</div>'}</div>` : ''}
       <button data-all="put" ${ii.length ? '' : 'disabled'}>Покласти все</button> ${CH.stack ? '<button data-all="stack">Скласти схоже</button>' : ''}</div>
     ${CH.piece ? `<div class="chname">Назва скрині: <input type="text" id="chLabel" maxlength="20" value="${(CH.piece.label || '').replace(/"/g, '')}" placeholder="напр. Руда"> <button data-all="sort">Сортувати</button></div>` : ''}
     <div class="hint" style="flex-basis:100%">Клацни по предмету, щоб перекласти його. E або Esc — закрити.</div>`;
@@ -424,6 +426,7 @@ export function bindChest(close) {
     const t = e.target.closest('[data-take]'), p = e.target.closest('[data-put]'), a = e.target.closest('[data-all]');
     if (t) CH.take(t.dataset.take);
     if (p) CH.put(p.dataset.put);
+    const gr = e.target.closest('[data-gear]'); if (gr) CH.putGear(gr.dataset.gear);
     if (a?.dataset.all === 'take') for (const k of Object.keys(CH.items)) CH.take(k);
     if (a?.dataset.all === 'put') for (const k of Object.keys(CH.inv)) if (CH.inv[k] > 0) CH.put(k);
     if (a?.dataset.all === 'stack') CH.stack(); if (a?.dataset.all === 'sort') CH.sort();

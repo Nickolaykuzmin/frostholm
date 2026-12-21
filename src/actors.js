@@ -103,7 +103,14 @@ export function makePlayerModel() {
   const disc = mk(new THREE.CylinderGeometry(.48, .48, .05, 36), [shMat, new THREE.MeshStandardMaterial({ map: shieldTexture(), roughness: .8 }), shMat], 0, 0, 0, shield); disc.rotation.x = Math.PI / 2;
   const rim = mk(new THREE.TorusGeometry(.48, .028, 8, 36), dmetal, 0, 0, 0, shield);
   mk(new THREE.SphereGeometry(.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), dmetal, 0, 0, .03, shield).rotation.x = Math.PI / 2;
-  g.userData = { body, legs, armR, armL, weapons, shield, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  // hand lantern: hangs from the left hand
+  const lantern = pivot(armL, 0, -.7, .05); lantern.rotation.x = 1.05; lantern.visible = false;
+  mk(new THREE.TorusGeometry(.07, .012, 6, 16), dmetal, 0, -.05, 0, lantern);
+  mk(new THREE.ConeGeometry(.12, .09, 8), dmetal, 0, -.15, 0, lantern);
+  mk(new THREE.CylinderGeometry(.075, .075, .17, 10), glowMat(0xffb84a, 3), 0, -.28, 0, lantern).castShadow = false;
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; mk(new THREE.CylinderGeometry(.01, .01, .19, 5), dmetal, Math.cos(a) * .095, -.28, Math.sin(a) * .095, lantern); }
+  mk(new THREE.CylinderGeometry(.11, .12, .035, 10), dmetal, 0, -.385, 0, lantern);
+  g.userData = { body, legs, armR, armL, weapons, shield, lantern, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
   return g;
 }
 export function dressPlayer(model, eq, EQUIP) {
@@ -118,7 +125,7 @@ export function dressPlayer(model, eq, EQUIP) {
     if (w.model === 'club') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
     if (w.model === 'bow') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
   }
-  u.shield.visible = !!eq.shield;
+  u.lantern.visible = !!eq.light; u.shield.visible = !!eq.shield && !eq.light; // one hand: lantern or shield
   if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : 0x7d5530);
   u.cloak.visible = !!eq.cloak;
   u.tunic.color.setHex(eq.armor ? EQUIP[eq.armor].color : (u.tunicBase ?? 0x7c2f24));
@@ -146,6 +153,7 @@ export function animatePlayer(model, p, dt) {
   u.body.rotation.x = 0; u.body.position.y = 0;
   if (p.rollT > 0) { const k = 1 - p.rollT / .55; u.body.rotation.x = k * Math.PI * 2; u.body.position.y = Math.sin(k * Math.PI) * .3 - .3; }
   if (p.blocking) { u.armL.rotation.set(-1.25, 0, .35); }
+  else if (u.lantern?.visible) u.armL.rotation.set(-1.05 + Math.sin(p.phase) * sw * .1, 0, .12);
   else u.armL.rotation.set(-Math.sin(p.phase) * sw * .6 - .3, 0, 0);
   if (p.swingT > 0) { const k = 1 - p.swingT / p.swingDur; u.armR.rotation.set(k < .35 ? -2.5 * (k / .35) : -2.5 + (k - .35) / .65 * 3.2, 0, p.combo % 2 ? .5 : -.2); }
   else u.armR.rotation.set(Math.sin(p.phase) * sw * .6 + .15, 0, 0);
