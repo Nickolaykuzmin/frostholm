@@ -5,7 +5,7 @@ import { makePlayerModel, dressPlayer, animatePlayer, applyLook } from './actors
 import { EQUIP } from './config.js';
 
 const PREFIX = 'frostholm-v1-', CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_GUESTS = 3, SEND_HZ = 15;
-const VER = 10;               // bump when messages change: both players must run the same version
+const VER = 11;               // bump when messages change: both players must run the same version
 const SILENCE = 12000;       // no data for this long = the connection is gone
 const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the world stands still meanwhile
 const LOADING = 90000;       // a friend who has just joined is still generating the world
@@ -203,7 +203,7 @@ function onData(from, d) {
     r.hp = Math.max(0, Math.min(1, +d.hp || 0));
     if (r.seen && d.dd && !r.dead) net.onChat?.(null, `${r.name} загинув`);
     r.dead = !!d.dd;
-    if (d.sw > r.p.swingT + .05) { r.p.swingT = d.sw; r.p.swingDur = d.sd || .45; r.p.combo = d.cb || 0; }
+    if (d.sw > r.p.swingT + .05) { r.p.swingT = d.sw; r.p.swingDur = d.sd || .45; r.p.combo = d.cb || 0; r.p.style = d.st || 0; }
     r.p.blocking = !!d.bl; if (d.rl > r.p.rollT + .05) r.p.rollT = d.rl;
     if (d.lk) { const lk = JSON.stringify(d.lk); if (lk !== r.lookKey) { r.lookKey = lk; applyLook(r.model, d.lk); r.eqKey = ''; } }
     if (d.eq) r.eq = d.eq; const eqKey = JSON.stringify(r.eq || {}); if (eqKey !== r.eqKey) { r.eqKey = eqKey; dressPlayer(r.model, r.eq || {}, EQUIP); }
@@ -271,7 +271,7 @@ export function update(dt, g) {
   if (sendT <= 0 && net.conns.size) {
     sendT = 1 / SEND_HZ;
     const m = { t: 's', ts: Math.round(now), id: net.myId, n: net.name, x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2), f: +P.facing.toFixed(3), vx: +P.vel.x.toFixed(2), vz: +P.vel.z.toFixed(2), g: P.onGround ? 1 : 0,
-      sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), sp: space, hp: +(P.hp / g.maxHp()).toFixed(3), dd: g.st.dead ? 1 : 0 };
+      sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, st: P.style || 0, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), sp: space, hp: +(P.hp / g.maxHp()).toFixed(3), dd: g.st.dead ? 1 : 0 };
     const look = JSON.stringify([g.st.equip, net.look]); // looks: only when they change, and once in a while for newcomers
     if (look !== sentLook || fullT <= 0) { sentLook = look; fullT = 2; m.eq = g.st.equip; m.lk = net.look; }
     send(m);

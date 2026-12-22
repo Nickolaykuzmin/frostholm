@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><title>Frostholm — рухи й удари</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0f16;font:600 14px Inter,system-ui;color:#fff}
+#ui{position:fixed;left:14px;top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-radius:10px;background:rgba(0,0,0,.6)}select{font:inherit;padding:4px 6px}</style></head>
+<body><div id="ui"><label>Хто <select id="who"></select></label><label>Удар <select id="clip"></select></label><label>Швидкість <input id="sp" type="range" min=".1" max="1.5" step=".05" value="1"></label><span id="ph"></span></div>
+<script type="module">
+// Looks at one model at a time, blow by blow. ?strip=1 freezes eight moments of the blow side by side. Not part of the game.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, updateSerpentTrail, CLIPS } from '../src/actors.js';
+import { EQUIP, ENEMIES, BOSSES, LORDS } from '../src/config.js';
+const Q = new URLSearchParams(location.search), $ = s => document.querySelector(s);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fc4e0); scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture;
+const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 300);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x4a5a3a, .9)); const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(-6, 14, 10); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 }); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4f7a34, roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+const HERO = ['sword_fe', 'axe_fe', 'club_fe', 'spear_fe', 'pick1', 'bow', 'fists'], who = { ...Object.fromEntries(HERO.map(k => ['hero:' + k, 'Герой: ' + (EQUIP[k]?.n || k)])) };
+for (const b of [...BOSSES, ...LORDS]) who['boss:' + b.id] = '👑 ' + b.n; for (const k in ENEMIES) who['foe:' + k] = ENEMIES[k].n;
+const HC = ['удар 1', 'удар 2', 'добивання', 'важкий', 'біг', 'блок', 'перекид'], FC = [...CLIPS, 'хода', 'оглушення', 'смерть'];
+for (const k in who) $('#who').add(new Option(who[k], k)); if (Q.get('who')) $('#who').value = Q.get('who');
+let models = [], t = 0; const strip = +Q.get('strip') || 0, N = strip ? 8 : 1;
+function build() {
+  models.forEach(m => scene.remove(m.g)); models = []; const [kind, id] = $('#who').value.split(':'), hero = kind === 'hero', def = hero ? null : kind === 'boss' ? [...BOSSES, ...LORDS].find(b => b.id === id) : ENEMIES[id];
+  const C = $('#clip'), old = C.value || Q.get('clip'); C.innerHTML = ''; (hero ? HC : FC).forEach(c => C.add(new Option(c, c))); if ([...C.options].some(o => o.value === old)) C.value = old;
+  for (let i = 0; i < N; i++) { const g = hero ? makePlayerModel() : makeCreature(def, 1, { boss: kind === 'boss', crown: def.crown }); if (hero) dressPlayer(g, { weapon: id, shield: id === 'bow' ? null : 'shield_wood' }, EQUIP);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.position.x = N > 1 ? (i - 3.5) * +(Q.get('gap') || 2.1) : 0; g.rotation.y = +(Q.get('ry') || .8); scene.add(g); models.push({ g, hero, trail: Array.from({ length: 70 }, (_, k) => new THREE.Vector3(g.position.x - Math.sin(g.rotation.y) * k * .12, 0, g.position.z - Math.cos(g.rotation.y) * k * .12)), p: { vel: new THREE.Vector3(), phase: 0, rollT: 0, swingT: 0, swingDur: .5, combo: 0, blocking: false, onGround: true } }); }
+  const w = N > 1 ? 15 : 7; cam.position.set(0, N > 1 ? 2.6 : 2.4, w * (+(Q.get('zoom') || 1))); cam.lookAt(0, 1.05, 0);
+}
+$('#who').onchange = build; build();
+function pose(m, k, dt) { // k: 0..2, the whole blow
+  const c = $('#clip').value, p = m.p;
+  if (m.hero) {
+    const s = HC.indexOf(c); p.blocking = c === 'блок'; p.vel.z = c === 'біг' ? 9 : 0; p.swingT = s < 4 && k < 2 ? .5 * (1 - (k < 1 ? k * [.4, .4, .45, .55][s] : [.4, .4, .45, .55][s] + (k - 1) * (1 - [.4, .4, .45, .55][s]))) : 0; p.style = Math.max(0, Math.min(3, s)); p.rollT = c === 'перекид' ? .55 * (1 - k / 2) : 0; animatePlayer(m.g, p, dt); return;
+  }
+  if (c === 'смерть') return animateDeath(m.g, Math.min(1, k), 1);
+  m.g.userData.stun = c === 'оглушення'; animateCreature(m.g, dt, c === 'хода' ? 6 : 0, CLIPS.includes(c) && k < 2 ? k : 0, t, c); if (m.g.userData.segs) updateSerpentTrail(m.g, m.trail);
+}
+let last = performance.now(); window.models = () => models;
+r.setAnimationLoop(() => {
+  const now = performance.now(), dt = Math.min(.05, (now - last) / 1000) * $('#sp').value; last = now; t += dt;
+  const cyc = t % 2.2, k = cyc < .8 ? cyc / .8 : cyc < .9 ? 1 : 1 + (cyc - .9) / .35;
+  models.forEach((m, i) => pose(m, N > 1 ? [.01, .3, .7, .9, 1, 1.35, 1.6, 1.9][i] : k, N > 1 ? (strip === 1 ? .016 : .016 * (i + 1)) : dt));
+  $('#ph').textContent = N > 1 ? '' : k < 1 ? 'замах' : k < 1.05 ? 'УДАР' : k < 2 ? 'відновлення' : ''; r.render(scene, cam);
+});
+addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+</script></body></html>
