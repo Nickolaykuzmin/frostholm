@@ -2110,7 +2110,7 @@ export function createGame(ctx) {
   function nextArrow() { const l = ARROWS.filter(k => has(k)); if (l.length < 2) return; st.arrowT = l[(l.indexOf(arrowKind()) + 1) % l.length]; UI.toast(`🏹 ${ITEMS[st.arrowT].n}: ${st.inv[st.arrowT]}`); }
   function launch(m, speed, up) {
     const dir = new V3(); camera.getWorldDirection(dir);
-    const from = P.pos.clone().add(new V3(0, 1.55, 0)).addScaledVector(new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)), .3);
+    const from = P.pos.clone().add(new V3(0, 1.25, 0)).addScaledVector(new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)), .3);
     const v = camera.position.clone().addScaledVector(dir, 70).sub(from).normalize().multiplyScalar(speed); v.y += up;
     m.position.copy(from); m.castShadow = true; scene.add(m); P.facing = cam.yaw + Math.PI; return v;
   }
@@ -3138,6 +3138,16 @@ export function createGame(ctx) {
   // warm lamp that follows the player indoors and at night, so houses aren't pitch dark
   const lamp = new THREE.PointLight(0xffc890, 0, 9, 1.6); scene.add(lamp); let lampK = 0;
   let combatT = 0;
+  // height of the boards or the roof over somebody's head
+  function ceilingAt(x, y, z) {
+    let best = 1e9;
+    for (const p of builder.pieces) {
+      if (p.y < y + .4 && p.id !== 'roof' || Math.abs(p.x - x) > 1.05 || Math.abs(p.z - z) > 1.05 || !['floor', 'sfloor', 'roof'].includes(p.id)) continue;
+      let h = p.y; if (p.id === 'roof') { const c = Math.cos(p.rot), s = Math.sin(p.rot), lz = (x - p.x) * s + (z - p.z) * c; h = p.y + .95 - lz; }
+      if (h > y + 1.2 && h < best) best = h;
+    }
+    return best;
+  }
   function updateVisuals(dt) {
     P.obj.position.copy(P.pos); P.obj.rotation.y = P.facing;
     P.obj.visible = !st.dead;
@@ -3154,9 +3164,14 @@ export function createGame(ctx) {
     AU.ambience(dt, { biome: P.biome, night: isNight(), height: P.pos.y, rain: WEATHER[st.wx?.type || 'clear'].p === 'rain' && !D, indoor: !!D || builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z), fireDist, menu: !!slot.menu });
     // camera
     const rt = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
-    camTgt.copy(P.pos).add(new V3(0, 1.75, 0)).addScaledVector(rt, .55);
-    const cp = Math.cos(cam.pitch), dist = st.buildMode ? Math.max(cam.dist, 7) : cam.dist;
-    camera.position.set(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp).multiplyScalar(dist).add(camTgt);
+    camTgt.copy(P.pos).add(new V3(0, 1.45, 0)).addScaledVector(rt, .45);
+    // Indoors the camera stays under the ceiling and behind the hero: it goes lower and closer instead of into the boards above.
+    const roomY = D ? 1e9 : ceilingAt(P.pos.x, P.pos.y, P.pos.z), inRoom = roomY < P.pos.y + 4.5;
+    if (inRoom) camTgt.y = Math.min(camTgt.y, roomY - .5);
+    const cp = Math.cos(cam.pitch), dist = inRoom ? Math.min(cam.dist, 4.2) : st.buildMode ? Math.max(cam.dist, 7) : cam.dist;
+    const want = new V3(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp), off = want.clone().multiplyScalar(dist); let under = false;
+    if (inRoom && off.y > roomY - .28 - camTgt.y) { under = true; off.y = roomY - .28 - camTgt.y; const h = Math.max(cp * dist, 2.2); off.x = Math.sin(cam.yaw) * h; off.z = Math.cos(cam.yaw) * h; }
+    camera.position.copy(off).add(camTgt);
     if (D) { // keep the camera inside the corridors
       const dir = camera.position.clone().sub(camTgt), L = dir.length(); dir.divideScalar(L);
       let k = .3; while (k < L && !D.blocked(camTgt.x + dir.x * k, camTgt.z + dir.z * k, .25)) k += .2;
@@ -3168,7 +3183,7 @@ export function createGame(ctx) {
         camDir.copy(camera.position).sub(camTgt); const L = camDir.length(); camDir.divideScalar(L);
         camRay.set(camTgt, camDir); camRay.far = L;
         const hit = camRay.intersectObject(builder.group, true)[0];
-        if (hit) camera.position.copy(camTgt).addScaledVector(camDir, Math.max(.35, hit.distance - .3));
+        if (hit) { camera.position.copy(camTgt).addScaledVector(camDir, Math.max(.35, hit.distance - .3)); if (inRoom) camera.position.y = Math.min(camera.position.y, roomY - .28); }
       }
       camDir.copy(camera.position).sub(camTgt); { const L = camDir.length(); camDir.divideScalar(L); let k = .5;
         const rocks = world.query(camTgt.x, camTgt.z, L + 2, []).filter(r => RES[r.kind].rock || RES[r.kind].tree);
@@ -3178,8 +3193,10 @@ export function createGame(ctx) {
         if (k < L) camera.position.copy(camTgt).addScaledVector(camDir, Math.max(.4, k - .3)); }
       const gy = Math.max(gY(camera.position.x, camera.position.z), WATER) + .45; if (camera.position.y < gy) camera.position.y = gy;
     }
+    if (!D && builder.pieces.length) { const c = camera.position, fl = builder.supportY(c.x, c.z, P.pos.y + .3, .1); if (c.y < fl + .3 && c.y > fl - 1.5) c.y = fl + .3; } // and above the boards you stand on
     if (P.shake > 0) { P.shake -= dt; camera.position.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(P.shake * .25)); }
-    camera.lookAt(camTgt);
+    if (under) camera.lookAt(camDir.copy(camTgt).sub(camera.position).normalize().multiplyScalar(.45).addScaledVector(want, -.55).add(camera.position)); // still look where the player points, down to the floor too
+    else camera.lookAt(camTgt);
     U.uPlayer.value.copy(P.pos);
     const indoor = !D && builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z);
     lampK += ((st.buildMode && sunElev < .16 && !D ? 2.6 : indoor ? 1 : isNight() && !D ? .35 : 0) - lampK) * Math.min(1, dt * 3);
@@ -3187,10 +3204,10 @@ export function createGame(ctx) {
     lamp.distance = lit ? 24 : st.buildMode ? 26 : 9; lamp.decay = lit ? 1.15 : 1.6; lamp.intensity = lit ? 12 * (.94 + Math.sin(clock * 13) * .04 + Math.sin(clock * 29) * .02) : lampK * 9;
     if (lit) { // ahead of the hero, unless that is inside a barrow wall
       const lx = P.pos.x + Math.sin(P.facing) * 1.5 - Math.cos(P.facing) * .5, lz = P.pos.z + Math.cos(P.facing) * 1.5 + Math.sin(P.facing) * .5, bad = D && D.blocked(lx, lz, .3);
-      lamp.position.set(bad ? P.pos.x : lx, P.pos.y + (bad ? 3.2 : 2.6), bad ? P.pos.z : lz);
+      lamp.position.set(bad ? P.pos.x : lx, Math.min(P.pos.y + (bad ? 3.2 : 2.6), roomY - .4), bad ? P.pos.z : lz);
     }
-    else if (st.buildMode && !D) lamp.position.set(P.pos.x, P.pos.y + 5, P.pos.z); // work light: high above, so the whole room is lit
-    else lamp.position.set(P.pos.x, P.pos.y + 2.1, P.pos.z);
+    else if (st.buildMode && !D) lamp.position.set(P.pos.x, Math.min(P.pos.y + 5, roomY - .4), P.pos.z); // work light: high above, so the whole room is lit
+    else lamp.position.set(P.pos.x, Math.min(P.pos.y + 2.1, roomY - .4), P.pos.z);
     grassRef.mesh.userData.uniforms.uCenter.value.set(P.pos.x, P.pos.z);
     updateEnv(dt);
     // falling trees

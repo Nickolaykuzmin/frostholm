@@ -144,7 +144,7 @@ export function makePlayerModel() {
   mk(new THREE.CylinderGeometry(.11, .12, .035, 10), dmetal, 0, -.385, 0, lantern);
   const keep = new Set([hairCap, beard, cloak, disc, rim]); for (const k in weapons) for (const q in weapons[k].userData) keep.add(weapons[k].userData[q]);
   g.userData = { pads, body, legs, armR, armL, weapons, shield, lantern, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
-  bake(g, keep);
+  bake(g, keep); g.scale.setScalar(.77); // 1.8 m with the helmet: rooms are 2 m high and doors 1.8 m
   return g;
 }
 export function dressPlayer(model, eq, EQUIP) {

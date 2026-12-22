@@ -299,7 +299,7 @@ export function stall() {
 // name tags, party list, map dots for the game's HUD
 export function labels() {
   const out = [];
-  for (const r of net.remotes.values()) if (r.model.visible) out.push({ pos: r.model.position.clone().add(new THREE.Vector3(0, 2.5, 0)), name: `🧑 ${r.name}`, stars: 0, hp: r.hp, ally: true });
+  for (const r of net.remotes.values()) if (r.model.visible) out.push({ pos: r.model.position.clone().add(new THREE.Vector3(0, 2.1, 0)), name: `🧑 ${r.name}`, stars: 0, hp: r.hp, ally: true });
   return out;
 }
 export function party() { return [...net.remotes.values()].map(r => ({ name: `🧑 ${r.name}`, hp: r.hp, order: !r.seen ? 'завантажується…' : r.dead ? '💀 загинув' : r.model.visible ? 'у грі' : r.space === 'surface' ? 'на поверхні' : 'у кургані' })); }
