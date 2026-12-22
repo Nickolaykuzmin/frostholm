@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { RAGE, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { RAGE, TUNE, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -232,7 +232,7 @@ export function createGame(ctx) {
     if (Math.random() < .55) add('coin', Math.ceil(rand(1, 3) * BIOMES[world.biomeAt(e.g.position.x, e.g.position.z)].tier * (e.stars + 1)));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) add(it, Math.round(rand(a, b + .99) - .49) * mult);
-    NW.to(id, { t: 'loot', items, xp: Math.round(e.maxHp / 8) + 2, kill: e.type, el: e.stars > 0 || !!e.champion });
+    NW.to(id, { t: 'loot', items, xp: Math.round(e.maxHp / 8 / (e.tune || 1)) + 2, kill: e.type, el: e.stars > 0 || !!e.champion });
   }
   // the host didn't touch this one: only the visuals and the world side of the death
   function diedToGuests(e) {
@@ -445,6 +445,7 @@ export function createGame(ctx) {
     if (!fromNet && NW.role && !NW.applying) NW.send({ t: 'gnd', e: edits }); return old;
   }
   if (slot.builds) builder.load(slot.builds);
+  if (slot.builds?.length) shapeGround(builder.buried(), true); // floors that older versions left under the ground
   if (slot.removed) for (const id of slot.removed) { const r = world.resources[id]; if (r && r.alive) world.hideRes(r); }
   const removed = new Set(slot.removed || []);
   if (slot.builds?.length) for (const r of finds) if (r.alive && slot.builds.some(b => Math.abs(b.x - r.x) < 3 && Math.abs(b.z - r.z) < 3)) { world.hideRes(r); removed.add(r.id); } // nothing new grows inside a house
@@ -520,8 +521,8 @@ export function createGame(ctx) {
     if (!pos) return AU.sfx(name, o);
     const dx = pos.x - P.pos.x, dz = pos.z - P.pos.z, d = Math.hypot(dx, dz), R = o.range || 45;
     if (d > R) return;
-    const pan = d > .5 ? (dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) / d * .8 : 0;
-    AU.sfx(name, { ...o, vol: (o.vol ?? 1) * Math.pow(1 - d / R, 1.5), pan });
+    const pan = d > .5 ? (dx * Math.cos(cam.yaw) - dz * Math.sin(cam.yaw)) / d : 0, behind = d > 2 ? (dx * Math.sin(cam.yaw) + dz * Math.cos(cam.yaw)) / d : 0; // -1 ahead of the camera, 1 right behind it
+    AU.sfx(name, { ...o, vol: (o.vol ?? 1) * Math.pow(1 - d / R, 1.5), pan, behind });
   }
   function tip(k) { if (st.tips.has(k)) return; st.tips.add(k); UI.guide(TIPS[k]); }
 
@@ -663,8 +664,9 @@ export function createGame(ctx) {
     // Barrows have their own tier and floor scaling.
     const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + foeStrength(x, z, o.tier) : 1;
     const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
-    const hm = diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
-    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, dmg: def.dmg * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .45), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
+    const [tH, tD] = !o.hpK && !o.dmgK && !o.raid && TUNE[type] || [1, 1];
+    const hm = tH * diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
+    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, tune: tH, dmg: def.dmg * tD * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .45), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
     if (stars > 0 && !o.dungeon && !o.replica && def.beh === 'hostile' && Math.random() < .6) {
       e.affix = pick(['swift', 'tough', 'vampire', 'burning']);
       if (e.affix === 'tough') { e.hp *= 1.6; e.maxHp *= 1.6; } if (e.affix === 'burning') e.dmg *= 1.35;
@@ -697,7 +699,7 @@ export function createGame(ctx) {
     if (Math.random() < .55) give('coin', Math.ceil(rand(1, 3) * BIOMES[Math.min(4, P.biome)].tier * (e.stars + 1) * (blessed('gold') ? 2 : 1)));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) give(it, Math.round(rand(a, b + .99) - .49) * mult * (lucky() ? 2 : 1));
-    heroXp(Math.round(e.maxHp / 8) + 2); skillXp('combat', 2);
+    heroXp(Math.round(e.maxHp / 8 / (e.tune || 1)) + 2); skillXp('combat', 2);
     if (e.def.split && !e.small) for (let k = 0; k < 2; k++) { const s = spawnEnemy(e.type, e.g.position.x + rand(-1, 1), e.g.position.z + rand(-1, 1), { stars: 0, size: .6, small: true, hpK: .35 }); s.aggro = true; }
     if (e.raid && raid && !e.champion) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) raidWon(); }
   }
@@ -881,7 +883,7 @@ export function createGame(ctx) {
           }
           if (e.atkT > 1.05) e.atk = null; break;
         case 'summon':
-          if (!a.done && e.atkT > .8) { a.done = true; const alive = enemies.filter(x => x.minion).length; for (let i = 0; i < Math.min(3, 6 - alive); i++) { const m = spawnEnemy(def.summon, e.g.position.x + rand(-5, 5), e.g.position.z + rand(-5, 5), { stars: 0 }); m.aggro = true; m.minion = true; } burst(e.g.position.clone(), def.glow, 20, 6, .8, true); }
+          if (!a.done && e.atkT > .8) { a.done = true; const alive = enemies.filter(x => x.minion).length; for (let i = 0; i < Math.min(3, 6 - alive); i++) { const m = spawnEnemy(def.summon, e.g.position.x + rand(-5, 5), e.g.position.z + rand(-5, 5), { stars: 0, hpK: 1 }); m.aggro = true; m.minion = true; } burst(e.g.position.clone(), def.glow, 20, 6, .8, true); }
           if (e.atkT > 1.3) e.atk = null; break;
         case 'breath':
           if (e.atkT > .5 && e.atkT < 2.6) {
@@ -1383,7 +1385,8 @@ export function createGame(ctx) {
     const def = PIECES.find(d => d.id === plan.id);
     take(def.cost); const was = shapeGround(plan.edits);
     if (was && P.pos.y < world.groundY(P.pos.x, P.pos.z)) P.pos.y = world.groundY(P.pos.x, P.pos.z);
-    if (plan.tool) { undo.push({ ps: [], cost: {}, n: def.n, was }); if (undo.length > 30) undo.shift(); builder.solve(); AU.sfx('mine', { pitch: .6, vol: .6 }); burst(new V3(plan.x, plan.y + .3, plan.z), 0x6a4e30, 16, 4); return; }
+    const dig = () => { const e = builder.buried(); return e.length ? [...shapeGround(e), ...(was || [])] : was; }; // no floor stays under the ground; undo puts it back
+    if (plan.tool) { undo.push({ ps: [], cost: {}, n: def.n, was: dig() }); if (undo.length > 30) undo.shift(); builder.solve(); AU.sfx('mine', { pitch: .6, vol: .6 }); burst(new V3(plan.x, plan.y + .3, plan.z), 0x6a4e30, 16, 4); return; }
     if (plan.moves) {
       const fl = builder.supportY(P.pos.x, P.pos.z, P.pos.y + .3, .2), high = plan.moves.some(([p, y]) => y !== p.y && Math.abs(p.top - fl) < .05), by = plan.moves.reduce((m, [p, y]) => Math.max(m, Math.abs(y - p.y)), 0) * (plan.up ? 1 : -1);
       const back = builder.applyMoves(plan.moves); if (high) P.pos.y += by + .05; // whoever stands upstairs goes up with the floor
@@ -1397,7 +1400,7 @@ export function createGame(ctx) {
     else builder.add(plan.id, plan.x, plan.y, plan.z, plan.rot, plan.k ? { k: plan.k } : {});
     AU.sfx(plan.id === 'fire' || plan.id === 'torch' || plan.id === 'forge' ? 'fireup' : 'place', { pitch: def.mat === 'stone' ? .7 : 1 });
     const bk = 1 + (sk('build') - 1) / 100; for (const q of builder.pieces.slice(n0)) { q.maxHp = Math.round(q.maxHp * bk); q.hp = q.maxHp; }
-    undo.push({ ps: builder.pieces.slice(n0), cost: def.cost, n: def.n, was }); if (undo.length > 30) undo.shift();
+    undo.push({ ps: builder.pieces.slice(n0), cost: def.cost, n: def.n, was: dig() }); if (undo.length > 30) undo.shift();
     skillXp('build', def.prefab ? 6 : 1); dailyEvent('build', def.id, builder.pieces.length - n0);
     builder.solve();
     burst(new V3(plan.x, plan.y + .5, plan.z), 0xa5753f, 6, 3); if (def.id === 'beacon') lightBeacon();

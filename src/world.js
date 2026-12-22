@@ -505,12 +505,23 @@ export function createWorld(seed) {
       const vx = ix * STEP - HALF, vz = iz * STEP - HALF, i = iz * W + ix, h = H[i], d = Math.max(Math.abs(vx - x) - hx, Math.abs(vz - z) - hz, 0); // the triangles that touch the box reach one step further
       const core = d < STEP, k = core ? 1 : 1 - (d - STEP) / rim; if (k <= 0) continue;
       let t = core ? y : h + (y - h) * k * k * (3 - 2 * k), lock = false;
-      for (const p of held) if (Math.abs(p.x - vx) < STEP + 1 && Math.abs(p.z - vz) < STEP + 1) { if (Math.abs(p.y - y) < .3) t = y; else { lock = true; break; } }
+      for (const p of held) if (Math.abs(p.x - vx) < STEP + 1 && Math.abs(p.z - vz) < STEP + 1) { if (Math.abs(p.y - y) < .3) t = Math.min(t, y, p.y); else { lock = true; break; } }
       if (lock) continue;
       if (core && Math.abs(h - y) > max) return null;
       if (Math.abs(t - h) > .01) out.push([i, +t.toFixed(2)]);
     }
     return out;
+  }
+
+  // Edits that bring the ground down where it sticks out through a floor. floors: { x, z, y } with y = the height the ground may reach.
+  function floorCuts(floors) {
+    const out = new Map(), R = 1 + STEP;
+    const pokes = p => { for (let a = -1; a <= 1; a += .25) for (let b = -1; b <= 1; b += .25) if (groundY(p.x + a, p.z + b) > p.y + .03) return true; return false; };
+    for (const p of floors) if (pokes(p)) for (let iz = Math.ceil((p.z - R + HALF) / STEP); iz <= (p.z + R + HALF) / STEP; iz++) for (let ix = Math.ceil((p.x - R + HALF) / STEP); ix <= (p.x + R + HALF) / STEP; ix++) {
+      if (ix < 0 || iz < 0 || ix >= W || iz >= W || Math.abs(ix * STEP - HALF - p.x) > R - .01 || Math.abs(iz * STEP - HALF - p.z) > R - .01) continue;
+      const i = iz * W + ix, h = out.get(i) ?? H[i]; if (h > p.y + .01 && h - p.y < 2.5) out.set(i, +p.y.toFixed(2));
+    }
+    return [...out];
   }
 
   // ---------- map image ----------
@@ -536,5 +547,5 @@ export function createWorld(seed) {
   }
 
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addFinds: () => { addResources(finds); return finds; }, addResources, trails, setGround, levelPlan, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addFinds: () => { addResources(finds); return finds; }, addResources, trails, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

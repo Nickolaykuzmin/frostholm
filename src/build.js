@@ -879,6 +879,7 @@ export function createBuilder(ctx) {
   const FLOORS = new Set(['floor', 'sfloor']), WALLS = new Set(['wall', 'window', 'door', 'swall', 'swindow']), POSTS = new Set(['pillar', 'spillar']);
   const low = p => p.y - world.groundY(p.x, p.z) < 1.1; // stands on the ground, not on an upper storey
   const held = () => pieces.filter(p => low(p) && !['fence', 'spikes', 'torch', 'stakewall'].includes(p.id)).map(p => ({ x: p.x, z: p.z, y: p.y + (FLOORS.has(p.id) ? .05 : 0) }));
+  const buried = () => world.floorCuts(pieces.filter(p => FLOORS.has(p.id) && low(p)).map(p => ({ x: p.x, z: p.z, y: p.y + .05 }))); // where the ground covers a floor
   // the level of the house next to this spot: its ground floor, or the foot of its walls when it has no floor
   function baseNear(x, z, y) {
     let best = null, bd = 6.1;
@@ -1094,6 +1095,6 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  const api = { applyMoves, movesBack, group, held, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applyMoves, movesBack, group, held, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
   return api; // the game wraps add and remove, so moved pieces reach friends too
 }

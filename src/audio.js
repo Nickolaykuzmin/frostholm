@@ -6,10 +6,15 @@ const vol = { music: .6, sfx: .8 };
 
 // ---------- setup ----------
 export function start() {
-  if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
+  if (ctx) return wake();
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  ctx = new AC();
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.connect(ctx.destination);
+  ctx = new AC({ latencyHint: 'interactive' });
+  // Out: gentle levelling, then a limiter, so a roar or thunder never jumps out in headphones. Rumble below hearing is cut.
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; lim.connect(ctx.destination);
+  const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 7000; air.gain.value = -2.5; air.connect(lim);
+  const low = ctx.createBiquadFilter(); low.type = 'highpass'; low.frequency.value = 30; low.connect(air);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 3; comp.attack.value = .008; comp.release.value = .22; comp.connect(low);
+  watchOutput();
   master = ctx.createGain(); master.gain.value = .9; master.connect(comp);
   reverb = ctx.createConvolver(); reverb.buffer = impulse(3.2, 2.6); revSend = ctx.createGain(); revSend.gain.value = .55;
   revSend.connect(reverb); reverb.connect(master);
@@ -21,6 +26,15 @@ export function start() {
   initMusic(); initAmbience();
   setInterval(schedule, 60);
 }
+// Headphones plugged in, pulled out or a Bluetooth pair switching over: browsers may pause the sound. Bring it back by itself.
+function wake() { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) ctx.resume().catch(() => {}); }
+function watchOutput() {
+  ctx.onstatechange = () => setTimeout(wake, 150);
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => { wake(); setTimeout(wake, 600); setTimeout(wake, 2000); });
+  document.addEventListener('visibilitychange', wake); addEventListener('focus', wake);
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, wake, { passive: true });
+}
+const side = (p, dest) => { const s = ctx.createStereoPanner(); s.pan.value = p; s.connect(dest); return s; };
 export function setVolume(music, sfx) {
   vol.music = music; vol.sfx = sfx;
   if (!ctx) return;
@@ -78,7 +92,7 @@ function setDroneKey() {
 export function setMusic(mood, biome) {
   if (!ctx) return;
   if (biome !== M.biome) { M.biome = biome; setDroneKey(); }
-  if (mood !== M.mood) { M.mood = mood; if (mood === 'boss' || mood === 'combat') stinger(mood); }
+  if (mood !== M.mood) { const now = ctx.currentTime; M.mood = mood; if (mood === 'boss' || mood === 'combat' && now > (M.sting || 0)) { M.sting = now + 25; stinger(mood); } } // not at every small scuffle
 }
 const deg = (k, d, oct = 0) => { const sc = SCALES[k.scale], n = sc.length; const o = Math.floor(d / n); return k.root + sc[((d % n) + n) % n] + 12 * (o + oct); };
 function schedule() {
@@ -86,6 +100,7 @@ function schedule() {
   const tgt = MOODS[M.mood];
   for (const key in tgt) M.cur[key] += (tgt[key] - M.cur[key]) * .04; // smooth crossfade between moods
   M.drone.dg.gain.setTargetAtTime(M.cur.drone * .16, ctx.currentTime, .5);
+  if (M.next < ctx.currentTime - .05) M.next = ctx.currentTime + .06; // after a pause go on from here, not with all the missed notes at once
   while (M.next < ctx.currentTime + .25) { playBeat(M.next); M.next += 60 / M.cur.bpm / 2; } // eighth notes
 }
 function playBeat(t) {
@@ -113,7 +128,8 @@ function pad(notes, t, dur, amp, bright) {
   if (amp < .02) return;
   const g = ctx.createGain(); const lp = filt('lowpass', 900 + 900 * bright, .7, g); g.connect(M.out); g.connect(M.send);
   env(g, t, dur * .3, .05 * amp, dur * .45, dur * .2);
-  for (const n of notes) for (const dt of [-7, 7]) { const o = osc(n % 2 ? 'triangle' : 'sawtooth', mtof(n), t, t + dur * 1.4, lp); o.detune.value = dt; }
+  const L = side(-.45, lp), R = side(.45, lp); // one voice to each ear, a little apart
+  for (const n of notes) for (const dt of [-7, 7]) { const o = osc(n % 2 ? 'triangle' : 'sawtooth', mtof(n), t, t + dur * 1.4, dt < 0 ? L : R); o.detune.value = dt; }
 }
 function bassNote(n, t, dur, amp) {
   const g = ctx.createGain(); g.connect(M.out); env(g, t, .4, .09 * amp, dur * .6, .6);
@@ -121,7 +137,7 @@ function bassNote(n, t, dur, amp) {
 }
 function lead(n, t, dur, amp, bright) {
   // breathy flute / bowed-lyre hybrid: sine + filtered triangle + noise breath, vibrato
-  const g = ctx.createGain(); g.connect(M.out); const s = gain(.9, M.send); g.connect(s);
+  const g = ctx.createGain(); g.connect(side(Math.sin(n * 1.7) * .3, M.out)); const s = gain(.9, M.send); g.connect(s);
   env(g, t, .08, .07 * amp, dur * .7, .25);
   const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5.2; vg.gain.value = 0; vg.gain.linearRampToValueAtTime(7, t + .3); vib.connect(vg); vib.start(t); vib.stop(t + dur + 1.5);
   const o1 = osc('sine', mtof(n), t, t + dur + 1.5, g); vg.connect(o1.detune);
@@ -135,7 +151,7 @@ function drum(t, amp, pitch = 1) {
   const ng = ctx.createGain(); ng.connect(g); ng.gain.setValueAtTime(.4, t); ng.gain.exponentialRampToValueAtTime(.001, t + .08);
   noise(t, .1, filt('lowpass', 1200, 1, ng));
 }
-function shaker(t, amp) { const g = ctx.createGain(); g.connect(M.out); g.gain.setValueAtTime(.12 * amp, t); g.gain.exponentialRampToValueAtTime(.001, t + .09); noise(t, .1, filt('highpass', 6000, 1, g)); }
+function shaker(t, amp) { const g = ctx.createGain(); g.connect(side(.35, M.out)); g.gain.setValueAtTime(.12 * amp, t); g.gain.exponentialRampToValueAtTime(.001, t + .09); noise(t, .1, filt('highpass', 6000, 1, g)); }
 function stinger(mood) {
   const t = ctx.currentTime + .05, k = KEYS[M.biome];
   for (const [i, d] of [0, 4, 7].entries()) lead(deg(k, d, mood === 'boss' ? 0 : 1), t + i * .12, .6, 1.2, k.bright);
@@ -147,8 +163,9 @@ export function sfx(name, o = {}) {
   if (!ctx || ctx.state !== 'running') return;
   const v = (o.vol ?? 1), t = ctx.currentTime + .005;
   if (v < .02) return;
-  const pan = ctx.createStereoPanner(); pan.pan.value = Math.max(-1, Math.min(1, o.pan || 0)); pan.connect(sfxBus);
-  const out = gain(v, pan); const wet = gain(o.wet ?? .15, revSend); out.connect(wet);
+  // never fully in one ear; what is behind you sounds duller, so in headphones you can tell where it is
+  const pan = side(Math.max(-1, Math.min(1, o.pan || 0)) * .8, sfxBus);
+  const out = gain(v, o.behind > .1 ? filt('lowpass', 9000 - 6500 * Math.min(1, o.behind), .5, pan) : pan); const wet = gain(o.wet ?? .15, revSend); out.connect(wet);
   const p = o.pitch || (1 + (Math.random() - .5) * .12);
   const G = (peak, a, d) => { const g = ctx.createGain(); g.connect(out); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0008, t + a + d); return g; };
   switch (name) {

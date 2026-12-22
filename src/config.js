@@ -434,6 +434,15 @@ export const ENEMIES = {
   magma: { n: 'Магмовий голем', shape: 'golem', hp: 380, dmg: 40, speed: 2.8, size: 2.1, c1: 0x3a2420, c2: 0xff5a1a, eyes: 0xffcc33, beh: 'hostile', atk: 'ranged', proj: { color: 0xff6a1a, speed: 18, size: .6, fire: true }, drops: [['obsidian', 1, 2, .7], ['stone', 3, 6, 1]] },
   beetle: { n: 'Вогняний жук', shape: 'beetle', hp: 125, dmg: 26, speed: 6, size: 1, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, beh: 'hostile', drops: [['obsidian', 0, 1, .4]] },
 };
+// Balance of ordinary foes: [health, damage] on top of the base numbers above. Champions, raiders, barrow guards and the bosses' helpers have
+// their own numbers and do not use it. Aim: a small foe lives long enough to strike, and one blow costs about a tenth of a hero's health in his own land.
+export const TUNE = {
+  boar: [1.3, 1], ram: [1.3, 1], wildling: [1.4, 1.1], bandit: [1.3, 1], bandit_archer: [1.3, 1], shade: [1.25, 1],
+  spider: [1.7, 1.35], skeleton: [1.6, 1.35], skel_archer: [1.5, 1.25], skel_guard: [1.2, 1.3], greywolf: [1.7, 1.35], mossgiant: [1.1, 1],
+  slime: [1.6, 1.5], drowned: [1.6, 1.45], frog: [1.5, 1.35], leech: [1.8, 1.5], bogwitch: [1.35, 1.35],
+  icewolf: [1.7, 1.55], golem: [1.1, 1.15], yeti: [1.3, 1.15], wraith: [1.35, 1.35],
+  savage: [1.5, 1.35], shaman: [1.4, 1.35], beetle: [1.8, 1.6], ashhound: [1.7, 1.5], magma: [1.25, 1.2],
+};
 export const SPAWNS = {
   0: [['deer', 4], ['boar', 4], ['ram', 1.5], ['wildling', .9], ['bandit', .6]],
   1: [['spider', 3], ['skeleton', 2.4], ['skel_archer', 1.3], ['skel_guard', 1.1], ['mossgiant', .8], ['deer', 1], ['greywolf', 1.5]],
@@ -445,18 +454,18 @@ export const TIER_ENEMIES = { 1: ['boar', 'shade', 'wildling'], 2: ['spider', 's
 
 export const BOSSES = [
   { id: 'b1', n: 'Вепр-Громовик', biome: 0, shape: 'boar', size: 3.4, hp: 600, dmg: 22, speed: 6.5, c1: 0x3a3f55, c2: 0x1b1d29, eyes: 0x7fd8ff, glow: 0x7fd8ff, offer: { tusk: 3 }, attacks: ['charge', 'stomp', 'bolts'], trophy: 't1', power: 'p1', unlock: 'Кайло I (верстак) і кам\'яні будівлі' },
-  { id: 'b2', n: 'Королева Павутини', biome: 1, shape: 'spider', size: 3.6, hp: 1400, dmg: 30, speed: 6, c1: 0x1d1414, c2: 0x9a2a2a, eyes: 0xff2222, glow: 0xff4444, offer: { gland: 4 }, attacks: ['bite', 'web', 'summon'], summon: 'spider', trophy: 't2', power: 'p2', unlock: 'Кайло II — добування заліза' },
-  { id: 'b3', n: 'Гідра Трясовини', biome: 2, shape: 'hydra', size: 2.6, hp: 2400, dmg: 36, speed: 2.4, c1: 0x3d5a2a, c2: 0x8fae4a, eyes: 0xffee33, glow: 0x9cff3a, offer: { slime: 4 }, attacks: ['spit', 'sweep', 'spit'], trophy: 't3', power: 'p3', unlock: 'Кайло III — срібло і кристали' },
-  { id: 'b4', n: 'Ярл Інею', biome: 3, shape: 'biped', size: 4, hp: 3600, dmg: 46, speed: 4, c1: 0xbcd2e8, c2: 0x5d7da8, eyes: 0x9ff0ff, glow: 0x9ff0ff, weapon: 'axe', crown: true, offer: { iceheart: 3 }, attacks: ['shards', 'nova', 'melee'], trophy: 't4', power: 'p4', unlock: 'Кайло IV — обсидіан' },
+  { id: 'b2', n: 'Королева Павутини', biome: 1, shape: 'spider', size: 3.6, hp: 1400, dmg: 27, speed: 6, c1: 0x1d1414, c2: 0x9a2a2a, eyes: 0xff2222, glow: 0xff4444, offer: { gland: 4 }, attacks: ['bite', 'web', 'summon'], summon: 'spider', trophy: 't2', power: 'p2', unlock: 'Кайло II — добування заліза' },
+  { id: 'b3', n: 'Гідра Трясовини', biome: 2, shape: 'hydra', size: 2.6, hp: 2400, dmg: 26, speed: 2.4, c1: 0x3d5a2a, c2: 0x8fae4a, eyes: 0xffee33, glow: 0x9cff3a, offer: { slime: 4 }, attacks: ['spit', 'sweep', 'spit'], trophy: 't3', power: 'p3', unlock: 'Кайло III — срібло і кристали' },
+  { id: 'b4', n: 'Ярл Інею', biome: 3, shape: 'biped', size: 4, hp: 4400, dmg: 54, speed: 4, c1: 0xbcd2e8, c2: 0x5d7da8, eyes: 0x9ff0ff, glow: 0x9ff0ff, weapon: 'axe', crown: true, offer: { iceheart: 3 }, attacks: ['shards', 'nova', 'melee'], trophy: 't4', power: 'p4', unlock: 'Кайло IV — обсидіан' },
   { id: 'b5', n: 'Попелястий Змій', biome: 4, shape: 'serpent', size: 3, hp: 5200, dmg: 58, speed: 5, c1: 0x2a1410, c2: 0xff6a1a, eyes: 0xffdd33, glow: 0xff6a1a, offer: { obsidian: 5, totem: 2 }, attacks: ['breath', 'meteor', 'summon'], summon: 'beetle', trophy: 't5', power: 'p5', unlock: 'Перемога!' },
 ];
 
 // Optional "lord" bosses: one more per biome, found by exploring. No trophy gate; each drops a unique piece of gear.
 export const LORDS = [
   { id: 'e1', n: 'Олень-Привид', biome: 0, shape: 'deer', size: 3, hp: 900, dmg: 24, speed: 7, c1: 0xdfe8ff, c2: 0x9ab0ff, eyes: 0x9fd8ff, glow: 0xb8c8ff, offer: { meat: 6, leather: 4 }, attacks: ['charge', 'bolts', 'stomp', 'charge'], reward: 'bow_spirit', lord: true },
-  { id: 'e2', n: 'Праотець Мохобород', biome: 1, shape: 'biped', moss: true, size: 4.2, hp: 2000, dmg: 34, speed: 3.5, c1: 0x3e5a2a, c2: 0x5a4630, eyes: 0xffe066, glow: 0xb8ff6a, offer: { bone: 8, mushroom: 6 }, attacks: ['stomp', 'melee', 'summon', 'sweep'], summon: 'skeleton', reward: 'shield_moss', lord: true },
-  { id: 'e3', n: 'Король Утоплеників', biome: 2, shape: 'biped', crown: true, weapon: 'axe', size: 3.2, hp: 3000, dmg: 40, speed: 4, c1: 0x5b6b5a, c2: 0x2f3a2c, eyes: 0xb8ff66, glow: 0x6affc8, offer: { iron: 6, bone: 6 }, attacks: ['melee', 'spit', 'summon', 'sweep'], summon: 'drowned', reward: 'axe_drowned', lord: true },
-  { id: 'e4', n: 'Ватажок Хуртовини', biome: 3, shape: 'wolf', size: 3, hp: 4200, dmg: 48, speed: 8, c1: 0xeef4ff, c2: 0x9fb0c6, eyes: 0x66ccff, glow: 0x9ff0ff, offer: { crystal: 4, leather: 8 }, attacks: ['charge', 'nova', 'summon', 'bite'], summon: 'icewolf', reward: 'cloak_wolf', lord: true },
+  { id: 'e2', n: 'Праотець Мохобород', biome: 1, shape: 'biped', moss: true, size: 4.2, hp: 2000, dmg: 31, speed: 3.5, c1: 0x3e5a2a, c2: 0x5a4630, eyes: 0xffe066, glow: 0xb8ff6a, offer: { bone: 8, mushroom: 6 }, attacks: ['stomp', 'melee', 'summon', 'sweep'], summon: 'skeleton', reward: 'shield_moss', lord: true },
+  { id: 'e3', n: 'Король Утоплеників', biome: 2, shape: 'biped', crown: true, weapon: 'axe', size: 3.2, hp: 2800, dmg: 24, speed: 4, c1: 0x5b6b5a, c2: 0x2f3a2c, eyes: 0xb8ff66, glow: 0x6affc8, offer: { iron: 6, bone: 6 }, attacks: ['melee', 'spit', 'summon', 'sweep'], summon: 'drowned', reward: 'axe_drowned', lord: true },
+  { id: 'e4', n: 'Ватажок Хуртовини', biome: 3, shape: 'wolf', size: 3, hp: 3700, dmg: 45, speed: 8, c1: 0xeef4ff, c2: 0x9fb0c6, eyes: 0x66ccff, glow: 0x9ff0ff, offer: { crystal: 4, leather: 8 }, attacks: ['charge', 'nova', 'summon', 'bite'], summon: 'icewolf', reward: 'cloak_wolf', lord: true },
   { id: 'e5', n: 'Матір Жуків', biome: 4, shape: 'beetle', size: 3.4, hp: 6000, dmg: 60, speed: 4.5, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, glow: 0xff8a2a, offer: { obsidian: 4, totem: 2 }, attacks: ['breath', 'summon', 'meteor', 'bite'], summon: 'beetle', reward: 'armor_ash', lord: true },
 ];
 LORDS.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
@@ -491,8 +500,8 @@ export const DIFFS = {
   peaceful: { n: 'Мирна', d: 'Вороги нападають лише у відповідь, без набігів', dmg: .5, hp: .75, raids: null, death: 'keep', stars: 0, passive: true },
   easy: { n: 'Легка', d: 'Слабші вороги, речі не губляться', dmg: .5, hp: .75, raids: [5, 8], raidLoss: 3, death: 'keep', stars: .03 },
   normal: { n: 'Нормальна', d: 'Як задумано: могила з речами після смерті', dmg: 1, hp: 1, raids: [3, 5], raidLoss: 6, death: 'grave', stars: .08 },
-  hard: { n: 'Складна', d: 'Шкода ×1.5, HP ×1.5, частіші набіги та ★-вороги', dmg: 1.5, hp: 1.5, raids: [2, 4], raidLoss: 9, death: 'grave', stars: .18 },
-  hardcore: { n: 'Хардкор', d: 'Шкода ×2, HP ×2, речі після смерті зникають', dmg: 2, hp: 2, raids: [2, 3], raidLoss: 12, death: 'lose', stars: .25 },
+  hard: { n: 'Складна', d: 'Шкода ×1.3, HP ×1.25, частіші набіги та ★-вороги', dmg: 1.3, hp: 1.25, raids: [2, 4], raidLoss: 9, death: 'grave', stars: .18 },
+  hardcore: { n: 'Хардкор', d: 'Шкода ×1.6, HP ×1.5, речі після смерті зникають', dmg: 1.6, hp: 1.5, raids: [2, 3], raidLoss: 12, death: 'lose', stars: .25 },
 };
 
 export const QUALITY = {
