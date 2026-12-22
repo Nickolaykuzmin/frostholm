@@ -50,18 +50,23 @@ export const ITEMS = {
   wood: { n: 'Деревина', i: '🪵' }, stone: { n: 'Камінь', i: '🪨' }, berries: { n: 'Ягоди', i: '🫐' }, mushroom: { n: 'Гриби', i: '🍄' },
   meat: { n: "Сире м'ясо", i: '🥩' }, cooked: { n: "Смажене м'ясо", i: '🍖' }, stew: { n: 'Рагу', i: '🍲' }, leather: { n: 'Шкура', i: '🟫' },
   tusk: { n: 'Ікло кабана', i: '🦷' }, gland: { n: 'Павуча залоза', i: '🕸️' }, bone: { n: 'Кістка', i: '🦴' }, slime: { n: 'Есенція слизу', i: '🟢' },
-  iceheart: { n: 'Крижане серце', i: '💠' }, totem: { n: 'Тотем', i: '🗿' }, copper: { n: 'Мідь', i: '🟠' }, iron: { n: 'Залізо', i: '⚙️' },
-  silver: { n: 'Срібло', i: '🥈' }, obsidian: { n: 'Обсидіан', i: '🔮' }, crystal: { n: 'Кристал', i: '💎' },
+  iceheart: { n: 'Крижане серце', i: '💠' }, totem: { n: 'Тотем', i: '🗿' }, copper: { n: 'Мідний злиток', i: '🟠' }, iron: { n: 'Залізний злиток', i: '⚙️' },
+  copper_ore: { n: 'Мідна руда', i: '🟤' }, iron_ore: { n: 'Залізна руда', i: '⚫' }, silver_ore: { n: 'Срібна руда', i: '⚪' },
+  silver: { n: 'Срібний злиток', i: '🥈' }, obsidian: { n: 'Обсидіан', i: '🔮' }, crystal: { n: 'Кристал', i: '💎' },
   coin: { n: 'Монети', i: '🪙' }, raft: { n: 'Пліт', i: '🛶' }, drakkar: { n: 'Драккар', i: '⛵' }, arrow: { n: 'Стріли', i: '🏹' }, fish: { n: 'Сира риба', i: '🐟' }, fish_cooked: { n: 'Смажена риба', i: '🍣' },
   tree_seeds: { n: 'Насіння дерева', i: '🌰' }, carrot_seeds: { n: 'Насіння моркви', i: '🌱' }, barley_seeds: { n: 'Зерно ячменю', i: '🌾' }, carrot: { n: 'Морква', i: '🥕' }, barley: { n: 'Ячмінь', i: '🌾' },
   bread: { n: 'Хліб', i: '🍞' }, carrot_soup: { n: 'Морквяна юшка', i: '🥘' }, mead: { n: 'Медовуха', i: '🍺' }, treasure_map: { n: 'Мапа скарбів', i: '🗺️' },
   skewer: { n: 'Шашлик', i: '🍢' }, soup: { n: 'Грибна юшка', i: '🥣' }, mors: { n: 'Ягідний морс', i: '🧃' },
   arrow_poison: { n: 'Отруйні стріли', i: '🏹' }, arrow_frost: { n: 'Морозні стріли', i: '🏹' }, arrow_fire: { n: 'Вогняні стріли', i: '🏹' }, bomb: { n: 'Слизова бомба', i: '💣' },
   potion_heal: { n: 'Цілюще зілля', i: '🧪', use: true }, potion_anti: { n: 'Протиотрута', i: '💚', use: true }, potion_warm: { n: 'Зігрівальний настій', i: '♨️', use: true },
+  blueprint: { n: 'Креслення', i: '📜', use: true },
   rune_bleed: { n: 'Руна крові', i: '🩸', use: true }, rune_frost: { n: 'Руна морозу', i: '❄️', use: true }, rune_poison: { n: 'Руна отрути', i: '☠️', use: true }, rune_fire: { n: 'Руна вогню', i: '🔥', use: true },
   web_ragout: { n: 'Павуче рагу', i: '🥘' }, bog_soup: { n: 'Болотна юшка', i: '🍲' }, peak_roast: { n: 'Печеня Вершин', i: '🍖' }, ash_feast: { n: 'Вогняний бенкет', i: '🍗' },
   t1: { n: 'Громове ікло', i: '⚡' }, t2: { n: 'Шовкова корона', i: '👑' }, t3: { n: 'Око Гідри', i: '👁️' }, t4: { n: 'Корона Інею', i: '❄️' }, t5: { n: 'Корона Змія', i: '🔥' },
 };
+
+// The smelter: one ore and FUEL wood become one bar in SMELT_T of a day (about 25 s by day, and a whole load over a night's sleep).
+export const SMELT = { copper_ore: 'copper', iron_ore: 'iron', silver_ore: 'silver' }, SMELT_T = .01, SMELT_FUEL = 2, SMELT_CAP = { ore: 30, wood: 60 };
 
 // where to get each item and what it is for (shown when hovering items)
 export const ITEM_INFO = {
@@ -80,9 +85,10 @@ export const ITEM_INFO = {
   arrow: ['Верстак: 3 деревини + 1 камінь = 10 стріл; торговець', 'Постріли з лука'],
   fish: ['Риболовля вудкою біля води', 'Смаж на вогнищі'],
   fish_cooked: ['Вогнище: сира риба', 'Їжа'],
+  blueprint: ['Скарби: руїни й великі скрині курганів', 'Клацни: відкриє рідкісний декор — люстру, картину, гобелен або стійку'],
   rune_bleed: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: ворог стікатиме кров\'ю'], rune_frost: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: удари сповільнюють'],
   rune_poison: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: удари отруюють'], rune_fire: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: удари підпалюють'],
-  tree_seeds: ['Зрубай будь-яке дерево', 'Посади: тримай Q → «Декор» → «Саджанець». Виросте дерево тієї землі, де садиш'],
+  tree_seeds: ['Зрубай будь-яке дерево', 'Посади: тримай Q → «Двір» → «Саджанець». Виросте дерево тієї землі, де садиш'],
   carrot_seeds: ['Дика морква в Сутінковому Бору (E), торговець', 'Посади на грядці (E)'],
   barley_seeds: ['Дикий ячмінь у Зелених Пагорбах (E), торговець', 'Посади на грядці (E)'],
   carrot: ['Урожай із грядки', 'Їжа, морквяна юшка'], barley: ['Урожай із грядки', 'Хліб, медовуха'],
@@ -99,15 +105,18 @@ export const ITEM_INFO = {
   soup: ['Вогнище: 3 гриби + ягода', 'Їжа: витривалість'],
   mors: ['Вогнище: 4 ягоди', 'Їжа: багато витривалості'],
   leather: ['Олені, кабани, вовки; скрині', 'Броня, щит, ліжко, плащ'],
-  tusk: ['Кабани в Зелених Пагорбах; скрині', 'Підношення Вепру-Громовику (3 шт.)'],
-  gland: ['Павуки в Сутінковому Бору', 'Підношення Королеві Павутини (4 шт.)'],
+  tusk: ['Кабани в Зелених Пагорбах; скрині', '+2 і +3 для кам\'яних і шкіряних речей, підношення Вепру-Громовику (3 шт.)'],
+  gland: ['Павуки в Сутінковому Бору', '+2 і +3 для мідних речей, підношення Королеві Павутини (4 шт.)'],
   bone: ['Кістяки й утопленики, підземелля', 'Кістяна броня'],
-  slime: ['Слизні й жаби в Гнилих Топях', 'Підношення Гідрі Трясовини (4 шт.)'],
-  iceheart: ['Сніжні големи в Крижаних Вершинах', 'Підношення Ярлу Інею (3 шт.)'],
-  totem: ['Черепоголови й шамани в Згарищах', 'Підношення Попелястому Змію'],
-  copper: ['Скелі з помаранчевими жилами в Сутінковому Бору (Кайло I); скрині', 'Кузня, мідні меч, сокира, щит, броня, Кайло II'],
-  iron: ['Чорні скелі з іржавими жилами в Гнилих Топях (Кайло II); утопленики', 'Залізні меч, сокира, щит, броня, плащ, Кайло III'],
-  silver: ['Світлі скелі в Крижаних Вершинах (Кайло III)', 'Срібні меч і броня, Кайло IV'],
+  slime: ['Слизні й жаби в Гнилих Топях', '+2 і +3 для залізних речей, підношення Гідрі Трясовини (4 шт.)'],
+  iceheart: ['Сніжні големи в Крижаних Вершинах', '+2 і +3 для срібних речей, підношення Ярлу Інею (3 шт.)'],
+  totem: ['Черепоголови й шамани в Згарищах', '+2 і +3 для обсидіанових речей, підношення Попелястому Змію'],
+  copper_ore: ['Скелі з помаранчевими жилами в Сутінковому Бору (Кайло I)', 'Плавильня: 1 руда + 2 деревини = злиток'],
+  iron_ore: ['Чорні скелі з іржавими жилами в Гнилих Топях (Кайло II)', 'Плавильня: 1 руда + 2 деревини = злиток'],
+  silver_ore: ['Світлі скелі в Крижаних Вершинах (Кайло III)', 'Плавильня: 1 руда + 2 деревини = злиток'],
+  copper: ['Плавильня: мідна руда + 2 деревини; скрині, торговець', 'Кузня, мідні меч, сокира, щит, броня, Кайло II'],
+  iron: ['Плавильня: залізна руда + 2 деревини; утопленики', 'Залізні меч, сокира, щит, броня, плащ, Кайло III'],
+  silver: ['Плавильня: срібна руда + 2 деревини', 'Срібні меч і броня, Кайло IV'],
   crystal: ['Кристали в горах (Кайло III), сніжні големи', 'Срібний меч'],
   obsidian: ['Фіолетові скелі в Згарищах (Кайло IV), вогняні жуки', 'Обсидіановий клинок, підношення Змію'],
   t1: ['Трофей Вепра-Громовика', 'Кайло I на верстаку'], t2: ['Трофей Королеви Павутини', 'Кайло II в кузні'],
@@ -188,9 +197,13 @@ export const gearKey = (id, L, fx) => id + (L ? '+' + L : '') + (fx ? '~' + fx :
 export const runeable = id => { const e = EQUIP[id]; return !!e && e.slot === 'weapon' && !e.fx && !e.ranged && !e.fishing && ['sword', 'axe', 'club', 'spear'].includes(e.model); };
 
 // Taking gear apart gives back half of its materials and half of what its improvements took. Boss trophies stay spent.
+// +2 and +3 also take trophies of the foes who live where the metal comes from (1 and 2 of them).
+const TROPHY = ['tusk', 'gland', 'slime', 'iceheart', 'totem'];
+const metalTier = id => { const u = EQUIP[id].unique, c = RECIPES.find(x => x.id === id)?.cost || {}; return u ? +String(u).replace('e', '') - 1 : c.obsidian ? 4 : c.silver ? 3 : c.iron ? 2 : c.copper || c.bone ? 1 : 0; };
 export const upgCost = (id, L) => { // what the step from +L to +(L+1) takes
   const base = RECIPES.find(x => x.id === id)?.cost || { iron: 3, coin: 20 }, cost = {};
-  for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .5 * (L + 1)); return cost;
+  for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .5 * (L + 1));
+  if (L) { const t = TROPHY[metalTier(id)]; cost[t] = Math.max(cost[t] || 0, L); } return cost;
 };
 export const scrapOf = (id, L = 0) => {
   const sum = {}, out = {}, add = c => { for (const k in c) if (!/^t\d$/.test(k) && k !== 'coin') sum[k] = (sum[k] || 0) + c[k]; };
@@ -274,6 +287,7 @@ export const PIECES = [
   { id: 'floor', n: 'Підлога', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
   { id: 'autoroof', n: 'Дах на всю хату', cat: 'Дерево', cost: {}, mat: 'wood', d: 'Наведи на стіну: дах із фронтонами стане на всю хату одразу, старі схили замінить' },
   { id: 'raise', n: 'Вищий поверх', cat: 'Дерево', cost: {}, mat: 'prop', d: 'Наведи на стіну: увесь поверх стане вищим, а все над ним підніметься' },
+  { id: 'stonify', n: 'Покращити до каменю', cat: 'Дерево', cost: {}, mat: 'prop', req: 'b1', d: 'Дерев\'яна підлога, стіна, вікно чи стовп стає кам\'яним. Shift + клік — уся хата. Половина дерева повертається' },
   { id: 'level', n: 'Рівна земля', cat: 'Дерево', cost: {}, mat: 'prop', noBench: true, size: '4×4 м', d: 'Робить землю рівною на висоті твоїх ніг. Під підлогою й готовими хатами земля рівняється сама' },
   { id: 'wall', n: 'Стіна', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
   { id: 'halfwall', n: 'Низька стіна', cat: 'Дерево', cost: { wood: 1 }, mat: 'wood' },
@@ -298,6 +312,21 @@ export const PIECES = [
   { id: 'dragon', n: 'Голова дракона', cat: 'Декор', cost: { wood: 5 }, mat: 'prop' },
   { id: 'sails', n: 'Крила млина', cat: 'Декор', cost: { wood: 8, leather: 2 }, mat: 'prop' },
   { id: 'trophy', n: 'Трофей на стіну', cat: 'Декор', cost: { tusk: 1, wood: 2 }, mat: 'prop', d: 'Після відпочинку вдома +2% шкоди за кожен, до 6%' },
+  { id: 'smelter', n: 'Плавильня', cat: 'Ремесло', cost: { stone: 20, wood: 6 }, mat: 'prop', hp: 200, req: 'b1', d: 'Топить руду на злитки: 1 руда й 2 деревини. Працює, навіть коли вас немає поруч' },
+  // furniture and decor; bp: opened by a blueprint (📜) from treasure
+  { id: 'lavka', n: 'Лава', cat: 'Меблі', cost: { wood: 4 }, mat: 'prop', d: '+1 до затишку' },
+  { id: 'armchair', n: 'Крісло', cat: 'Меблі', cost: { wood: 6, leather: 3 }, mat: 'prop', d: '+1 до затишку' },
+  { id: 'wardrobe', n: 'Шафа', cat: 'Меблі', cost: { wood: 14 }, mat: 'prop', d: '+1 до затишку' },
+  { id: 'bookshelf', n: 'Книжкова полиця', cat: 'Меблі', cost: { wood: 10, leather: 2 }, mat: 'prop', d: '+1 до затишку' },
+  { id: 'wstand', n: 'Стійка для зброї', cat: 'Меблі', cost: { wood: 6, copper: 2 }, mat: 'prop', bp: true, d: 'E — поставити зброю з рук або взяти її' },
+  { id: 'astand', n: 'Стійка для броні', cat: 'Меблі', cost: { wood: 6, leather: 2 }, mat: 'prop', bp: true, d: 'E — повісити свою броню або взяти її' },
+  { id: 'candles', n: 'Свічки', cat: 'Затишок', cost: { leather: 1 }, mat: 'prop', d: 'Маленькі: стають і на стіл, і на полицю' },
+  { id: 'candlestick', n: 'Підсвічник', cat: 'Затишок', cost: { copper: 2, leather: 1 }, mat: 'prop', d: 'Світить, +1 до затишку' },
+  { id: 'vase', n: 'Ваза з квітами', cat: 'Затишок', cost: { stone: 3 }, mat: 'prop', d: 'Стає і на стіл. +1 до затишку' },
+  { id: 'hide', n: 'Шкура на підлогу', cat: 'Затишок', cost: { leather: 4 }, mat: 'prop', d: '+1 до затишку' },
+  { id: 'chandelier', n: 'Люстра', cat: 'Затишок', cost: { copper: 6, wood: 4, leather: 2 }, mat: 'prop', bp: true, d: 'Висить під стелею й освітлює всю кімнату' },
+  { id: 'painting', n: 'Картина', cat: 'Затишок', cost: { wood: 3, berries: 4, leather: 1 }, mat: 'prop', bp: true, d: 'Наведи на стіну. На новому місці — інший краєвид' },
+  { id: 'tapestry', n: 'Гобелен', cat: 'Затишок', cost: { leather: 4, copper: 1 }, mat: 'prop', bp: true, d: 'Наведи на стіну. +1 до затишку' },
   { id: 'portal', n: 'Портальний камінь', cat: 'Ремесло', cost: { stone: 15, copper: 4, wood: 6 }, mat: 'prop', req: 'b1' },
   { id: 'hut', n: 'Хатина', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🛖', size: '4×4 м', d: 'Найменший будиночок: двері, вікно, дах. Влазять ліжко й скриня.' },
   { id: 'camp', n: 'Табір', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, icon: '🔥', size: '5×5 м', d: 'Вогнище, стіл, табурети, скриня й факели — швидкий привал.' },
@@ -412,9 +441,9 @@ export const RES = {
   cache3: { pickup: { coin: 34, arrow_frost: 15, potion_heal: 1 }, r: 0, label: 'відкрити схрон 📦', cache: true },
   cache4: { pickup: { coin: 48, ash_feast: 1, potion_heal: 2 }, r: 0, label: 'відкрити схрон 📦', cache: true },
   rock: { rock: true, hp: 6, drop: { stone: 4 }, r: 1, tier: 0 },
-  ore_cu: { rock: true, hp: 10, drop: { copper: 3, stone: 1 }, r: 1, tier: 1 },
-  ore_fe: { rock: true, hp: 12, drop: { iron: 3 }, r: 1, tier: 2 },
-  ore_ag: { rock: true, hp: 14, drop: { silver: 3 }, r: 1, tier: 3 },
+  ore_cu: { rock: true, hp: 10, drop: { copper_ore: 3, stone: 1 }, r: 1, tier: 1 },
+  ore_fe: { rock: true, hp: 12, drop: { iron_ore: 3 }, r: 1, tier: 2 },
+  ore_ag: { rock: true, hp: 14, drop: { silver_ore: 3 }, r: 1, tier: 3 },
   crystal: { rock: true, hp: 6, drop: { crystal: 2 }, r: .8, tier: 3 },
   ore_ob: { rock: true, hp: 16, drop: { obsidian: 3 }, r: 1, tier: 4 },
 };

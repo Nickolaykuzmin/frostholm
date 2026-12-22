@@ -9,6 +9,7 @@ const ingot = (top, front, side, shine) => svg(`
   <polygon points="16,22 24,22 22,27 14,27" fill="${shine}" opacity=".8"/>
   <polygon points="10,30 38,30 44,40 4,40" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
   <polygon points="14,20 34,20 38,30 10,30" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1"/>`, '2 12 44 32');
+const ore = (vein, shine) => svg(`<polygon points="7,33 11,18 23,9 36,13 43,27 35,39 16,41" fill="#6f6860"/><polygon points="11,18 23,9 30,15 20,22" fill="#948c82"/><polygon points="14,29 21,24 26,29 21,35" fill="${vein}"/><polygon points="28,17 35,18 36,25 30,26" fill="${vein}"/><polygon points="28,32 34,30 35,35 30,37" fill="${vein}"/><polygon points="16,28 21,25 22,28" fill="${shine}"/><polygon points="29,18 33,19 31,22" fill="${shine}"/><polygon points="7,33 11,18 23,9 36,13 43,27 35,39 16,41" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1.4"/>`);
 const crown = (c, gem) => svg(`<polygon points="6,36 9,14 18,24 24,10 30,24 39,14 42,36" fill="${c}" stroke="rgba(0,0,0,.4)" stroke-width="1.4"/><rect x="6" y="34" width="36" height="6" rx="2" fill="${c}" stroke="rgba(0,0,0,.4)"/><circle cx="24" cy="29" r="4" fill="${gem}"/>`);
 const ICONS = {
   wood: svg(`<g transform="rotate(-20 24 24)"><rect x="6" y="17" width="32" height="14" rx="3" fill="#8a5a32"/><rect x="6" y="17" width="32" height="4" fill="#a8743f"/><ellipse cx="38" cy="24" rx="5" ry="7" fill="#d8b07a" stroke="#6a4424" stroke-width="1.2"/><ellipse cx="38" cy="24" rx="2.5" ry="3.5" fill="none" stroke="#9a6a3a"/></g>`),
@@ -16,6 +17,7 @@ const ICONS = {
   copper: ingot('#e8935a', '#c2652e', '#8e4520', '#ffd0a8'),
   iron: ingot('#a7adb4', '#7c838b', '#5a6068', '#e6eaee'),
   silver: ingot('#eef2f7', '#c9d0d8', '#9aa3ad', '#ffffff'),
+  copper_ore: ore('#e8935a', '#ffd0a8'), iron_ore: ore('#a5522e', '#d98a5c'), silver_ore: ore('#e6ecf3', '#ffffff'),
   obsidian: svg(`<polygon points="24,4 36,20 30,44 16,42 12,18" fill="#3a1f4a"/><polygon points="24,4 30,20 24,44 16,42 12,18" fill="#5b2f78"/><polygon points="24,4 28,16 22,22 16,16" fill="#b07ae0" opacity=".8"/><polygon points="24,4 36,20 30,44 16,42 12,18" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="1.2"/>`),
   crystal: svg(`<polygon points="24,4 30,16 28,42 20,42 18,16" fill="#9fe8ff"/><polygon points="24,4 30,16 24,42 20,42" fill="#d8f6ff"/><polygon points="12,18 17,26 16,42 10,42 8,26" fill="#7fd0f0"/><polygon points="36,16 40,26 38,42 32,42 32,24" fill="#7fd0f0"/>`),
   leather: svg(`<path d="M14 8 Q24 12 34 8 Q38 14 42 14 Q38 24 40 34 Q34 36 32 42 Q24 38 16 42 Q14 36 8 34 Q10 24 6 14 Q10 14 14 8Z" fill="#8a5a36" stroke="#5a3a22" stroke-width="1.5"/><path d="M16 16 Q24 20 32 16 M14 26 Q24 30 34 26" stroke="#a87448" stroke-width="2" fill="none"/>`),

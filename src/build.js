@@ -265,7 +265,12 @@ const RUG = [0x8a2a22, 0xd8a640, 0x2a3a6a].map(c => PM(c, { roughness: 1 }));
 const PM_SAIL = detail(PM(0xe8dcc0, { roughness: 1 }), 'cloth', { box: true, s: 1, bump: .004 });
 for (const [k, t, o] of [['wood', 'wood', { bump: .03 }], ['wood2', 'wood', { bump: .03 }], ['post', 'wood', { bump: .03, swap: true }], ['stone', 'stone', { bump: .05 }], ['stone2', 'stone', { bump: .05 }], ['slate', 'stone', { bump: .04, s: .8, season: 1 }],
   ['straw', 'straw', { bump: .03, s: .55, season: 1 }], ['cloth', 'cloth', { bump: .004, s: 1.2 }], ['iron', 'leather', { bump: .003, s: .8, amt: .6 }], ['gold', 'skin', { bump: .001, s: 1 }], ['coal', 'rock', { bump: .05, s: 1.5 }]]) detail(BMAT[k], t, { box: true, ...o });
+const DECO = Object.fromEntries(Object.entries({ wax: 0xeee2c0, clay: 0x8a4a34, leaf: 0x4f8a3a, red: 0xc04a3a, yellow: 0xe0b040, blue: 0x5a7ab8, fur: 0x7a5a40, fur2: 0x9a7a5a, sky: 0xa8c8dc, snow: 0xe8eef2, dusk: 0xd88a5a, sea: 0x3f6f8a, hill: 0x5a7a4a, dark: 0x2f4438 }).map(([k, c]) => [k, PM(c, { roughness: 1 })]));
+const cyl = (g, r0, r1, h, mat, x, y, z, n = 10) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, n), mat); c.position.set(x, y, z); c.castShadow = c.receiveShadow = true; g.add(c); return c; };
+// the flames of candles are plain bright shapes: they are drawn together with everything else and cost nothing
+const candle = (g, x, y, z, h, mat) => { cyl(g, .035, .04, h, mat || DECO.wax, x, y + h / 2, z, 7); if (!mat) { const f = new THREE.Mesh(new THREE.ConeGeometry(.026, .1, 6), CANDLE); f.position.set(x, y + h + .06, z); g.add(f); } };
 const GLOW = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), transparent: true, opacity: .92 });
+const CANDLE = GLOW(0xffc060, 5);
 // tinted copies for integrity view (blue → green → yellow → orange → red)
 const TINTS = [0x3a7bff, 0x3fd35a, 0xe6d33a, 0xf08a2a, 0xe8342a];
 const tintCache = new Map();
@@ -297,7 +302,7 @@ export function pieceThumb(id) {
 }
 
 // a wall of five boxes becomes two meshes with shared geometry: big buildings stay cheap to draw
-const MERGE = new Set(['stakewall', 'sbase', 'floor', 'sfloor', 'wall', 'halfwall', 'swall', 'window', 'swindow', 'merlon', 'gable', 'spire', 'dragon', 'roof', 'stairs', 'fence', 'pillar', 'spillar']);
+const MERGE = new Set(['stakewall', 'sbase', 'floor', 'sfloor', 'wall', 'halfwall', 'swall', 'window', 'swindow', 'merlon', 'gable', 'spire', 'dragon', 'roof', 'stairs', 'fence', 'pillar', 'spillar', 'lavka', 'armchair', 'wardrobe', 'bookshelf', 'wstand', 'astand', 'candles', 'candlestick', 'vase', 'hide', 'chandelier', 'painting', 'tapestry']);
 const mergedGeo = new Map();
 function mergeStatic(g, key) {
   let parts = mergedGeo.get(key);
@@ -310,8 +315,9 @@ function mergeStatic(g, key) {
   g.children.forEach(o => o.geometry.dispose()); g.clear();
   parts.forEach((q, i) => { const o = new THREE.Mesh(q.geo, mats[i]); o.castShadow = o.receiveShadow = true; g.add(o); });
 }
-export function makePieceMesh(id, ghost) {
-  const g = new THREE.Group();
+export function makePieceMesh(id, ghost, look = 0) { // look: which picture is painted
+  const g = new THREE.Group(), key = id + (id === 'painting' ? look : '') + (ghost ? '*' : ''), made = !ghost && mergedGeo.get(key);
+  if (made) { for (const q of made) { const o = new THREE.Mesh(q.geo, q.mat); o.castShadow = o.receiveShadow = true; g.add(o); } return g; } // built before: no need to put it together again
   const m = k => ghost || BMAT[k];
   switch (id) {
     case 'floor':
@@ -408,6 +414,7 @@ export function makePieceMesh(id, ghost) {
       bx(g, 2, 1, 2.6, m('wood2'), 0, 0, 0); break;
     }
     case 'raise': { bx(g, 2, 1.3, .18, m('wood2'), 0, .65, 0); bx(g, 2, .1, .3, m('straw'), 0, 1.75, 0); for (const x of [-.5, .5]) { bx(g, .12, .5, .12, m('straw'), x, 1.5, 0); } break; } // a picture for the menu
+    case 'stonify': { bx(g, 1, 2, .3, m('wood2'), -.5, 1, 0); bx(g, 1, 2, .35, m('stone'), .5, 1, 0); if (!ghost) { bx(g, .2, 2.04, .36, BMAT.post, -.9, 1.02, 0); for (let i = 0; i < 4; i++) bx(g, 1.02, .03, .37, BMAT.stone2, .5, .5 * i + .25, 0); } break; } // a picture for the menu
     case 'level': { // only a picture and a ghost: the tool itself leaves no piece
       const mat = ghost || new THREE.MeshStandardMaterial({ color: 0x6a8a3a, roughness: 1 }); bx(g, 4, .06, 4, mat, 0, .05, 0);
       if (!ghost) { bx(g, 4, .5, 4, new THREE.MeshStandardMaterial({ color: 0x6a4e30, roughness: 1 }), 0, -.24, 0); bx(g, 2.6, .1, .3, BMAT.straw, 0, .14, 0); }
@@ -591,6 +598,56 @@ export function makePieceMesh(id, ghost) {
       for (const y of [.35, .9, 1.45]) bx(g, .58, .025, .58, BMAT.stone2, 0, y, 0); bx(g, .7, .12, .7, BMAT.stone2, 0, 1.92, 0); bx(g, .34, .02, .34, BMAT.coal, 0, 1.99, 0);
       break;
     }
+    case 'lavka': bx(g, 1.8, .08, .42, m('wood'), 0, .46, 0); for (const s of [-1, 1]) { bx(g, .1, .42, .36, m('post'), s * .7, .21, 0); } bx(g, 1.3, .07, .07, m('post'), 0, .2, 0); break;
+    case 'armchair': {
+      const c = ghost || BMAT.cloth; for (const x of [-.36, .36]) for (const z of [-.3, .3]) bx(g, .08, .4, .08, m('post'), x, .2, z);
+      bx(g, .8, .1, .72, m('wood2'), 0, .4, 0); bx(g, .62, .12, .6, c, 0, .5, .04); bx(g, .8, .85, .1, m('wood2'), 0, .86, -.33, -.12); bx(g, .6, .6, .08, c, 0, .88, -.26, -.12);
+      for (const s of [-1, 1]) { bx(g, .1, .08, .66, m('wood'), s * .38, .72, .02); bx(g, .08, .3, .08, m('post'), s * .38, .56, .28); } break;
+    }
+    case 'wardrobe':
+      bx(g, 1.3, 1.9, .56, m('wood2'), 0, .98, 0); bx(g, 1.42, .1, .66, m('post'), 0, 1.95, 0); bx(g, 1.36, .1, .6, m('post'), 0, .05, 0);
+      if (!ghost) { for (const s of [-1, 1]) { bx(g, .58, 1.66, .04, BMAT.wood, s * .31, 1, .29); bx(g, .4, .62, .03, BMAT.wood2, s * .31, 1.42, .31); bx(g, .4, .62, .03, BMAT.wood2, s * .31, .62, .31); bx(g, .05, .14, .05, BMAT.gold, s * .07, 1, .33); } } break;
+    case 'bookshelf': {
+      for (const s of [-1, 1]) bx(g, .07, 1.9, .36, m('post'), s * .62, .95, 0); for (let i = 0; i < 5; i++) bx(g, 1.2, .05, .36, m('wood'), 0, .08 + i * .45, 0); bx(g, 1.2, 1.86, .04, m('wood2'), 0, .95, -.16);
+      if (!ghost) { const cs = [BMAT.cloth, DECO.blue, DECO.hill, BMAT.gold, DECO.clay, DECO.dark]; for (let r = 0; r < 4; r++) { let x = -.54; for (let i = 0; x < .46; i++) { const q = (r * 7 + i * 5) % 6, w = .07 + (q % 3) * .02, h = .24 + ((i * 3 + r) % 4) * .03; if ((i + r * 2) % 7 !== 6) bx(g, w, h, .22, cs[q], x + w / 2, .105 + r * .45 + h / 2, .02); x += w + .012; } } } break;
+    }
+    case 'wstand':
+      bx(g, .8, .1, .5, m('wood2'), 0, .05, 0); for (const s of [-1, 1]) bx(g, .09, 1.35, .09, m('post'), s * .32, .72, -.14); for (const y of [.55, 1.25]) bx(g, .8, .08, .08, m('wood'), 0, y, -.12);
+      if (!ghost) for (const s of [-1, 1]) for (const y of [.55, 1.25]) bx(g, .05, .06, .16, BMAT.iron, s * .1, y, -.02); break;
+    case 'astand': bx(g, .7, .08, .5, m('wood2'), 0, .04, 0); bx(g, .1, 1.5, .1, m('post'), 0, .78, 0); bx(g, .6, .08, .09, m('wood'), 0, 1.3, 0); if (!ghost) { const h = new THREE.Mesh(new THREE.SphereGeometry(.12, 12, 10), BMAT.wood); h.position.y = 1.62; h.castShadow = true; g.add(h); } break;
+    case 'candles': cyl(g, .17, .13, .03, m('iron'), 0, .015, 0, 12); for (const [x, z, h] of [[-.06, .03, .2], [.07, .04, .13], [.01, -.07, .27]]) candle(g, x, .03, z, h, ghost); break;
+    case 'candlestick': cyl(g, .1, .2, .06, m('iron'), 0, .03, 0, 12); cyl(g, .025, .035, 1.2, m('iron'), 0, .63, 0, 8); bx(g, .56, .04, .04, m('iron'), 0, 1.12, 0); for (const x of [-.27, 0, .27]) { cyl(g, .06, .04, .04, m('iron'), x, x ? 1.16 : 1.24, 0, 8); candle(g, x, x ? 1.18 : 1.26, 0, .17, ghost); } break;
+    case 'chandelier': { // hangs: the rope ends at .95
+      const r = new THREE.Mesh(new THREE.TorusGeometry(.6, .045, 6, 18).rotateX(Math.PI / 2), m('iron')); r.position.y = .12; r.castShadow = true; g.add(r); bx(g, 1.2, .05, .06, m('post'), 0, .12, 0); bx(g, .06, .05, 1.2, m('post'), 0, .12, 0); cyl(g, .018, .018, .83, m('iron'), 0, .53, 0, 6);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .5, x = Math.cos(a) * .6, z = Math.sin(a) * .6; cyl(g, .06, .04, .04, m('iron'), x, .18, z, 8); candle(g, x, .2, z, .14, ghost); } break;
+    }
+    case 'vase': {
+      cyl(g, .13, .08, .16, ghost || DECO.clay, 0, .08, 0); cyl(g, .07, .13, .1, ghost || DECO.clay, 0, .21, 0); cyl(g, .09, .07, .04, ghost || DECO.clay, 0, .28, 0);
+      const cs = [DECO.red, DECO.yellow, DECO.blue]; for (let i = 0; i < 6; i++) { const a = i * 2.4, r = .03 + (i % 3) * .05, h = .5 + (i % 3) * -.05, x = Math.cos(a) * r, z = Math.sin(a) * r; cyl(g, .008, .008, h - .28, ghost || DECO.leaf, x * .7, (h + .28) / 2, z * .7, 4); const f = new THREE.Mesh(new THREE.IcosahedronGeometry(.05, 0), ghost || cs[i % 3]); f.position.set(x, h, z); f.castShadow = true; g.add(f); } break;
+    }
+    case 'hide': {
+      const f = ghost || DECO.fur; bx(g, .95, .03, 1.3, f, 0, .02, 0); bx(g, .5, .032, .3, f, 0, .02, .75); bx(g, .14, .03, .4, f, 0, .02, -.8); for (const [x, z, r] of [[-.55, .5, .6], [.55, .5, -.6], [-.55, -.5, -.6], [.55, -.5, .6]]) bx(g, .5, .03, .24, f, x, .02, z).rotation.y = r;
+      if (!ghost) { bx(g, .5, .034, .9, DECO.fur2, 0, .022, 0); bx(g, .3, .12, .3, DECO.fur, 0, .07, .95); bx(g, .14, .08, .14, DECO.fur2, 0, .06, 1.13); } break;
+    }
+    case 'painting': {
+      bx(g, 1.2, .9, .05, m('post'), 0, 1.5, .03); if (ghost) break; const P = DECO, b = (w, h, c, x, y, k) => bx(g, w, h, .02, c, x, 1.5 + y, .055 + k * .004);
+      if (look === 0) { b(1.04, .74, P.sky, 0, 0, 0); b(1.04, .3, P.hill, 0, -.22, 1); for (const [x, s] of [[-.25, .34], [.2, .44]]) { const t = new THREE.Mesh(new THREE.ConeGeometry(s, s * 1.1, 4, 1).scale(1, 1, .04), P.snow); t.position.set(x, 1.5 - .07 + s * .3, .068); g.add(t); } }
+      else if (look === 1) { b(1.04, .74, P.dusk, 0, 0, 0); b(.2, .2, P.yellow, .2, .1, 1); b(1.04, .28, P.sea, 0, -.23, 2); b(.36, .05, P.dark, -.2, -.1, 3); b(.03, .34, P.dark, -.2, .08, 3); b(.24, .2, P.red, -.2, .1, 4); }
+      else if (look === 2) { b(1.04, .74, P.sky, 0, 0, 0); b(1.04, .2, P.hill, 0, -.27, 1); for (const [x, h] of [[-.4, .4], [-.18, .5], [.1, .42], [.36, .52]]) { b(.05, .2, P.clay, x, -.16, 2); b(.18, h * .7, P.dark, x, h * .3 - .06, 3); } }
+      else { b(1.04, .74, P.dark, 0, 0, 0); b(.4, .3, P.clay, 0, -.22, 1); b(.26, .32, P.fur2, 0, .06, 2); b(.3, .14, P.yellow, 0, -.04, 3); b(.32, .1, P.yellow, 0, .24, 3); for (const s of [-1, 1]) b(.05, .16, P.snow, s * .17, .3, 4); } break;
+    }
+    case 'tapestry':
+      bx(g, 1.4, .06, .06, m('post'), 0, 2.05, .05); bx(g, 1.2, 1.5, .03, m('cloth'), 0, 1.28, .04); if (ghost) break;
+      for (const y of [.62, 1.94]) bx(g, 1.2, .08, .035, BMAT.gold, 0, y, .042); for (const s of [-1, 1]) bx(g, .06, 1.24, .034, BMAT.gold, s * .5, 1.28, .042); for (const [s, c, z] of [[.5, DECO.blue, .045], [.32, BMAT.gold, .05], [.17, BMAT.cloth, .055]]) bx(g, s, s, .03, c, 0, 1.28, z).rotation.z = Math.PI / 4; for (let i = 0; i < 6; i++) bx(g, .1, .1, .03, BMAT.gold, -.5 + i * .2, .48, .04); break;
+    case 'smelter': { // a clay shaft furnace; the mouth looks at +z, the fire shows only while it works
+      const clay = ghost || OVEN.clay, cyl = (r0, r1, h, y, mat, n = 10) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, n), mat); c.position.y = y; c.castShadow = c.receiveShadow = true; g.add(c); };
+      bx(g, 1.9, .24, 1.7, m('stone2'), 0, .12, 0); cyl(.62, .8, 1.1, .79, clay); cyl(.42, .62, .8, 1.74, clay); cyl(.48, .48, .12, 2.18, m('stone2'));
+      if (ghost) break;
+      cyl(.34, .34, .03, 2.25, BMAT.coal); bx(g, .56, .5, .1, BMAT.coal, 0, .52, .76); bx(g, .74, .12, .2, BMAT.stone2, 0, .83, .74); for (const s of [-1, 1]) bx(g, .12, .56, .2, BMAT.stone2, s * .34, .52, .76);
+      bx(g, .5, .16, .3, BMAT.iron, .7, .33, .55); bx(g, .3, .1, .2, BMAT.wood2, -.72, .3, .5);
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(.5, .34, .04), GLOW(0xff6a14, 4)), top = new THREE.Mesh(new THREE.ConeGeometry(.2, .5, 7), GLOW(0xff9a30, 5)); glow.position.set(0, .46, .82); top.position.y = 2.45; g.add(glow, top); g.userData.flames = [glow, top]; glow.visible = top.visible = false;
+      break;
+    }
     case 'forge': {
       bx(g, 1.5, .9, 1.2, m('stone'), 0, .45, 0);
       if (ghost) break;
@@ -602,13 +659,13 @@ export function makePieceMesh(id, ghost) {
       break;
     }
   }
-  if (MERGE.has(id)) mergeStatic(g, id + (ghost ? '*' : ''));
+  if (MERGE.has(id)) mergeStatic(g, key);
   if (ghost) g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return g;
 }
 
-const SNAP = { sapling: 'free', oven: 'cell', chimney: 'cell', raise: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { sapling: .8, oven: 2, chimney: 2, raise: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { lavka: 'free', armchair: 'free', wardrobe: 'free', bookshelf: 'free', wstand: 'free', astand: 'free', candles: 'free', candlestick: 'free', vase: 'free', hide: 'free', chandelier: 'free', painting: 'free', tapestry: 'free', smelter: 'cell', sapling: 'free', oven: 'cell', chimney: 'cell', raise: 'cell', stonify: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { lavka: .5, armchair: 1.25, wardrobe: 2, bookshelf: 1.9, wstand: 1.4, astand: 1.75, candles: .4, candlestick: 1.5, vase: .55, hide: .04, chandelier: .95, painting: 1.95, tapestry: 2.1, smelter: 2.25, sapling: .8, oven: 2, chimney: 2, raise: 2, stonify: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 // Walls and everything as tall as a wall can be stretched: k = height factor. New houses get TALL rooms; pieces of older saves have k = 1.
 export const STRETCH = new Set(['wall', 'window', 'door', 'swall', 'swindow', 'pillar', 'spillar', 'stairs']), TALL = 1.35;
@@ -663,6 +720,14 @@ export function createBuilder(ctx) {
       case 'bed': add(sol, { lx: 0, lz: 0, hx: .62, hz: 1.12, y0: y, y1: y + .5 }); break;
       case 'oven': add(sol, { lx: 0, lz: 0, hx: .88, hz: .74, y0: y, y1: y + 1.54 }); add(sol, { lx: 0, lz: 0, hx: .28, hz: .28, y0: y + 1.54, y1: y + 2 }); break;
       case 'chimney': add(sol, { lx: 0, lz: 0, hx: .29, hz: .29, y0: y, y1: y + 2 }); break;
+      case 'lavka': add(sol, { lx: 0, lz: 0, hx: .9, hz: .22, y0: y, y1: y + .5, low: true }); break;
+      case 'armchair': add(sol, { lx: 0, lz: 0, hx: .42, hz: .38, y0: y, y1: y + .56, low: true }); break;
+      case 'wardrobe': add(sol, { lx: 0, lz: 0, hx: .68, hz: .3, y0: y, y1: y + 2 }); break;
+      case 'bookshelf': add(sol, { lx: 0, lz: 0, hx: .65, hz: .19, y0: y, y1: y + 1.9 }); break;
+      case 'wstand': add(sol, { lx: 0, lz: 0, hx: .4, hz: .24, y0: y, y1: y + 1.3, low: true }); break;
+      case 'astand': add(sol, { lx: 0, lz: 0, hx: .32, hz: .24, y0: y, y1: y + 1.7, low: true }); break;
+      case 'candlestick': add(sol, { lx: 0, lz: 0, hx: .14, hz: .14, y0: y, y1: y + 1.2, low: true }); break;
+      case 'smelter': add(sol, { lx: 0, lz: 0, hx: .8, hz: .76, y0: y, y1: y + 2.2 }); break;
       case 'forge': add(sol, { lx: 0, lz: 0, hx: .78, hz: .62, y0: y, y1: y + .95 }); break;
       case 'halfwall': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .12, y0: y, y1: y + 1.04 }); break;
       case 'spikes': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .3, y0: y, y1: y + .9 }); break;
@@ -841,9 +906,9 @@ export function createBuilder(ctx) {
   function setIntegrityView(on) { showIntegrity = on; applyTint(); }
 
   // ---------- add / remove ----------
-  const CUTS = new Set(['floor', 'sfloor', 'sbase', 'bench', 'bed', 'forge', 'oven', 'fire', 'firepit', 'ward', 'stairs']);
+  const CUTS = new Set(['floor', 'sfloor', 'sbase', 'bench', 'bed', 'forge', 'smelter', 'oven', 'fire', 'firepit', 'ward', 'stairs']);
   function add(id, x, y, z, rot, extra = {}) {
-    const g = makePieceMesh(id);
+    const g = makePieceMesh(id, null, id === 'painting' ? Math.imul(Math.round(x * 4) * 73856093 ^ Math.round(z * 4) * 19349663 ^ Math.round(y * 2) * 83492791, 0x9E3779B1) >>> 30 : 0);
     g.position.set(x, y, z); g.rotation.y = rot;
     g.traverse(o => { if (o.isMesh) o.userData.base = o.material; });
     const k = STRETCH.has(id) || id === 'chimney' ? extra.k || 1 : 1; g.scale.y = k;
@@ -921,6 +986,7 @@ export function createBuilder(ctx) {
     }
     return null;
   }
+  const up1 = new THREE.Raycaster(), UP = new THREE.Vector3(0, 1, 0);
   const gc = v => (Math.floor(v / 2) + .5) * 2, gl = v => Math.round(v / 2) * 2;
   // A roof slope turns by itself: its low edge goes over the wall below, in line with the slopes next to it.
   function roofRot(x, y, z, px, pz) {
@@ -1009,8 +1075,41 @@ export function createBuilder(ctx) {
     for (const [p] of next) api.remove(p); for (const [, id, x, y, z, rot, ex] of next) api.add(id, x, y, z, rot, ex);
     return back;
   }
+  // Wood becomes stone in its place: one piece, or the whole house. A stone floor is thicker, so it goes down a little and everything on it keeps its height.
+  const TO_STONE = { floor: 'sfloor', wall: 'swall', window: 'swindow', pillar: 'spillar' };
+  let stoneMemo = null;
+  function stonePlan(a, whole) {
+    const no = why => ({ id: 'stonify', x: a.point.x, y: a.point.y, z: a.point.z, rot: 0, parts: [], swap: [], cost: {}, why }), w = a.piece;
+    if (!w) return no('Наведи на дерев\'яну підлогу, стіну, вікно чи стовп');
+    if (stoneMemo && stoneMemo.w === w && stoneMemo.whole === whole && stoneMemo.n === pieces.length && performance.now() - stoneMemo.t < 1500) return stoneMemo.pl;
+    const done = pl => { stoneMemo = { w, whole, n: pieces.length, t: performance.now(), pl }; return pl; };
+    if (!whole && !TO_STONE[w.id]) return done(no(w.id.startsWith('s') && Object.values(TO_STONE).includes(w.id) ? 'Це вже камінь' : 'Каменем стають підлога, стіни, вікна й стовпи'));
+    const ridge = p => p.id === 'floor' && pieces.some(q => q.id === 'roof' && Math.abs(q.top - p.y) < .3 && Math.abs(q.x - p.x) + Math.abs(q.z - p.z) < 4.1); // the flat top of a roof stays light
+    let set = (whole ? structureOf(w) : [w]).filter(p => TO_STONE[p.id] && !(whole && ridge(p))); if (!set.length) return done(no('Тут уже все кам\'яне'));
+    const made = new Map(set.map(p => { const id = TO_STONE[p.id], q = { id, x: p.x, y: p.id === 'floor' ? p.top - TOP.sfloor : p.y, z: p.z, rot: p.rot, k: p.k, old: p, g: makePieceMesh(id, ghostOk) }; q.g.position.set(q.x, q.y, q.z); q.g.rotation.y = q.rot; q.g.scale.y = q.k; q.g.updateMatrixWorld(true); computeBox(q); return [p, q]; }));
+    // stone is heavy: a floor far from the walls would fall, so such pieces stay wooden
+    solveStability(pieces); const loose = new Set(pieces.filter(p => !p.ground && p.support < .05)); let ok = false; // what hung in the air before is not our business
+    for (let i = 0; i < 12 && set.length; i++) {
+      const list = pieces.map(p => set.includes(p) ? made.get(p) : p); solveStability(list);
+      const fall = list.filter(q => !q.ground && q.support < .05 && PIECES.find(d => d.id === q.id).mat !== 'prop' && !loose.has(q.old || q)); if (!fall.length) { ok = true; break; }
+      const bad = new Set(); for (const q of fall) { if (q.old) bad.add(q.old); for (const n of q.nb) if (n.old && n.id === 'sfloor') bad.add(n.old); }
+      if (!bad.size) break; set = set.filter(p => !bad.has(p));
+    }
+    solveStability(pieces);
+    if (!ok || !set.length) return done(no('Камінь тут не втримається: потрібна опора знизу'));
+    const swap = set.map(p => made.get(p)), cost = {}, back = {}; let wood = 0;
+    for (const q of swap) { const c = PIECES.find(d => d.id === q.id).cost; for (const k in c) cost[k] = (cost[k] || 0) + c[k]; wood += PIECES.find(d => d.id === q.old.id).cost.wood || 0; }
+    if (wood > 1) back.wood = Math.floor(wood / 2);
+    return done({ id: 'stonify', x: w.x, y: w.y, z: w.z, rot: 0, swap, parts: swap.map(({ id, x, y, z, rot, k }) => ({ id, x, y, z, rot, k })), cost, refund: back });
+  }
+  function applySwap(list) { // [piece, what it becomes]; returns [new piece, what it was]
+    const next = list.filter(([p]) => pieces.includes(p)).map(([p, q]) => [p, q, p.hp / p.maxHp]);
+    for (const [p] of next) api.remove(p);
+    return next.map(([p, q, hp]) => { const was = { id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot, k: p.k }; const n = api.add(q.id, q.x, q.y, q.z, q.rot, { k: q.k }); n.hp = Math.max(1, n.maxHp * hp); return [n, was]; });
+  }
   const movesBack = back => back.map(([u, y, k]) => [pieces.find(p => p.uid === u), y, k]).filter(m => m[0]);
-  function plan(id, rotIdx, camera, player, auto = true) {
+  function plan(id, rotIdx, camera, player, auto = true, whole = false) {
+    if (id === 'stonify') return stonePlan(aim(camera, player, 18, true), whole);
     if (id === 'raise') return raisePlan(aim(camera, player, 18, true));
     const pl = plan0(id, rotIdx, camera, player, auto); if (pl && STRETCH.has(id)) pl.k = heightFor(pl); return pl;
   }
@@ -1029,11 +1128,11 @@ export function createBuilder(ctx) {
       return pl;
     }
     if (!fl && !WALLS.has(id) && !POSTS.has(id) || pl.y - world.groundY(pl.x, pl.z) > 1.4) { // upper storeys: the same height as the floor beside it
-      if (fl || id === 'roof') { let bd = 1.0; for (const p of pieces) if ((fl ? FLOORS.has(p.id) : p.id === 'roof') && Math.abs(p.x - pl.x) + Math.abs(p.z - pl.z) < 2.1 && Math.abs(p.y - pl.y) < bd) { bd = Math.abs(p.y - pl.y); pl.y = p.y; } }
+      if (fl || id === 'roof') { let bd = 1.0; for (const p of pieces) if ((fl ? FLOORS.has(p.id) : p.id === 'roof') && Math.abs(p.x - pl.x) + Math.abs(p.z - pl.z) < 2.1 && Math.abs(p.y - pl.y) < bd) { bd = Math.abs(p.y - pl.y); pl.y = fl ? p.top - TOP[id] : p.y; } }
       return pl;
     }
     const b = pl.onTop ? null : baseNear(pl.x, pl.z, pl.y);
-    if (b) pl.y = fl ? b.y : b.floor ? b.top : b.y;
+    if (b) pl.y = fl ? b.floor ? b.top - TOP[id] : b.y : b.floor ? b.top : b.y;
     if (fl || b && !b.floor || !b && WALLS.has(id)) { const g = pl.y + (fl ? .05 : .1), e = world.levelPlan(pl.x, pl.z, 1, 1, g, held()); if (e) pl.edits = e; }
     else if (b?.floor) { const e = world.levelPlan(pl.x, pl.z, 1, 1, b.y + .05, held()); if (e) pl.edits = e; }
     return pl;
@@ -1052,9 +1151,14 @@ export function createBuilder(ctx) {
         return { id, x: c.x, y, z: c.z, k, onTop: true, rot: 0 };
       }
     }
-    if (id === 'trophy' && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
+    if (id === 'chandelier') { // under the ceiling: over the spot you look at, or right where you look at the ceiling itself
+      const x = Math.round(px * 4) / 4, z = Math.round(pz * 4) / 4, roofs = pieces.filter(p => (FLOORS.has(p.id) || p.id === 'roof' || p.id === 'beam') && Math.abs(p.x - x) < 2.2 && Math.abs(p.z - z) < 2.2).map(p => p.g);
+      const y0 = a.normal.y < -.3 && a.piece ? a.point.y - .5 : Math.max(a.point.y, a.piece && a.normal.y < .5 ? a.piece.y : -1e9) + .6; up1.set(tv.set(x, y0, z), UP); up1.far = 9; const h = up1.intersectObjects(roofs, true)[0];
+      return { id, x, y: h ? h.point.y - TOP.chandelier + .02 : a.point.y, z, rot, hang: !!h };
+    }
+    if ((id === 'painting' || id === 'tapestry' || id === 'trophy') && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
       const q = Math.round(Math.atan2(a.normal.x, a.normal.z) / (Math.PI / 2)) & 3, sd = [[0, 1], [1, 0], [0, -1], [-1, 0]][q];
-      return { id, x: sd[0] ? px + sd[0] * .04 : Math.round(px * 4) / 4, y: a.piece.y, z: sd[1] ? pz + sd[1] * .04 : Math.round(pz * 4) / 4, rot: q * Math.PI / 2 };
+      return { id, x: sd[0] ? px + sd[0] * .04 : Math.round(px * 4) / 4, y: id === 'painting' ? Math.max(a.piece.y - .4, Math.min(a.piece.top - 1.95, Math.round((a.point.y - 1.5) * 4) / 4)) : a.piece.y, z: sd[1] ? pz + sd[1] * .04 : Math.round(pz * 4) / 4, rot: q * Math.PI / 2, wall: true };
     }
     // The piece takes the height of what you look at: a wall goes on top of a wall, a floor or a roof on the storey above.
     const cellId = mode === 'cell' && (FLOORS.has(id) || id === 'roof'), tall = a.piece && a.piece.top - a.piece.y > 1.8 && !cellId === (mode === 'edge' || mode === 'vertex'); let up = null;
@@ -1086,7 +1190,7 @@ export function createBuilder(ctx) {
     if (up !== null) y = up; else if (a.piece && a.normal.y >= .5) y = a.point.y;
     else if (a.piece) y = a.piece.y;
     else {
-      if (mode === 'cell' && !['bench', 'bed', 'forge', 'oven', 'table'].includes(id)) y = Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([u, v]) => world.groundY(x + u, z + v))) - .05;
+      if (mode === 'cell' && !['bench', 'bed', 'forge', 'smelter', 'oven', 'table'].includes(id)) y = Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([u, v]) => world.groundY(x + u, z + v))) - .05;
       else y = world.groundY(x, z) - (mode === 'edge' || mode === 'vertex' ? .1 : 0);
     }
     // Edge pieces belong on the floor surface. Prefer that surface over the
@@ -1116,12 +1220,14 @@ export function createBuilder(ctx) {
     if (pl.tool) return !pl.edits ? { ok: false, why: 'Тут не вирівняти: надто високо, вода або руїни' } : pl.edits.length ? { ok: true } : { ok: false, why: 'Тут уже рівно' };
     if (pl.moves && !pl.moves.length) return { ok: false, why: pl.why };
     if (pl.parts && !pl.parts.length) return { ok: false, why: pl.why };
-    if (!canPay(def.cost)) return { ok: false, why: 'Бракує ресурсів' };
+    if (!canPay(pl.swap ? pl.cost : def.cost)) return { ok: false, why: 'Бракує ресурсів' };
     if (pl.id === 'sapling') {
       if (Math.abs(pl.y - world.groundY(pl.x, pl.z)) > .3 || pieces.some(p => Math.abs(p.x - pl.x) < 1.9 && Math.abs(p.z - pl.z) < 1.9)) return { ok: false, why: 'Саджай у землю, подалі від будови' };
       if (world.groundY(pl.x, pl.z) < .9) return { ok: false, why: 'Тут надто мокро для дерева' };
       return world.query(pl.x, pl.z, 3, []).some(r => (r.young || r.r > .2) && Math.hypot(r.x - pl.x, r.z - pl.z) < 1.8) ? { ok: false, why: 'Надто близько до іншого дерева чи каменя' } : { ok: true };
     }
+    if (pl.id === 'chandelier' && !pl.hang) return { ok: false, why: 'Потрібна стеля або дах над цим місцем' };
+    if ((pl.id === 'painting' || pl.id === 'tapestry') && !pl.wall) return { ok: false, why: 'Наведи на стіну' };
     if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Спершу постав верстак поруч' };
     if (pl.parts || pl.moves) return { ok: true };
     if (def.prefab) {
@@ -1160,7 +1266,7 @@ export function createBuilder(ctx) {
     many.visible = !!pl?.parts?.length;
     if (many.visible) { // a whole roof: all of its parts as one ghost, made again only when something changes
       const key = ok + pl.parts.map(q => q.id + [q.x, q.y, q.z, q.rot].map(v => v.toFixed(1))).join(';');
-      if (key !== manyKey) { manyKey = key; many.clear(); for (const q of pl.parts) { const g = makePieceMesh(q.id, ok ? thinOk : thinBad); g.position.set(q.x, q.y, q.z); g.rotation.y = q.rot; many.add(g); } }
+      if (key !== manyKey) { manyKey = key; many.clear(); for (const q of pl.parts) { const g = makePieceMesh(q.id, ok ? thinOk : thinBad); g.position.set(q.x, q.y, q.z); g.rotation.y = q.rot; g.scale.y = q.k || 1; many.add(g); } }
       lastGhost = null; return;
     }
     frame.visible = !!pl?.moves?.length;
@@ -1186,6 +1292,6 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  const api = { applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applySwap, applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
   return api; // the game wraps add and remove, so moved pieces reach friends too
 }

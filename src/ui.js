@@ -112,7 +112,7 @@ export function buildbar(d, aimInfo = '') {
   const card = (p, sel, key) => `<div class="bcard${sel ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`;
   const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, (i + 1) % 10 + '')).join('')}<div class="bcard more"><b>Q</b><span>Усе</span></div></div>
     <div class="binfo"><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
-    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>поставити</span><span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
+    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>${cur.id === 'stonify' ? 'одна деталь' : 'поставити'}</span>${cur.id === 'stonify' ? '<span><b>Shift + клік</b>уся хата</span>' : ''}<span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
 }
 
@@ -122,8 +122,8 @@ export function radial(d) {
   if (!d) { b.style.display = 'none'; b._h = null; return; }
   b.style.display = 'block';
   const pos = (i, n, r) => { const a = i / n * Math.PI * 2; return `left:${(Math.sin(a) * r).toFixed(1)}px;top:${(-Math.cos(a) * r).toFixed(1)}px`; }, cur = d.items[d.ii];
-  const h = `<div class="rdisc"></div>${d.cats.map((c, i) => `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 112)}">${c}</div>`).join('')}${d.items.map((it, i) => `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok && !it.lock ? '' : ' no'}" style="${pos(i, d.items.length, 238)}"><img src="${it.img}">${it.lock ? '<u>🔒</u>' : ''}</div>`).join('')}
-    <div class="rmid"><b>${cur ? cur.n : d.cats[d.ci]}</b>${cur?.size ? `<span>${cur.size}</span>` : ''}${cur?.d && !cur.size && !cur.lock ? `<span>${cur.d}</span>` : ''}${cur ? cur.lock ? `<span>🔒 після боса:<br>${cur.lock}</span>` : `<div class="rcost">${costChips(cur.cost, d.stock)}</div>` : '<span>наведи й відпусти Q</span>'}</div>`;
+  const h = `<div class="rdisc"></div>${d.cats.map((c, i) => `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 112)}">${c}</div>`).join('')}${d.items.map((it, i) => `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok && !it.lock && !it.plan ? '' : ' no'}" style="${pos(i, d.items.length, 238)}"><img src="${it.img}">${it.lock || it.plan ? `<u>${it.plan ? '📜' : '🔒'}</u>` : ''}</div>`).join('')}
+    <div class="rmid"><b>${cur ? cur.n : d.cats[d.ci]}</b>${cur?.size ? `<span>${cur.size}</span>` : ''}${cur?.d && !cur.size && !cur.lock && !cur.plan ? `<span>${cur.d}</span>` : ''}${cur ? cur.plan ? '<span>🔒 знайди креслення 📜<br>у скарбах</span>' : cur.lock ? `<span>🔒 після боса:<br>${cur.lock}</span>` : `<div class="rcost">${costChips(cur.cost, d.stock)}</div>` : '<span>наведи й відпусти Q</span>'}</div>`;
   if (b._h !== h) { b._h = h; b.innerHTML = h + '<div class="rcur"></div>'; }
   b.lastChild.style.transform = `translate(${d.cursor[0] - 4}px,${d.cursor[1] - 4}px)`;
 }
@@ -369,8 +369,8 @@ export function renderInv(force) {
   const recs = RECIPES.filter(r => r.item || (!st.owned.has(r.id) && lineVisible(r.id) && !G.stepNeeds(r.id))).map(r => ({ r, reqOk: near[r.station], payOk: G.canPay(r.cost), up: !r.item && lineOf(r.id)?.tier > 0 }));
   // improvements of what you own are in the same list
   for (const id of owned) { const u = G.upgInfo(id); if (u && !u.max) recs.push({ up: id, L: u.L + 1, r: { id, cost: u.cost, station: u.station }, reqOk: near[u.station], payOk: G.canPay(u.cost) }); }
-  const known = x => Object.keys(x.r.cost).every(k => ['wood', 'stone', 'leather', 'berries', 'mushroom', 'meat'].includes(k) || st.flags.seen?.[k] || G.stock(k) > 0); // things you have never seen stay out of the list
-  const cat = x => x.up ? 'up' : recCat(x.r), can = x => x.reqOk && x.payOk, list = recs.filter(x => can(x) || known(x));
+  const known = x => Object.keys(x.r.cost).every(k => ['wood', 'stone', 'leather', 'berries', 'mushroom', 'meat'].includes(k) || st.flags.seen?.[k] || st.flags.seen?.[k + '_ore'] || G.stock(k) > 0); // things you have never seen stay out of the list
+  const cat = x => x.up ? 'up' : recCat(x.r), can = x => x.reqOk && x.payOk, list = recs.filter(x => can(x) || typeof x.up === 'string' || known(x));
   const chipOf = (k, have, need) => `<span class="chip ${have >= need ? 'got' : 'nope'}" title="${ITEMS[k].n}">${icon(k, 18)}${have >= need ? need : `${have}/${need}`}</span>`;
   const row = x => {
     const { r, up, L } = x, better = typeof up === 'string', def = r.item ? ITEMS[r.id] : EQUIP[r.id], m = r.item ? null : main(r.id, better ? L : 0), f = FOODS[r.id];
@@ -420,7 +420,7 @@ export function chest(ctx) { CH = ctx; renderChest(); }
 // a friend changed a chest: redraw it if it is open right now (but not while its name is being typed)
 export function chestChanged(items) { if (CH?.items === items && $('#chest').style.display === 'flex' && document.activeElement?.id !== 'chLabel') renderChest(); }
 export function renderChest() {
-  if (!CH) return;
+  if (!CH) return; if (CH.status) return renderSmelter();
   const name = k => { const q = !ITEMS[k] && gearOf(k); return ITEMS[k] || (q ? { n: q.def.n + (q.L ? ` +${q.L}` : '') + (q.fx ? ' ' + RUNES[q.fx].i : ''), i: q.def.i } : { n: k, i: '?' }); };
   const cell = (k, n, side) => `<div class="cell click" data-${side}="${k}" title="${name(k).n}">${ITEMS[k] ? icon(k, 30) : `<span>${name(k).i}</span>`}<b>${n}</b><em>${name(k).n}</em>${side === 'take' && CH.canScrap?.(k) ? scrapBtn('data-chscrap', k, { ...scrapOf(gearOf(k).id, gearOf(k).L), ...(gearOf(k).fx ? { ['rune_' + gearOf(k).fx]: 1 } : {}) }) : ''}</div>`;
   const ci = Object.entries(CH.items).filter(([, n]) => n > 0), ii = Object.entries(CH.inv).filter(([, n]) => n > 0);
@@ -434,6 +434,17 @@ export function renderChest() {
     ${CH.piece ? `<div class="chname">Назва скрині: <input type="text" id="chLabel" maxlength="20" value="${(CH.piece.label || '').replace(/"/g, '')}" placeholder="напр. Руда"> <button data-all="sort">Сортувати</button></div>` : ''}
     <div class="hint" style="flex-basis:100%">Клацни по предмету, щоб перекласти його. E або Esc — закрити.</div>`;
 }
+// the smelter uses the same window: what is inside on the left, what fits in on the right
+function renderSmelter() {
+  const cell = (k, n, side) => `<div class="cell click" data-${side}="${k}" title="${ITEMS[k].n}">${icon(k, 30)}<b>${n}</b><em>${ITEMS[k].n}</em></div>`, grid = (l, side, none) => `<div class="grid">${l.map(([k, n]) => cell(k, n, side)).join('') || `<div class="emptyt">${none}</div>`}</div>`;
+  const inside = Object.entries(CH.items).filter(([k, n]) => n > 0 && ITEMS[k]), bars = inside.filter(([k]) => CH.bar(k)), load = inside.filter(([k]) => !CH.bar(k)), mine = Object.entries(CH.inv).filter(([k, n]) => n > 0 && CH.accept(k)), [k, text] = CH.status();
+  $('#chest .inner').innerHTML = `<button class="close">✕</button>
+    <div class="col"><h3>${CH.icon} ${CH.title}</h3><div class="chcap"><i id="chBar" style="width:${k * 100}%"></i></div><div class="hint chhint" id="chStatus">${text}</div>
+      <h3>Готові злитки</h3>${grid(bars, 'take', 'Ще немає')}<button class="primary" data-all="bars" ${bars.length ? '' : 'disabled'}>Забрати злитки</button><h3>Усередині</h3>${grid(load, 'take', 'Порожньо')}</div>
+    <div class="col"><h3>🎒 Руда й дрова в сумці</h3>${grid(mine, 'put', 'Руду добувають кайлом у Бору, Топях і Вершинах')}<button data-all="put" ${mine.length ? '' : 'disabled'}>Покласти все</button></div>
+    <div class="hint" style="flex-basis:100%">Клацни, щоб перекласти. 1 руда й 2 деревини дають 1 злиток. E або Esc — закрити.</div>`;
+}
+export function chestStatus(items, [k, text]) { if (CH?.items !== items || !CH.status || $('#chest').style.display !== 'flex') return; const b = $('#chBar'), s = $('#chStatus'); if (b) b.style.width = k * 100 + '%'; if (s && s.textContent !== text) s.textContent = text; }
 export function bindChest(close) {
   $('#chest').addEventListener('input', e => { if (e.target.id === 'chLabel' && CH?.piece) CH.piece.label = e.target.value.slice(0, 20); });
   $('#chest').addEventListener('keydown', e => e.stopPropagation());
@@ -446,7 +457,8 @@ export function bindChest(close) {
     if (p) CH.put(p.dataset.put);
     const gr = e.target.closest('[data-gear]'); if (gr) CH.putGear(gr.dataset.gear);
     if (a?.dataset.all === 'take') for (const k of Object.keys(CH.items)) CH.take(k);
-    if (a?.dataset.all === 'put') for (const k of Object.keys(CH.inv)) if (CH.inv[k] > 0) CH.put(k);
+    if (a?.dataset.all === 'put') for (const k of Object.keys(CH.inv)) if (CH.inv[k] > 0 && (!CH.accept || CH.accept(k))) CH.put(k);
+    if (a?.dataset.all === 'bars') for (const k of Object.keys(CH.items)) if (CH.bar(k)) CH.take(k);
     if (a?.dataset.all === 'stack') CH.stack(); if (a?.dataset.all === 'sort') CH.sort();
     renderChest();
   });

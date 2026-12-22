@@ -151,6 +151,19 @@ export function makePlayerModel() {
   bake(g, keep); g.scale.setScalar(.77); // 1.8 m with the helmet: rooms are 2 m high and doors 1.8 m
   return g;
 }
+// a piece of gear by itself, for the stands in a house: weapons point up, armour is a torso
+export function gearModel(id, EQUIP) {
+  const g = new THREE.Group(), e = EQUIP[id]; if (!e) return g;
+  if (e.slot === 'armor') {
+    const cloth = SM(e.color || 0x7a5a3a, { t: 'cloth', metalness: id === 'armor_lea' ? 0 : .45 }), trim = SM(0x3a2a1a, { roughness: .9 });
+    const b = mk(capsule(.24, .34), cloth, 0, 1.12, 0, g); b.scale.set(1.1, 1, .72); const belt = mk(new THREE.CylinderGeometry(.262, .262, .08, 16), trim, 0, .92, 0, g); belt.scale.set(1.04, 1, .74);
+    for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.14, 12, 8), cloth, s * .27, 1.33, 0, g).scale.set(1, .75, 1);
+  } else if (e.model) {
+    const W = weaponModels(g), w = W[e.model]; for (const k in W) if (W[k] !== w) g.remove(W[k]);
+    w.visible = true; w.rotation.set(-Math.PI / 2, 0, 0); const h = w.userData.blade || w.userData.head; if (h && e.color) h.material.color.setHex(e.color);
+  }
+  bake(g, new Set()); return g;
+}
 export function dressPlayer(model, eq, EQUIP) {
   const u = model.userData;
   for (const k in u.weapons) u.weapons[k].visible = false;

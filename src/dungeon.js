@@ -15,7 +15,7 @@ const PRIZES = { // [item, from, to, weight]
   4: [['arrow_frost', 15, 22, 3], ['potion_warm', 1, 2, 2], ['potion_heal', 2, 3, 3], ['crystal', 2, 3, 3], ['iceheart', 1, 1, 3], ['peak_roast', 1, 2, 2], ['silver', 3, 4, 2]],
   5: [['totem', 1, 1, 3], ['obsidian', 2, 4, 3], ['ash_feast', 1, 2, 3], ['potion_heal', 3, 4, 3], ['arrow_frost', 20, 30, 2], ['iceheart', 1, 2, 2]],
 };
-const RUNE_CH = [.03, .12, .4, 1];
+const RUNE_CH = [.03, .12, .4, 1], PLAN_CH = [.05, .2, .5, 1]; // chance of a rune, of a decor blueprint
 // `cap`: the highest tier the heroes have earned (main bosses beaten + 1). A rich land gives nothing above it.
 // Finished weapons and armour are never found: they are forged. A chest gives what they are made of.
 export function rollLoot(tier, rng, quality = 0, cap = 5) {
@@ -26,6 +26,7 @@ export function rollLoot(tier, rng, quality = 0, cap = 5) {
     let r = rng() * pool.reduce((a, p) => a + p[3], 0), k = 0; while (k < pool.length - 1 && (r -= pool[k][3]) > 0) k++;
     const [id, a, b] = pool.splice(k, 1)[0]; out[id] = int(a, b);
   }
+  if (rng() < PLAN_CH[Q]) out.blueprint = 1;
   return out;
 }
 
