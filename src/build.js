@@ -866,7 +866,7 @@ export function createBuilder(ctx) {
   // ---------- aiming & placement ----------
   const tv = new THREE.Vector3();
   function aim(camera, player, maxDist = 14, fallback = false) {
-    maxDist += player.lift || 0; ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 32 + (player.lift || 0) * 2;
+    ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 32;
     const hits = ray.intersectObjects(group.children, true);
     let best = null;
     for (const h of hits) { if (h.point.distanceTo(player.pos) < maxDist) { best = h; break; } }

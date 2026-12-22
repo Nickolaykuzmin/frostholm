@@ -1645,11 +1645,10 @@ export function createGame(ctx) {
   function onMouseMove(e) {
     if (radial) return radialMove(e.movementX, e.movementY);
     cam.yaw -= e.movementX * .0024 * settings.sens;
-    cam.pitch = clamp(cam.pitch + e.movementY * .0024 * settings.sens, -.45, 1.3);
+    cam.pitch = clamp(cam.pitch + e.movementY * .0024 * settings.sens, -1.5, 1.5); // straight up to straight down
   }
   let wheelAcc = 0, wheelT = 0, wheelNext = 0;
   const stepPiece = d => { const n = HOUSE.length; st.pieceIdx = st.pieceIdx < n ? (st.pieceIdx + d + n) % n : 0; }; // through the house pieces
-  let camLift = 0;
   function onWheel(e) {
     if (st.buildMode) { // trackpads send many tiny deltas: step one piece per ~60px of scroll
       const now = performance.now(); if (now - wheelT > 250) wheelAcc = 0; wheelT = now; wheelAcc += e.deltaY; if (Math.abs(wheelAcc) >= 90) { if (now > wheelNext) { stepPiece(wheelAcc > 0 ? 1 : -1); st.blueprint = null; wheelNext = now + 140; } wheelAcc = 0; } return;
@@ -3182,12 +3181,6 @@ export function createGame(ctx) {
     }
     smokeG.attributes.position.needsUpdate = smokeG.attributes.color.needsUpdate = true;
   }
-  let topT = 0, topY = 0;
-  function houseTop() { // the highest wall, floor or roof within 9 m
-    const now = performance.now(); if (now < topT) return topY; topT = now + 250; topY = -1e9;
-    for (const p of builder.pieces) if (p.top > topY && Math.abs(p.x - P.pos.x) < 9 && Math.abs(p.z - P.pos.z) < 9 && PIECES.find(d => d.id === p.id)?.mat !== 'prop') topY = p.top;
-    return topY;
-  }
   function updateVisuals(dt) {
     P.obj.position.copy(P.pos); P.obj.rotation.y = P.facing;
     P.obj.visible = !st.dead;
@@ -3204,15 +3197,15 @@ export function createGame(ctx) {
     AU.ambience(dt, { biome: P.biome, night: isNight(), height: P.pos.y, rain: WEATHER[st.wx?.type || 'clear'].p === 'rain' && !D, indoor: !!D || builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z), fireDist, menu: !!slot.menu });
     // camera
     const rt = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
-    // building: the camera rises to the height of the house beside you, the more the less you look down
-    P.lift = st.buildMode && !D && ceilingAt(P.pos.x, P.pos.y, P.pos.z) > P.pos.y + 4.5 ? clamp(houseTop() - P.pos.y - .4, 0, 12) * clamp((.62 - cam.pitch) / .4, 0, 1) : 0; camLift += (P.lift - camLift) * Math.min(1, dt * 9); if (Math.abs(camLift) < .01) camLift = 0;
-    camTgt.copy(P.pos).add(new V3(0, 1.45 + camLift, 0)).addScaledVector(rt, .45);
+    camTgt.copy(P.pos).add(new V3(0, 1.45, 0)).addScaledVector(rt, .45);
     // Indoors the camera stays under the ceiling and behind the hero: it goes lower and closer instead of into the boards above.
-    const roomY = D ? 1e9 : ceilingAt(P.pos.x, P.pos.y, P.pos.z), inRoom = roomY < P.pos.y + 4.5 && camLift < .5;
+    const roomY = D ? 1e9 : ceilingAt(P.pos.x, P.pos.y, P.pos.z), inRoom = roomY < P.pos.y + 4.5;
     if (inRoom) camTgt.y = Math.min(camTgt.y, roomY - .5);
-    const cp = Math.cos(cam.pitch), dist = inRoom ? Math.min(cam.dist, 4.2) : st.buildMode ? Math.max(cam.dist, 7) : cam.dist;
-    const want = new V3(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp), off = want.clone().multiplyScalar(dist); let under = false;
-    if (inRoom && off.y > roomY - .28 - camTgt.y) { under = true; off.y = roomY - .28 - camTgt.y; const h = Math.max(cp * dist, 2.2); off.x = Math.sin(cam.yaw) * h; off.z = Math.cos(cam.yaw) * h; }
+    // Looking up, the camera hardly sinks: it stays behind the hero and tilts, so the ground never stops the view.
+    const op = cam.pitch > 0 ? cam.pitch : Math.max(-.14, cam.pitch * .3), cp = Math.cos(op), dist = inRoom ? Math.min(cam.dist, 4.2) : st.buildMode ? Math.max(cam.dist, 7) : cam.dist;
+    const vp = Math.cos(cam.pitch), want = new V3(Math.sin(cam.yaw) * vp, Math.sin(cam.pitch), Math.cos(cam.yaw) * vp), off = new V3(Math.sin(cam.yaw) * cp, Math.sin(op), Math.cos(cam.yaw) * cp).multiplyScalar(dist); let under = false;
+    const steep = clamp((cam.pitch - .6) / .75, 0, 1); // indoors: how close to straight down
+    if (inRoom && off.y > roomY - .28 - camTgt.y) { under = true; off.y = roomY - .28 - camTgt.y; const h = Math.max(cp * dist, .3 + 1.9 * (1 - steep)); off.x = Math.sin(cam.yaw) * h; off.z = Math.cos(cam.yaw) * h; }
     camera.position.copy(off).add(camTgt);
     if (D) { // keep the camera inside the corridors
       const dir = camera.position.clone().sub(camTgt), L = dir.length(); dir.divideScalar(L);
@@ -3228,17 +3221,17 @@ export function createGame(ctx) {
         if (hit) { camera.position.copy(camTgt).addScaledVector(camDir, Math.max(.35, hit.distance - .3)); if (inRoom) camera.position.y = Math.min(camera.position.y, roomY - .28); }
       }
       camDir.copy(camera.position).sub(camTgt); { const L = camDir.length(); camDir.divideScalar(L); let k = .5;
-        const rocks = world.query(camTgt.x, camTgt.z, L + (camLift > .5 ? 4 : 2), []).filter(r => RES[r.kind].rock || RES[r.kind].tree);
+        const rocks = world.query(camTgt.x, camTgt.z, L + 2, []).filter(r => RES[r.kind].rock || RES[r.kind].tree);
         for (; k < L; k += .25) { const qx = camTgt.x + camDir.x * k, qy = camTgt.y + camDir.y * k, qz = camTgt.z + camDir.z * k;
           if (qy < gY(qx, qz) + .35) break;
-          if (rocks.some(r => Math.hypot(r.x - qx, r.z - qz) < (RES[r.kind].rock ? r.r * 1.05 + .2 : r.r + .25) && qy < r.y + (RES[r.kind].rock ? r.sy * 1.2 : 3) || camLift > .5 && RES[r.kind].tree && qy > r.y + 2 && qy < r.y + 9 && Math.hypot(r.x - qx, r.z - qz) < 2.8)) break; } // raised camera: not inside a crown either
+          if (rocks.some(r => Math.hypot(r.x - qx, r.z - qz) < (RES[r.kind].rock ? r.r * 1.05 + .2 : r.r + .25) && qy < r.y + (RES[r.kind].rock ? r.sy * 1.2 : 3))) break; }
         if (k < L) camera.position.copy(camTgt).addScaledVector(camDir, Math.max(.4, k - .3)); }
       const gy = Math.max(gY(camera.position.x, camera.position.z), WATER) + .45; if (camera.position.y < gy) camera.position.y = gy;
     }
     if (!D && builder.pieces.length) { const c = camera.position, fl = builder.supportY(c.x, c.z, P.pos.y + .3, .1); if (c.y < fl + .3 && c.y > fl - 1.5) c.y = fl + .3; } // and above the boards you stand on
     if (P.shake > 0) { P.shake -= dt; camera.position.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(P.shake * .25)); }
-    if (under) camera.lookAt(camDir.copy(camTgt).sub(camera.position).normalize().multiplyScalar(.45).addScaledVector(want, -.55).add(camera.position)); // still look where the player points, down to the floor too
-    else camera.lookAt(camTgt);
+    if (under) camera.lookAt(camDir.copy(camTgt).sub(camera.position).normalize().multiplyScalar(.45 * (1 - steep)).addScaledVector(want, -.55).add(camera.position)); // still look where the player points, down to the floor too
+    else camera.lookAt(camDir.copy(camera.position).sub(want)); // always exactly where the player points, wherever the camera was pushed
     U.uPlayer.value.copy(P.pos);
     const indoor = !D && builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z);
     lampK += ((st.buildMode && sunElev < .16 && !D ? 2.6 : indoor ? 1 : isNight() && !D ? .35 : 0) - lampK) * Math.min(1, dt * 3);
