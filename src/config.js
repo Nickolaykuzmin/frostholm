@@ -24,6 +24,11 @@ export const LINES = {
   shield: { n: 'Щит', ids: ['shield_wood', 'shield_cu', 'shield_fe'] },
   armor: { n: 'Броня', ids: ['armor_lea', 'armor_cu', 'armor_fe', 'armor_ag'] },
 };
+// What one improvement (+1, +2, +3) gives. The numbers are chosen so that the next tier at +0 is never weaker than this one at +3.
+export const dmgAt = (e, L = 0) => Math.round(e.dmg * (1 + .12 * L));
+export const armorAt = (e, L = 0) => e.armor ? e.armor + .03 * L : 0;
+export const blockAt = (e, L = 0) => Math.min(.95, e.block + .03 * L);
+export const chopAt = (e, L = 0) => e.chop > 1 ? e.chop + L / 3 : e.chop;
 export const lineOf = id => { for (const k in LINES) { const i = LINES[k].ids.indexOf(id); if (i >= 0) return { key: k, line: LINES[k], tier: i }; } return null; };
 // real-time length of daylight and of night (seconds); daylight runs slower than night
 export const DAY_PRESETS = {
@@ -142,7 +147,7 @@ export const EQUIP = {
   pick1: { n: 'Кайло I', i: '⛏️', slot: 'weapon', dmg: 9, chop: 1, mine: 1, model: 'pick', color: 0x8a8a86 },
   pick2: { n: 'Кайло II', i: '⛏️', slot: 'weapon', dmg: 12, chop: 1, mine: 2, model: 'pick', color: 0xd2783a },
   pick3: { n: 'Кайло III', i: '⛏️', slot: 'weapon', dmg: 16, chop: 1, mine: 3, model: 'pick', color: 0x9aa3ad },
-  pick4: { n: 'Кайло IV', i: '⛏️', slot: 'weapon', dmg: 20, chop: 1, mine: 4, model: 'pick', color: 0xe8eef5 },
+  pick4: { n: 'Кайло IV', i: '⛏️', slot: 'weapon', dmg: 22, chop: 1, mine: 4, model: 'pick', color: 0xe8eef5 },
   sword_cu: { n: 'Мідний меч', i: '🗡️', slot: 'weapon', dmg: 22, chop: 1, mine: 0, model: 'sword', color: 0xd2783a },
   sword_fe: { n: 'Залізний меч', i: '⚔️', slot: 'weapon', dmg: 34, chop: 1, mine: 0, model: 'sword', color: 0xa9b2bc },
   sword_ag: { n: 'Срібний меч', i: '⚔️', slot: 'weapon', dmg: 48, chop: 1, mine: 0, model: 'sword', color: 0xeef4fa },
@@ -181,6 +186,17 @@ export const RUNES = {
 export const gearOf = key => { const [a, r] = String(key).split('~'), [id, l] = a.split('+'); return EQUIP[id] && !ITEMS[id] ? { id, L: Math.max(0, Math.min(3, +l || 0)), fx: RUNES[r] ? r : null, def: EQUIP[id] } : null; };
 export const gearKey = (id, L, fx) => id + (L ? '+' + L : '') + (fx ? '~' + fx : '');
 export const runeable = id => { const e = EQUIP[id]; return !!e && e.slot === 'weapon' && !e.fx && !e.ranged && !e.fishing && ['sword', 'axe', 'club', 'spear'].includes(e.model); };
+
+// Taking gear apart gives back half of its materials and half of what its improvements took. Boss trophies stay spent.
+export const upgCost = (id, L) => { // what the step from +L to +(L+1) takes
+  const base = RECIPES.find(x => x.id === id)?.cost || { iron: 3, coin: 20 }, cost = {};
+  for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .5 * (L + 1)); return cost;
+};
+export const scrapOf = (id, L = 0) => {
+  const sum = {}, out = {}, add = c => { for (const k in c) if (!/^t\d$/.test(k) && k !== 'coin') sum[k] = (sum[k] || 0) + c[k]; };
+  add(RECIPES.find(x => x.id === id)?.cost || { iron: 3 }); for (let i = 0; i < L; i++) add(upgCost(id, i));
+  for (const k in sum) if (sum[k] > 1) out[k] = Math.floor(sum[k] / 2); return out;
+};
 
 export const RECIPES = [
   { id: 'club', station: null, cost: { wood: 5 } },

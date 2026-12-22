@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, TRICK_TIP, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, TRICK_TIP, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -131,27 +131,43 @@ export function createGame(ctx) {
   const tell = (k, a) => { if (NW.role === 'host') NW.guests({ t: 'note', k, a }); };
   const setItems = (dst, src) => { for (const k in dst) delete dst[k]; return Object.assign(dst, src || {}); }; // keep the same object: a chest window may be showing it
   const giveLoot = items => { for (const k in items || {}) { if (ITEMS[k]) give(k, items[k]); else if (gearOf(k)) takeFound(k); } UI.markDirty(); };
-  // found gear: new or better than yours is kept (its level and rune pass to the same piece of yours), the rest is sold for coins. True = a new piece
+  // found gear: new or better than yours is kept, the rest is taken apart for materials. True = a new piece
   function takeFound(k) {
     const g = gearOf(k), had = st.owned.has(g.id); if (rareGain(g)) { gainGear(gearKey(g.id, Math.max(g.L, had ? lvlOf(g.id) : 0), g.fx || (had ? runeOf(g.id) : null))); return !had; }
-    const c = Math.round(8 + (g.def.dmg || 0) * .5 + ((g.def.armor || 0) + (g.def.block || 0) * .4) * 50); give('coin', c, true); UI.toast(`${g.def.i} ${g.def.n}: у тебе вже є краще, продано за ${c} 🪙`); return false;
+    scrapGain(g.id, g.L, g.fx); return false;
+  }
+  // materials from a piece of gear that was taken apart; its rune comes back whole
+  function scrapGain(id, L, fx) {
+    const got = scrapOf(id, L); if (fx) got['rune_' + fx] = 1; for (const k in got) give(k, got[k], true);
+    UI.toast(`♻️ ${EQUIP[id].n}${L ? ' +' + L : ''} → ${costStr(got) || 'нічого'}`, 'gold'); return got;
+  }
+  // why this gear can't be taken apart (null = it can). Pickaxes and unique things can't be made again, so only a spare one may go
+  function scrapNo(id, spare) {
+    const e = EQUIP[id]; if (!e || id === 'fists') return 'Це не розібрати';
+    if (e.mine || e.unique) { const l = lineOf(id), mine = spare && (l ? l.line.ids.slice(l.tier) : [id]).some(x => st.owned.has(x)); if (!mine) return e.mine ? 'Кайло не розбирають: нове без трофея не зробити' : 'Унікальну річ удруге не здобути'; }
+    return null;
+  }
+  function scrap(id) { // from the bag
+    if (!st.owned.has(id)) return; const no = scrapNo(id); if (no) return UI.toast(no);
+    const L = lvlOf(id), fx = runeOf(id); loseGear(id); scrapGain(id, L, fx); AU.sfx('mine', { pitch: 1.3 });
   }
   // ---- gear can change hands through a chest; its improvements travel with it ----
-  const gotGear = new Set(); // taken from a chest just now: the host may still say that a friend was first
+  const gotScrap = new Map(), gotGear = new Set(); // taken from a chest just now: the host may still say that a friend was first
   function gearBlock(key) { // why this gear can't be taken (null = it can)
     const { id } = gearOf(key); if (st.owned.has(id)) return `У тебе вже є: ${EQUIP[id].n}`;
     const L = lineOf(id), better = L && L.line.ids.slice(L.tier + 1).find(x => st.owned.has(x));
     return better ? `У тебе вже є кращий предмет: ${EQUIP[better].n}` : null;
   }
-  function gainGear(key) {
+  function gainGear(key, paid) { // paid: the trader takes the older piece as part of the deal
     const { id, L, fx, def } = gearOf(key); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id]; setRune(id, fx);
-    normalizeLines(); dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}${fx ? ' ' + RUNES[fx].i : ''}`, 'gold');
+    for (const o of normalizeLines()) if (!paid) scrapGain(o.id, o.L, o.fx); else if (o.fx) give('rune_' + o.fx, 1); // the older piece it replaces
+    dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}${fx ? ' ' + RUNES[fx].i : ''}`, 'gold');
   }
   function loseGear(id) {
     const def = EQUIP[id]; st.owned.delete(id);
     for (const x of lineOf(id)?.line.ids || [id]) { delete st.upg[x]; setRune(x, null); }
     if (st.equip[def.slot] === id) st.equip[def.slot] = def.slot === 'weapon' ? 'fists' : null;
-    if (st.equip.weapon === 'fists' && def.slot === 'weapon') st.equip.weapon = hotbar()[0] || 'fists';
+    if (st.equip.weapon === 'fists' && def.slot === 'weapon') { st.equip.weapon = null; st.equip.weapon = hotbar().find(w => w !== 'fists') || 'fists'; } // the best one left
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
   }
   const LOCAL = { local: true, get pos() { return P.pos; }, get vel() { return P.vel; }, get blocking() { return P.blocking; }, get dead() { return st.dead; }, get roll() { return P.rollT > 0; } };
@@ -266,7 +282,7 @@ export function createGame(ctx) {
     if (!Object.keys(late).length) return;
     if (NW.role === 'host') NW.to(from, { t: 'undo', items: late }); else undoItems(late);
   }
-  function undoItems(items) { for (const k in items) if (gotGear.delete(k)) loseGear(gearOf(k).id); else if (ITEMS[k]) st.inv[k] = Math.max(0, (st.inv[k] || 0) - items[k]); UI.toast('🤝 Друг забрав це на мить раніше', 'dim'); UI.markDirty(); }
+  function undoItems(items) { for (const k in items) if (gotScrap.has(k)) { const g = gotScrap.get(k); gotScrap.delete(k); for (const i in g) st.inv[i] = Math.max(0, (st.inv[i] || 0) - g[i]); } else if (gotGear.delete(k)) loseGear(gearOf(k).id); else if (ITEMS[k]) st.inv[k] = Math.max(0, (st.inv[k] || 0) - items[k]); UI.toast('🤝 Друг забрав це на мить раніше', 'dim'); UI.markDirty(); }
   // a resource was gathered: guests report what they got, so the host can cancel a double pick
   const claimed = new Set();
   function gather(key, items) { for (const k in items) give(k, items[k]); if (NW.role === 'guest') NW.host({ t: 'claim', key, items }); }
@@ -502,31 +518,37 @@ export function createGame(ctx) {
   const lvlOf = id => st.upg[id] || 0;
   const runeOf = id => st.flags.runes?.[id] || null;
   function setRune(id, fx) { if (fx) (st.flags.runes ||= {})[id] = fx; else if (st.flags.runes) delete st.flags.runes[id]; }
-  const weapon = () => { const id = st.equip.weapon, b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: Math.round(b.dmg * (1 + .18 * L)), chop: b.chop > 1 ? b.chop + L * .5 : b.chop } : b; };
-  const armorOf = () => (st.equip.armor ? EQUIP[st.equip.armor].armor + .04 * lvlOf(st.equip.armor) : 0) + (EQUIP[st.equip.cloak]?.armor || 0);
+  const weapon = () => { const id = st.equip.weapon, b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: dmgAt(b, L), chop: chopAt(b, L) } : b; };
+  const armorOf = () => ['armor', 'cloak'].reduce((a, s) => a + (st.equip[s] ? armorAt(EQUIP[st.equip[s]], lvlOf(st.equip[s])) : 0), 0);
   const hasShield = () => !!st.equip.shield && !st.equip.light; // only a shield in the hand can block
-  const blockOf = () => Math.min(.95, EQUIP[st.equip.shield].block + .05 * lvlOf(st.equip.shield));
-  // gear lines: one item per line, re-forged to the next tier; keep only the best of each line
+  const blockOf = () => blockAt(EQUIP[st.equip.shield], lvlOf(st.equip.shield));
+  // gear lines: one item per line, re-forged to the next tier; keep only the best of each line. The level stays with the old piece, the rune moves on.
+  // Returns what went away; `fx` there is a rune that did not fit
   function normalizeLines() {
+    const gone = [];
     for (const k in LINES) {
       const ids = LINES[k].ids, top = ids.reduce((b, id, i) => st.owned.has(id) ? i : b, -1); if (top < 0) continue;
       const best = ids[top];
-      for (let i = 0; i < top; i++) { const id = ids[i]; if (!st.owned.has(id)) continue; st.owned.delete(id); st.upg[best] = Math.max(st.upg[best] || 0, st.upg[id] || 0); if (runeOf(id) && !runeOf(best)) setRune(best, runeOf(id)); setRune(id, null); for (const sl in st.equip) if (st.equip[sl] === id) st.equip[sl] = best; }
+      for (let i = 0; i < top; i++) { const id = ids[i]; if (!st.owned.has(id)) continue; st.owned.delete(id); const o = { id, L: lvlOf(id), fx: runeOf(id) }; delete st.upg[id]; if (o.fx && !runeOf(best) && runeable(best)) { setRune(best, o.fx); o.fx = null; } setRune(id, null); gone.push(o); for (const sl in st.equip) if (st.equip[sl] === id) st.equip[sl] = best; }
     }
+    return gone;
+  }
+  // The next metal only comes from the same thing at +3. Pickaxes are held back by boss trophies instead. Returns the piece that is not ready yet, or null
+  function stepNeeds(id) {
+    const l = lineOf(id); if (!l || !l.tier || EQUIP[id].mine || st.owned.has(id)) return null;
+    const prev = l.line.ids[l.tier - 1]; return st.owned.has(prev) && lvlOf(prev) >= 3 ? null : prev;
   }
   // info for the inventory card: this tier, and what the next one needs
   function lineInfo(id) {
     const L = lineOf(id); if (!L) return null;
     const nextId = L.line.ids[L.tier + 1], r = nextId && RECIPES.find(x => x.id === nextId);
-    return { name: L.line.n, tier: L.tier + 1, of: L.line.ids.length, what: L.line.what?.[L.tier], next: nextId ? { id: nextId, n: EQUIP[nextId].n, cost: r?.cost, station: r?.station, what: L.line.what?.[L.tier + 1], ok: r && hasStation(r.station) && canPay(r.cost) } : null };
+    return { name: L.line.n, tier: L.tier + 1, of: L.line.ids.length, what: L.line.what?.[L.tier], next: nextId ? { id: nextId, need: stepNeeds(nextId), n: EQUIP[nextId].n, cost: r?.cost, station: r?.station, what: L.line.what?.[L.tier + 1], ok: r && hasStation(r.station) && canPay(r.cost) } : null };
   }
   function upgInfo(id) {
-    const e = EQUIP[id]; if (!e || id === 'fists' || e.slot === 'light') return null;
+    const e = EQUIP[id]; if (!e || id === 'fists' || e.slot === 'light' || e.fishing || e.slot === 'cloak' && !e.armor) return null;
     const L = lvlOf(id); if (L >= 3) return { L, max: true };
     const r = RECIPES.find(x => x.id === id);
-    const cost = {}; const base = r ? r.cost : { iron: 3, coin: 20 };
-    for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .5 * (L + 1));
-    const station = r?.station === 'bench' ? 'bench' : 'forge';
+    const cost = upgCost(id, L), station = r && r.station !== 'forge' ? 'bench' : 'forge';
     return { L, cost, station, ok: hasStation(station) && canPay(cost) };
   }
   function upgrade(id) {
@@ -567,7 +589,7 @@ export function createGame(ctx) {
   const dmgMul = () => (1 + (sk('combat') - 1) * .005) * (1 + st.talents.str * .04) * (1 + trainL('dmg') * .03) * (blessed('war') ? 1.15 : 1) * (st.status.rested > 0 ? 1 + .02 * (st.flags.trophies || 0) : 1);
   // what a weapon really does to a foe right now: skills, talents, training and blessings included (each hit varies by 10%)
   const strike = (id, L = lvlOf(id)) => {
-    const e = EQUIP[id], w = wtype(e), hit = e.dmg * (1 + .18 * L) * dmgMul() * (e.ranged ? 1.25 : w.dmg), t = e.ranged ? .4 + DRAW : 1.39 * w.t; // a bow at full draw; a sword's chain of three hits
+    const e = EQUIP[id], w = wtype(e), hit = dmgAt(e, L) * dmgMul() * (e.ranged ? 1.25 : w.dmg), t = e.ranged ? .4 + DRAW : 1.39 * w.t; // a bow at full draw; a sword's chain of three hits
     return { hit: Math.round(hit), heavy: e.ranged ? 0 : Math.round(hit * 2.2), dps: Math.round(hit * (e.ranged ? 1 : 3.5) / t), reach: e.ranged ? 0 : w.reach };
   };
   const heroNeed = l => 40 + (l - 1) * 30;
@@ -1294,12 +1316,15 @@ export function createGame(ctx) {
     const r = RECIPES.find(x => x.id === id); if (!r) return;
     if (!hasStation(r.station)) return UI.toast(`Потрібно: ${STATION_NAMES[r.station]} поруч`);
     if (!canPay(r.cost)) return UI.toast('Бракує ресурсів');
-    if (!r.item && st.owned.has(id)) return;
+    if (!r.item) {
+      if (st.owned.has(id)) return; const l = lineOf(id); if (l && l.line.ids.slice(l.tier + 1).some(x => st.owned.has(x))) return; // never back to an older metal
+      const need = stepNeeds(id); if (need) return UI.toast(`Спершу: ${EQUIP[need].n} +3`);
+    }
     take(r.cost); AU.sfx('craft');
     if (r.item) { give(id, (r.qty || 1) + (ITEMS[id].use && nearPiece('shelf', P.pos.x, P.pos.z, 7) ? 1 : 0)); if (r.station === 'fire') dailyEvent('cook', id, 1); } // food, arrows, boats: go to the bag
     else { // gear: goes to the hands
       const L = lineOf(id), prev = L && L.line.ids.slice(0, L.tier).find(x => st.owned.has(x));
-      st.owned.add(id); const e = EQUIP[id];
+      st.owned.add(id); delete st.upg[id]; const e = EQUIP[id];
       if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = id;
       if (e.slot === 'shield') st.equip.light = null; if (e.slot === 'light') UI.guide('Ліхтар у лівій руці, зброя — у правій. L — увімкнути або сховати. Поки він світить, щит за спиною і блокувати не можна.');
       normalizeLines();
@@ -1727,7 +1752,7 @@ export function createGame(ctx) {
     const lost = {};
     if (diff.death !== 'keep') { for (const k in st.inv) if (st.inv[k] > 0) { lost[k] = st.inv[k]; st.inv[k] = 0; } }
     if (diff.death === 'grave' && Object.keys(lost).length) { const at = D ? D.ret : P.pos; st.graves.push({ x: at.x, z: at.z, inv: lost }); rebuildGraves(); }
-    if (diff.death === 'lose') { st.owned = new Set(['fists']); st.equip = { weapon: 'fists', shield: null, armor: null, cloak: null }; dressPlayer(P.obj, st.equip, EQUIP); }
+    if (diff.death === 'lose') { st.owned = new Set(['fists']); for (const k in st.upg) delete st.upg[k]; delete st.flags.runes; st.equip = { weapon: 'fists', shield: null, armor: null, cloak: null }; dressPlayer(P.obj, st.equip, EQUIP); }
     st.foods = []; st.status.rested = 0;
     UI.dead(diff.death === 'grave' ? (D ? 'Твої речі чекають у могилі ⚰️ біля входу в курган.' : 'Твої речі лишились у могилі ⚰️ — вона позначена на карті й компасі.') : diff.death === 'lose' ? 'Хардкор: усе втрачено.' : 'Речі збережено.');
   }
@@ -1993,7 +2018,7 @@ export function createGame(ctx) {
         const n = items[k]; if (!n) return;
         if (gearOf(k)) {
           const no = gearBlock(k);
-          if (no && piece) return UI.toast(no); // somebody's gear stays in our own chest; found loot improves ours or is sold
+          if (no && piece) return UI.toast(no + (scrapNo(gearOf(k).id, true) ? '' : '. Зайве можна розібрати: ♻️')); // somebody's gear stays in our own chest; found loot improves ours or is taken apart
           if (!piece) { if (takeFound(k)) { gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); } } else { gainGear(k); gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); }
           if (n > 1) items[k] = n - 1; else delete items[k];
         } else { st.inv[k] = (st.inv[k] || 0) + n; delete items[k]; }
@@ -2007,6 +2032,12 @@ export function createGame(ctx) {
         if (!chestRoom(items, key)) return UI.toast('Скриня заповнена: забери предмети або звільни комірку');
         items[key] = (items[key] || 0) + 1; loseGear(id); pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 });
         UI.toast(`У скрині: ${EQUIP[id].i} ${EQUIP[id].n}${L ? ' +' + L : ''}`);
+      },
+      canScrap: piece ? k => !!gearOf(k) && !scrapNo(gearOf(k).id, true) : null,
+      scrap: k => { // a spare piece from our own chest
+        const g = gearOf(k), n = items[k]; if (!piece || !n || !g || scrapNo(g.id, true)) return;
+        if (n > 1) items[k] = n - 1; else delete items[k];
+        gotScrap.set(k, scrapGain(g.id, g.L, g.fx)); setTimeout(() => gotScrap.delete(k), 4000); pieceT = 0; AU.sfx('mine', { pitch: 1.3 }); UI.markDirty();
       },
       piece, sort: () => { const o = Object.fromEntries(Object.entries(items).sort((a, b) => (ITEMS[a[0]]?.n || a[0]).localeCompare(ITEMS[b[0]]?.n || b[0]))); for (const k in items) delete items[k]; Object.assign(items, o); pieceT = 0; },
       stack: () => { for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0) { const n = Math.min(st.inv[k], chestRoom(items, k)); if (n) { items[k] = (items[k] || 0) + n; st.inv[k] -= n; } } pieceT = 0; UI.markDirty(); },
@@ -2443,10 +2474,10 @@ export function createGame(ctx) {
       const id = pick(ids), L = t > n ? 0 : pick([0, 0, 1]), fx = runeable(id) && t <= n && Math.random() < .3 ? pick(fxs) : null;
       return { k: gearKey(id, L, fx), price: rarePrice(t, L, fx) };
     };
-    for (const want of [isW, isW, id => !isW(id), () => true]) for (let i = 0; i < 40; i++) {
-      const t = !n && Math.random() < .4 ? 1 : n && i > 20 ? n - 1 : n; // nothing new to offer: look one step lower
+    for (const want of [isW, isW, id => !isW(id), () => true]) for (let i = 0; i < 80; i++) {
+      const t = !n && Math.random() < .4 ? 1 : n && i % 40 > 20 ? n - 1 : n; // nothing new to offer: look one step lower
       const ids = RARE[t].ids.filter(id => want(id) && !out.some(o => gearOf(o.k).id === id)); if (!ids.length) continue;
-      const o = roll(t, ids); if (rareGain(gearOf(o.k))) { out.push(o); break; }
+      const o = roll(t, ids); if (rareGain(gearOf(o.k)) && (i >= 40 || !stepNeeds(gearOf(o.k).id))) { out.push(o); break; } // first what you can take now, then what you are close to
     }
     out.push({ k: 'rune:' + pick(fxs), price: runePrice(n) }); return out;
   }
@@ -2458,16 +2489,16 @@ export function createGame(ctx) {
         return { id, i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Назавжди ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Замінить: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву або сокиру без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
       }
       const g = gearOf(o.k), e = g.def, cur = st.equip[e.slot], own = cur && cur !== 'fists' && EQUIP[cur];
-      const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : Math.round((q.block ? Math.min(.95, q.block + .05 * L) : (q.armor || 0) + .04 * L) * 100);
+      const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : Math.round((q.block ? blockAt(q, L) : armorAt(q, L)) * 100);
       const v = val(e, g.L), dv = own ? v - val(own, lvlOf(cur)) : 0, u = e.dmg != null ? 'шкоди' : e.block ? '%блок' : '%захист';
-      return { id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (rareGain(g) ? '' : 'У тебе вже є не гірше') };
+      return { id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (!rareGain(g) ? 'У тебе вже є не гірше' : stepNeeds(g.id) ? `Спершу: ${EQUIP[stepNeeds(g.id)].n} +3` : '') };
     });
   }
   function buyRare(i) {
     const o = goodsLeft().rare[i]; if (!o || o.sold) return; o.sold = true;
     if (o.k.startsWith('rune:')) { const fx = o.k.slice(5), w = st.equip.weapon; setRune(w, fx); UI.toast(`${RUNES[fx].i} ${RUNES[fx].n}: ${EQUIP[w].n}`, 'gold'); }
     else {
-      const g = gearOf(o.k), e = g.def; gainGear(gearKey(g.id, Math.max(g.L, lvlOf(g.id)), g.fx || runeOf(g.id)));
+      const g = gearOf(o.k), e = g.def; gainGear(gearKey(g.id, Math.max(g.L, lvlOf(g.id)), g.fx || runeOf(g.id)), true);
       st.equip[e.slot] = g.id; if (e.slot === 'shield') st.equip.light = null; dressPlayer(P.obj, st.equip, EQUIP);
     }
     AU.sfx('craft');
@@ -3388,7 +3419,7 @@ export function createGame(ctx) {
     spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, runeOf, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
-    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
+    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
     _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
