@@ -130,7 +130,12 @@ export function createGame(ctx) {
   };
   const tell = (k, a) => { if (NW.role === 'host') NW.guests({ t: 'note', k, a }); };
   const setItems = (dst, src) => { for (const k in dst) delete dst[k]; return Object.assign(dst, src || {}); }; // keep the same object: a chest window may be showing it
-  const giveLoot = items => { for (const k in items || {}) { if (ITEMS[k]) give(k, items[k]); else if (gearOf(k)) { if (gearBlock(k)) give('wood', 2, true); else gainGear(k); } } UI.markDirty(); };
+  const giveLoot = items => { for (const k in items || {}) { if (ITEMS[k]) give(k, items[k]); else if (gearOf(k)) takeFound(k); } UI.markDirty(); };
+  // found gear: new or better than yours is kept (its level and rune pass to the same piece of yours), the rest is sold for coins. True = a new piece
+  function takeFound(k) {
+    const g = gearOf(k), had = st.owned.has(g.id); if (rareGain(g)) { gainGear(gearKey(g.id, Math.max(g.L, had ? lvlOf(g.id) : 0), g.fx || (had ? runeOf(g.id) : null))); return !had; }
+    const c = Math.round(8 + (g.def.dmg || 0) * .5 + ((g.def.armor || 0) + (g.def.block || 0) * .4) * 50); give('coin', c, true); UI.toast(`${g.def.i} ${g.def.n}: у тебе вже є краще, продано за ${c} 🪙`); return false;
+  }
   // ---- gear can change hands through a chest; its improvements travel with it ----
   const gotGear = new Set(); // taken from a chest just now: the host may still say that a friend was first
   function gearBlock(key) { // why this gear can't be taken (null = it can)
@@ -424,7 +429,10 @@ export function createGame(ctx) {
   const islands = createIslands(world, slot.seed, scene);
   const finds = world.addFinds(); // after the islands: ids of older resources must not move
   const islandSites = islands.flatMap((isl, k) => (islands.siteSpots[k] || []).map((p, j) => ({ id: (j ? 'd' : 'r') + (900 + k * 10 + j), kind: j ? 'dungeon' : 'ruin', biome: isl.biome, tier: isl.tier, x: p.x, z: p.z, y: p.y })));
-  const sites = [...generateSites(world, slot.seed), ...islandSites].map(sv => {
+  // How rich the treasure in the ruins is: 0 plain, 1 rich (★), 2 legendary (★★). Better treasure has stronger guards. The first ruin is always plain, the farthest one on the main island always legendary (ids from r900 lie on other islands).
+  const allSites = [...generateSites(world, slot.seed), ...islandSites], ruins = allSites.filter(q => q.kind === 'ruin'), farthest = ruins.filter(q => +q.id.slice(1) < 900).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
+  ruins.forEach((q, i) => { const k = mulberry(slot.seed ^ (i * 7919 + 4243))(); q.rank = q.id === 'r0' ? 0 : q === farthest || k < .2 ? 2 : k < .55 ? 1 : 0; });
+  const sites = allSites.map(sv => {
     const wide = sv.kind === 'ruin' && !(slot.builds || []).some(b => Math.hypot(b.x - sv.x, b.z - sv.z) < 14); // don't push stones into somebody's house
     const g = buildSiteMesh(sv, mulberry(sv.x * 13 + sv.z * 7 | 0), wide && ((x, z) => world.groundY(sv.x + x, sv.z + z) - sv.y)); g.position.set(sv.x, sv.y - .05, sv.z); scene.add(g);
     builder.addStatics(g, { extra: sv.kind === 'ruin' ? [[0, 0, 0, .58, .38, 0, .95]] : [] }); if (sv.kind === 'dungeon') builder.addMound(sv.x, sv.y - .35, sv.z - 3, 6, 3.3);
@@ -1336,7 +1344,7 @@ export function createGame(ctx) {
     }
     eventInteract(res); compInteract(res);
     if (!D) for (const sv of sites) {
-      if (sv.kind === 'ruin') { const d = Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z); if (d < 2.6) { const it = st.chests[sv.id]; res.push({ d, text: it && !Object.keys(it).length ? 'скриня порожня' : 'відкрити скриню зі скарбом 📦', act: () => openWorldChest(sv.id, sv.tier, false, 'Скарб у руїнах', sv.g.userData.chest) }); } }
+      if (sv.kind === 'ruin') { const d = Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z); if (d < 2.6) { const it = st.chests[sv.id]; res.push({ d, text: it && !Object.keys(it).length ? 'скриня порожня' : `відкрити: ${RUIN_NAME[sv.rank]} ${['📦', '★ 📦', '★★ 👑'][sv.rank]}`, act: () => openWorldChest(sv.id, sv.tier, sv.rank + 1, RUIN_NAME[sv.rank], sv.g.userData.chest) }); } }
       else { const d = Math.hypot(sv.x - P.pos.x, sv.z + 3 - P.pos.z); if (d < 4) {
         res.push({ d, text: `спуститися в курган ⛬${TWISTS[twistOf(sv)] ? ` «${TWISTS[twistOf(sv)].n}»` : ''} (рівень ${sv.tier}, поверхів ${dungeonFloors(sv)})${st.cleared.has(sv.id) ? ' ✔' : ''}`, act: () => enterDungeon(sv) });
         const h = dHeat(sv.id) + 1; if (st.cleared.has(sv.id) && h <= 3) res.push({ d: d + .01, text: `⚔️ Виклик ${'★'.repeat(h)}: сильніші вороги, новий лут`, act: () => enterDungeon(sv, h) }); } }
@@ -1769,7 +1777,7 @@ export function createGame(ctx) {
     for (const p of piecesOf('oven')) src.push({ x: p.x + Math.sin(p.rot) * 1.6, y: p.y + 1.1, z: p.z + Math.cos(p.rot) * 1.6, c: 0xff9a40, i: 24, r: 20, flick: true }); // in front of the mouth
     for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'torch' || p.id === 'forge') src.push({ x: p.x, y: p.y + (p.id === 'torch' ? 1.9 : 1.1), z: p.z, c: 0xff9a40, i: p.id === 'torch' ? 14 : p.id === 'forge' ? 18 : 34, r: p.id === 'torch' ? 14 : 22, flick: true });
     for (const a of altars) src.push({ x: a.x, y: a.y + 2.5, z: a.z, c: a.def.glow, i: 10, r: 14 });
-    if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: 0xffc35a, i: 8, r: 10 });
+    if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: sv.rank > 1 ? 0xc07aff : 0xffc35a, i: 8 + 6 * sv.rank, r: 10 + 3 * sv.rank });
     if (D) { src.length = 0; for (const t of D.torches) src.push({ x: t.x, y: t.y, z: t.z, c: t.c || 0xff8a3a, i: 16, r: 15, flick: true }); }
     for (const gr of graveObjs) src.push({ x: gr.position.x, y: gr.position.y + 1.2, z: gr.position.z, c: 0x9fd8ff, i: 6, r: 8 });
     // friends' hand lanterns move with them
@@ -1883,7 +1891,7 @@ export function createGame(ctx) {
       const isTarget = tgt && tgt.id === sv.id;
       if (!st.sitesSeen.has(sv.id) && !isTarget) continue;
       const done = st.cleared.has(sv.id) || (sv.kind === 'ruin' && st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length);
-      m.push({ x: sv.x, z: sv.z, icon: done ? '✔' : sv.kind === 'ruin' ? '✦' : '⛬', label: (sv.kind === 'ruin' ? 'Руїни' : `Курган ${sv.tier}`) + (done ? ' · зачищено' : ''), compass: !done, target: isTarget, color: done ? '#7fe08a' : sv.kind === 'ruin' ? '#ffd27a' : '#c9a4ff' });
+      m.push({ x: sv.x, z: sv.z, icon: done ? '✔' : sv.kind === 'ruin' ? '✦' : '⛬', label: (sv.kind === 'ruin' ? 'Руїни' + ['', ' ★', ' ★★'][sv.rank || 0] : `Курган ${sv.tier}`) + (done ? ' · зачищено' : ''), compass: !done, target: isTarget, color: done ? '#7fe08a' : sv.kind === 'ruin' ? '#ffd27a' : '#c9a4ff' });
     }
     for (const gr of st.graves) m.push({ x: gr.x, z: gr.z, icon: '⚰️', label: 'Твої речі', compass: true, target: true, color: '#9fd8ff' });
     for (const id of st.ores) { const r = world.resources[id]; if (r && r.alive) m.push({ x: r.x, z: r.z, icon: '●', label: '', small: true, ore: true, color: ORE_COL[r.kind] }); }
@@ -1927,6 +1935,8 @@ export function createGame(ctx) {
     UI.banner('🗣️ Чутка', `Кажуть, вівтар «${alt.def.n}» десь тут — коло на карті (M)`, '#c9a4ff'); AU.sfx('ui');
     return true;
   }
+  const RUIN_NAME = ['Скарб у руїнах', 'Багатий скарб', 'Легендарний скарб'];
+  // big: false / true in the barrows, 1-3 (quality) in the ruins
   function openWorldChest(id, tier, big, title, obj) {
     if (id[0] === 'r') {
       const guards = enemies.filter(e => e.ruinGuard && e.hp > 0 && (e.ruinId === id || (e.remote && obj && Math.hypot(e.g.position.x - obj.parent.position.x, e.g.position.z - obj.parent.position.z) < 10)));
@@ -1949,8 +1959,8 @@ export function createGame(ctx) {
         const n = items[k]; if (!n) return;
         if (gearOf(k)) {
           const no = gearBlock(k);
-          if (no && piece) return UI.toast(no); // somebody's gear stays in our own chest; found loot turns into wood
-          if (no) give('wood', 2, true); else { gainGear(k); gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); }
+          if (no && piece) return UI.toast(no); // somebody's gear stays in our own chest; found loot improves ours or is sold
+          if (!piece) { if (takeFound(k)) { gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); } } else { gainGear(k); gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); }
           if (n > 1) items[k] = n - 1; else delete items[k];
         } else { st.inv[k] = (st.inv[k] || 0) + n; delete items[k]; }
          pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
@@ -2370,7 +2380,11 @@ export function createGame(ctx) {
         const e = spawnEnemy(pick(foes), sv.x + Math.cos(a) * (6 + k % 2), sv.z + Math.sin(a) * (6 + k % 2), { stars: sv.tier >= 3 && k === 0 ? 1 : 0 });
         e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
       }
-      UI.toast('⚔️ Вороги охороняють скарб у руїнах', 'gold');
+      if (sv.rank) { // a captain, and for a legendary treasure somebody from the next land too
+        const boss1 = foes.filter(t => ENEMIES[t].atk !== 'ranged'), e = spawnEnemy(pick(boss1.length ? boss1 : foes), sv.x, sv.z + 3.5, { stars: sv.rank }); e.def = { ...e.def, n: sv.rank > 1 ? '👑 Хранитель легендарного скарбу' : '⚔️ Вартовий скарбу' }; e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
+        if (sv.rank > 1) { const x = spawnEnemy(pick(TIER_ENEMIES[Math.min(5, sv.tier + 1)].filter(t => t !== 'shade')), sv.x - 3.5, sv.z, { stars: 0 }); x.aggro = true; x.ruinGuard = true; x.ruinId = sv.id; }
+      }
+      UI.toast(['⚔️ Вороги охороняють скарб у руїнах', '⚔️ Багатий скарб ★: охорону веде сильний вартовий', '👑 Легендарний скарб ★★: охорона дуже небезпечна'][sv.rank || 0], 'gold');
     }
   }
   // ---- shop: the travelling trader and the stall at the base sell the same things ----
