@@ -413,12 +413,13 @@ export const POWERS = {
   p5: { n: "Руна Полум'я", i: '🔥', d: '+50% шкоди', dur: 300, cd: 900 },
 };
 
+// raids: [soonest, latest] day of the next raid after the last one; raidLoss: the most pieces one raid may destroy
 export const DIFFS = {
-  peaceful: { n: 'Мирна', d: 'Вороги нападають лише у відповідь, без набігів', dmg: .5, hp: .75, raids: 0, death: 'keep', stars: 0, passive: true },
-  easy: { n: 'Легка', d: 'Слабші вороги, речі не губляться', dmg: .5, hp: .75, raids: .15, death: 'keep', stars: .03 },
-  normal: { n: 'Нормальна', d: 'Як задумано: могила з речами після смерті', dmg: 1, hp: 1, raids: .3, death: 'grave', stars: .08 },
-  hard: { n: 'Складна', d: 'Шкода ×1.5, HP ×1.5, частіші набіги та ★-вороги', dmg: 1.5, hp: 1.5, raids: .5, death: 'grave', stars: .18 },
-  hardcore: { n: 'Хардкор', d: 'Шкода ×2, HP ×2, речі після смерті зникають', dmg: 2, hp: 2, raids: .7, death: 'lose', stars: .25 },
+  peaceful: { n: 'Мирна', d: 'Вороги нападають лише у відповідь, без набігів', dmg: .5, hp: .75, raids: null, death: 'keep', stars: 0, passive: true },
+  easy: { n: 'Легка', d: 'Слабші вороги, речі не губляться', dmg: .5, hp: .75, raids: [5, 8], raidLoss: 3, death: 'keep', stars: .03 },
+  normal: { n: 'Нормальна', d: 'Як задумано: могила з речами після смерті', dmg: 1, hp: 1, raids: [3, 5], raidLoss: 6, death: 'grave', stars: .08 },
+  hard: { n: 'Складна', d: 'Шкода ×1.5, HP ×1.5, частіші набіги та ★-вороги', dmg: 1.5, hp: 1.5, raids: [2, 4], raidLoss: 9, death: 'grave', stars: .18 },
+  hardcore: { n: 'Хардкор', d: 'Шкода ×2, HP ×2, речі після смерті зникають', dmg: 2, hp: 2, raids: [2, 3], raidLoss: 12, death: 'lose', stars: .25 },
 };
 
 export const QUALITY = {

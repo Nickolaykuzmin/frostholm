@@ -109,13 +109,16 @@ export function createGame(ctx) {
     send: () => {}, host: () => {}, guests: () => {}, to: () => {}, players: () => [], hostSpace: () => 'surface',
     remoteMode: () => NW.role === 'guest' && NW.hostSpace() === mySpace() };
   const mySpace = () => D ? `${D.site.id}:${D.floor}:${D.heat}` : 'surface';
+  const RAID_END = { dawn: 'Світанок: набіг відступив', away: '⚔️ На базі нікого немає: вороги розійшлися', gone: '⚔️ Вороги відступили' };
+  const RAID_SOON = '🌲 З лісу чути роги: цієї ночі чекай набігу на базу';
   // short announcements the host sends to friends (sent as a key, the text is put together on their side)
   const NOTES = {
     raid: a => { raidG = { left: +a?.s || 60, dir: +a?.dir || 0, tier: (+a?.b || 0) + 1 }; raidBanner(+a?.b || 0, raidG.left, raidG.dir); },
     raidwave: () => { if (raidG) raidG.left = 0; UI.toast('⚔️ Хвиля ворогів пішла на базу!'); },
     raidwon: n => { raidG = null; const c = clamp(Math.round(+n) || 0, 0, 200); UI.banner('Набіг відбито!', `База вистояла · +${c} 🪙`, '#8fe39a'); give('coin', c, true); },
     raidoff: () => { raidG = null; UI.banner('🕊️ Набігу не буде', 'Вороги взяли монети й повернули назад', '#8fe39a'); },
-    raidend: () => { raidG = null; UI.toast('Світанок: набіг відступив'); },
+    raidend: why => { raidG = null; UI.toast(RAID_END[why] || RAID_END.dawn); },
+    raidsoon: () => UI.toast(RAID_SOON, 'gold'),
     champion: b => { const c = CHAMPIONS.find(x => x.id === b); if (c) UI.banner(`💀 ${c.n} вийшов на полювання`, 'Сильний чемпіон біому шукає вас', '#ff9d7a'); },
     trader: () => UI.toast('🧺 Неподалік з\'явився мандрівний торговець', 'gold'),
     camp: () => UI.toast('⚔️ Розвідка: неподалік табір ворогів зі скарбом — позначено ⚔️', 'gold'),
@@ -352,7 +355,7 @@ export function createGame(ctx) {
         case 'hit': { const e = enemies.find(x => x.nid === m.nid); if (e && !e.tame && !e.trader) damageEnemy(e, m.dmg, { x: m.x, z: m.z }, { player: m.player, heavy: m.heavy, by: from }); break; }
         case 'fx': { const e = enemies.find(x => x.nid === m.nid); if (e) applyFx(e, { fx: m.fx }, m.dmg); break; }
         case 'stun': { const e = enemies.find(x => x.nid === m.nid); if (e) { e.stun = 1.8; e.atk = null; } break; }
-        case 'sleep': skipNight(); break;
+        case 'sleep': if (raidSoon()) tell('raidsoon'); else skipNight(); break;
         case 'raidoff': if (NW.role === 'host') { const c = clamp(Math.round(+m.c) || 0, 0, 200); if (!raidOff()) NW.to(from, { t: 'gift', items: { coin: c }, why: 'raid' }); } break;
         case 'tame': { const e = enemies.find(x => x.nid === m.nid); if (e && !e.tame && !e.bossDef) { scene.remove(e.g); enemies.splice(enemies.indexOf(e), 1); } break; }
         case 'evopen': openEventFor(m.id, from); break;
@@ -904,9 +907,9 @@ export function createGame(ctx) {
           }
           if (e.aggro) {
             // raiders smash buildings that stand in their way
-            const smash = e.raid && !e.atk && d > 4 && builder.pieces.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.9 && Math.abs(q.y - p.y) < 2.5);
+            const smash = e.raid && !e.atk && d > 4 && builder.pieces.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.9 && Math.abs(q.y - p.y) < 2.5 && canSmash(q));
             const fire = !smash && def.fearFire && fires.find(f => Math.hypot(f.x - p.x, f.z - p.z) < 8);
-            if (smash) { e.cd -= dt; atkK = Math.max(0, 1 - e.cd / .5); if (e.cd <= 0) { e.cd = 1.7; damagePiece(smash, e.dmg * .9, false); } }
+            if (smash) { e.cd -= dt; atkK = Math.max(0, 1 - e.cd / .5); if (e.cd <= 0) { e.cd = 1.7; raidHit(smash, e.dmg * .9); } }
             else if (fire) { dir = new V3(p.x - fire.x, 0, p.z - fire.z).normalize(); sp = 2.5; }
             else if (e.atk) {
               e.atkT += dt; atkK = Math.min(1, e.atkT / e.atk.wind);
@@ -1210,6 +1213,7 @@ export function createGame(ctx) {
     st.spawn = { x: p.x, z: p.z }; UI.toast('🛏️ Точку відродження встановлено');
     if (!isNight() && st.t < .7) return UI.toast('Спати можна ввечері або вночі');
     if (!builder.sheltered(p.x, p.y + .3, p.z)) return UI.toast('Не заснеш просто неба: потрібен дах над ліжком');
+    if (raidG || raidSoon()) return UI.toast('⚔️ Не до сну: на базу йде набіг');
     if (enemies.some(e => e.aggro && e.g.position.distanceTo(P.pos) < 25)) return UI.toast('Поруч вороги — не до сну!');
     sleeping = 2.2; UI.fade(true);
   }
@@ -1248,6 +1252,21 @@ export function createGame(ctx) {
     burst(new V3(plan.x, plan.y + .5, plan.z), 0xa5753f, 6, 3);
     if (plan.id === 'bench') tip('bench');
     tip('build');
+  }
+  // Raiders hurt the base but never wipe it out: crafting stations, beds, chests and floors are left alone, one raid destroys
+  // only a few pieces (raid.loss, collapses included), and everything else holds on at 15% until it is repaired.
+  const HOLD = .15, UNTOUCHED = new Set(['floor', 'sfloor', 'sbase', 'stairs', ...PIECES.filter(d => d.cat === 'Ремесло' && d.id !== 'torch').map(d => d.id)]);
+  const breakable = q => !!raid && raid.loss > 0 && !raid.spared.has(q);
+  const canSmash = q => !UNTOUCHED.has(q.id) && !Object.keys(q.items || {}).length && (breakable(q) || q.hp > q.maxHp * HOLD + .5);
+  function raidHit(pc, dmg) {
+    const k = warded(pc) ? .6 : 1;
+    if (breakable(pc) && pc.hp - dmg * k <= 0) {
+      const cost = 1 + builder.wouldFall(pc).length;
+      if (cost <= raid.loss) { raid.loss -= cost; raid.broke += cost; return damagePiece(pc, dmg, false); }
+      raid.spared.add(pc); // too much would come down with it
+    }
+    if (!breakable(pc)) dmg = Math.min(dmg, Math.max(0, pc.hp - pc.maxHp * HOLD) / k);
+    if (dmg > 0) damagePiece(pc, dmg, false);
   }
   function damagePiece(pc, dmg, byPlayer) {
     const def = PIECES.find(d => d.id === pc.id);
@@ -2716,12 +2735,12 @@ export function createGame(ctx) {
     safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt);
     safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt);
     if (raid && raid.waves > 0 && !D) { const was = raid.nextWave; raid.nextWave -= dt; if (raid.first) raidRemind(was, raid.nextWave); if (raid.nextWave <= 0) raidWave(); }
-    if (raid && !isNight() && raid.waves <= 0) { raid = null; UI.toast('Світанок: набіг відступив'); tell('raidend'); }
+    if (raid && !isNight() && raid.waves <= 0) raidEnd('dawn');
     if (raidG) { if (NW.role !== 'guest') raidG = null; else if (raidG.left > 0) { const was = raidG.left; raidG.left -= dt; raidRemind(was, raidG.left); } }
     for (const r of emptyBushes) { r.regrow -= dt; if (r.regrow <= 0) { world.setBush(r, true); emptyBushes.delete(r); } }
     tSlow -= dt;
     if (tSlow <= 0) {
-      tSlow = .5;
+      tSlow = .5; safe('raids', raidTick, .5);
       const b = D ? P.biome : world.biomeAt(P.pos.x, P.pos.z);
       safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); safe('islands', updateIslands);
       if (b !== P.biome || P.lastBiome < 0) {
@@ -2746,14 +2765,50 @@ export function createGame(ctx) {
   }
   function onNightfall() {
     if (NW.role === 'guest') return;
-    if (st.day >= 2 && !D && !slot.menu && !slot.demo && Math.random() < .4) setTimeout(spawnChampion, 20000);
     AU.sfx('howl', { wet: .7, vol: .6 });
+    if (raid || raidSoon()) return; // one trouble a night: no champion or blood moon on top of a raid
+    if (st.day >= 2 && !D && !slot.menu && !slot.demo && Math.random() < .4) setTimeout(spawnChampion, 20000);
     if (st.day >= 3 && !D && !slot.menu && Math.random() < .16) { st.blood = true; UI.banner('🩸 Кривавий місяць', 'Вороги сильніші й частіші, але здобич подвоєна. Протримайся до ранку!', '#ff5a4a'); AU.sfx('roar', { vol: .4 }); }
-    if (diff.raids <= 0 || raid || D) return;
-    const base = builder.pieces.find(p => (p.id === 'bench' || p.id === 'fire') && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 45);
-    if (!base || Math.random() > diff.raids * (.55 + st.bosses.size * .15) || st.day < 2) return;
-    if (st.day - (st.flags.raidDay ?? -9) < 2) return; // never two nights in a row
-    startRaid(base);
+  }
+  // Raids come every few days (diff.raids) and only while somebody is at home. If the base is empty that night, the raid waits
+  // for a night when it is not; if everybody leaves during a raid, the raiders go away too.
+  const surfaceHeroes = () => [...(D ? [] : [LOCAL]), ...(NW.role === 'host' ? NW.players().filter(r => r.space === 'surface') : [])].filter(T => !T.dead);
+  const atBase = (b, r) => surfaceHeroes().filter(T => Math.hypot(T.pos.x - b.x, T.pos.z - b.z) < r);
+  function raidBase() { // a real base, not a campfire in the wild: a workbench or a bed with some building around it
+    for (const p of builder.pieces) {
+      if (p.id !== 'bench' && p.id !== 'bed' || !atBase(p, 40).length) continue;
+      if (builder.pieces.filter(q => Math.hypot(q.x - p.x, q.z - p.z) < 20).length >= 8) return p;
+    }
+    return null;
+  }
+  const raidHour = () => st.t > .7 && st.t < .95; // later there would be too little night left
+  const raidSoon = () => NW.role !== 'guest' && (!!raid || !!st.flags.raidDue && raidHour() && !!raidBase());
+  let raidHomeT = 0;
+  function raidTick(dt) {
+    if (NW.role === 'guest' || slot.menu || !diff.raids) return;
+    if (raid) {
+      raid.awayT = atBase(raid.base, 70).length ? 0 : raid.awayT + dt;
+      if (raid.awayT > 25) return raidEnd('away');
+      if (!raid.first) { raid.left = enemies.filter(e => e.raid && !e.champion).length; if (!raid.left && raid.waves <= 0) raidEnd('gone'); } // some may have been lost on the way
+      return;
+    }
+    if (st.t > .7 && st.flags.raidRoll !== st.day) { // once every evening
+      st.flags.raidRoll = st.day;
+      const [a, b] = diff.raids, gap = st.day - (st.flags.raidDay ?? 0);
+      if (gap >= a && Math.random() < (gap - a + 1) / (b - a + 1)) st.flags.raidDue = true;
+      if (raidSoon()) { UI.toast(RAID_SOON, 'gold'); tell('raidsoon'); }
+    }
+    const base = st.flags.raidDue && isNight() && raidHour() && !boss ? raidBase() : null;
+    raidHomeT = base ? raidHomeT + dt : 0;
+    if (raidHomeT >= 8) { raidHomeT = 0; startRaid(base); }
+  }
+  function raidEnd(why) {
+    for (const e of enemies.slice()) if (e.raid && !e.champion) {
+      if (why === 'dawn') { e.raid = false; continue; } // the last ones stay as ordinary foes
+      burst(e.g.position.clone().add(new V3(0, 1, 0)), 0x9a9a90, 8, 3); scene.remove(e.g); enemies.splice(enemies.indexOf(e), 1);
+    }
+    if (why === 'away' && raid.first) st.flags.raidDue = true; // nobody was there to fight: they will try again
+    raid = null; UI.toast(RAID_END[why]); tell('raidend', why);
   }
   // Who comes: in gentle lands it depends on the heroes (one tier above the land at most), in harsh lands on the land itself,
   // but never more than one tier above what the heroes can handle.
@@ -2763,9 +2818,10 @@ export function createGame(ctx) {
     return { tier, waves: H < 1.4 ? 1 : H < 3.2 ? 2 : 3, extra: Math.round(clamp(H - tier, 0, 2)) };
   }
   function startRaid(base) {
-    const first = !st.flags.raidDay; st.flags.raidDay = st.day;
+    const first = !st.flags.raidDay; st.flags.raidDay = st.day; st.flags.raidDue = false;
     const secs = first ? 120 : Math.round(rand(60, 120)); // time to run home, shut the gate and light the pits
-    raid = { base, ...raidPlan(base.x, base.z), wave: 0, nextWave: secs, left: 0, first: true, side: Math.random() * 6.28 }; // they come from one side, so a wall with archers can hold them
+    const size = builder.pieces.filter(q => Math.hypot(q.x - base.x, q.z - base.z) < 30).length;
+    raid = { base, loss: clamp(Math.round(size * .08), 2, diff.raidLoss || 6), broke: 0, spared: new Set(), awayT: 0, ...raidPlan(base.x, base.z), wave: 0, nextWave: secs, left: 0, first: true, side: Math.random() * 6.28 }; // they come from one side, so a wall with archers can hold them
     AU.sfx('howl', { wet: .6 }); setTimeout(() => AU.sfx('roar', { vol: .5 }), 1200);
     raidBanner(raid.tier - 1, secs, raid.side); tip('raid'); tell('raid', { b: raid.tier - 1, s: secs, dir: +raid.side.toFixed(2) });
   }
@@ -2777,7 +2833,7 @@ export function createGame(ctx) {
     : raidG.left > 0 ? `⚔️ <b>Набіг за ${clockT(raidG.left)}</b> · зі сторони ${raidFrom(raidG.dir)}` : '⚔️ <b>Набіг!</b> Захищайте базу';
   function raidWave() {
     raid.waves--; raid.nextWave = 45; raid.first = false; raid.wave++;
-    const n = Math.min(10, 1 + Math.round(.8 * raid.tier) + raid.extra + (raid.wave - 1) + (diff.dmg > 1 ? 1 : 0) + (targets().length - 1));
+    const n = Math.min(10, 1 + Math.round(.8 * raid.tier) + raid.extra + (raid.wave - 1) + (diff.dmg > 1 ? 1 : 0) + Math.max(0, atBase(raid.base, 70).length - 1));
     const last = raid.waves <= 0 && raid.wave > 1; // the last of several waves is led by a chief
     for (let i = 0; i < n; i++) {
       let x, z, ok = false; for (let k = 0; k < 8 && !ok; k++) { const a = raid.side + rand(-.5, .5) * (1 + k * .5), r = 42 - k * 2; x = raid.base.x + Math.sin(a) * r; z = raid.base.z + Math.cos(a) * r; ok = gY(x, z) >= .3; }
@@ -2785,12 +2841,12 @@ export function createGame(ctx) {
       const chief = last && i === 0, e = spawnEnemy(pick(TIER_ENEMIES[raid.tier]), x, z, { raid: true, tier: raid.tier, stars: chief ? 1 : undefined }); raid.left++;
       if (chief) e.def = { ...e.def, n: '🚩 Ватажок набігу' };
     }
-    if (!raid.left && raid.waves <= 0) { raid = null; tell('raidend'); return; } // the sea all around: nobody could land
+    if (!raid.left && raid.waves <= 0) return raidEnd('gone'); // the sea all around: nobody could land
     tell('raidwave'); UI.toast(raid.wave > 1 ? (last ? '🚩 Остання хвиля веде ватажка!' : '⚔️ Наступна хвиля!') : '⚔️ Вороги йдуть на базу!');
   }
   function raidWon() {
-    const c = raid.tier * 6 + raid.wave * 4; raid = null;
-    UI.banner('Набіг відбито!', `Твоя база вистояла · +${c} 🪙`, '#8fe39a'); give('coin', c, true); tell('raidwon', c);
+    const c = raid.tier * 6 + raid.wave * 4, broke = raid.broke; raid = null;
+    UI.banner('Набіг відбито!', `${broke ? `Втрачено деталей: ${broke}. Полагодити решту: B, Shift+T` : 'Твоя база вистояла'} · +${c} 🪙`, '#8fe39a'); give('coin', c, true); tell('raidwon', c);
   }
 
   // visuals each frame (also while paused)
@@ -2933,7 +2989,7 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    spawnEnemy, heroPower, foeStrength, raidPlan, startRaid, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    spawnEnemy, heroPower, foeStrength, raidPlan, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = P.charging = false; P.chargeT = 0; if (radial) closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, buildGroups: GROUPS, pieceThumb, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,

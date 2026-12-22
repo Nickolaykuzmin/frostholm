@@ -769,6 +769,19 @@ export function createBuilder(ctx) {
     return dead;
   }
 
+  // what else would come down if p was destroyed (nothing is changed)
+  function wouldFall(p) {
+    let list = pieces.filter(q => q !== p); const fallen = [];
+    for (;;) {
+      solveStability(list);
+      const dead = list.filter(q => !q.ground && q.support < .05 && PIECES.find(d => d.id === q.id).mat !== 'prop');
+      if (!dead.length) break;
+      fallen.push(...dead); list = list.filter(q => !dead.includes(q));
+    }
+    solveStability(pieces);
+    return fallen;
+  }
+
   // ---------- aiming & placement ----------
   const tv = new THREE.Vector3();
   function aim(camera, player, maxDist = 9) {
@@ -899,5 +912,5 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  return { group, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }
