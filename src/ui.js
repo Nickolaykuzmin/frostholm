@@ -69,10 +69,12 @@ export function dead(msg) {
 }
 export function victory(day) { banner('👑 ПЕРЕМОГА', `Ти здолав усіх п'ятьох босів за ${day} днів. Світ можна досліджувати далі.`, '#ffd27a'); }
 
+export function hitFrom(rel) { const e = $('#hitdir'); e.style.transform = `translate(-50%, -50%) rotate(${rel}rad)`; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
+
 // ---------- floating numbers & enemy labels ----------
 const floats = [], v = new THREE.Vector3();
-export function floatText(pos, text, color) {
-  const e = el('div', 'float', text); e.style.color = color; $('#labels').appendChild(e);
+export function floatText(pos, text, color, big) {
+  const e = el('div', 'float' + (big ? ' big' : ''), text); e.style.color = color; $('#labels').appendChild(e);
   floats.push({ e, pos: pos.clone(), t: 0 });
 }
 const labelPool = [];
@@ -120,8 +122,8 @@ export function radial(d) {
   if (!d) { b.style.display = 'none'; b._h = null; return; }
   b.style.display = 'block';
   const pos = (i, n, r) => { const a = i / n * Math.PI * 2; return `left:${(Math.sin(a) * r).toFixed(1)}px;top:${(-Math.cos(a) * r).toFixed(1)}px`; }, cur = d.items[d.ii];
-  const h = `<div class="rdisc"></div>${d.cats.map((c, i) => `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 112)}">${c}</div>`).join('')}${d.items.map((it, i) => `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok ? '' : ' no'}" style="${pos(i, d.items.length, 238)}"><img src="${it.img}"></div>`).join('')}
-    <div class="rmid"><b>${cur ? cur.n : d.cats[d.ci]}</b>${cur?.size ? `<span>${cur.size}</span>` : ''}${cur ? `<div class="rcost">${costChips(cur.cost, d.stock)}</div>` : '<span>наведи й відпусти Q</span>'}</div>`;
+  const h = `<div class="rdisc"></div>${d.cats.map((c, i) => `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 112)}">${c}</div>`).join('')}${d.items.map((it, i) => `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok && !it.lock ? '' : ' no'}" style="${pos(i, d.items.length, 238)}"><img src="${it.img}">${it.lock ? '<u>🔒</u>' : ''}</div>`).join('')}
+    <div class="rmid"><b>${cur ? cur.n : d.cats[d.ci]}</b>${cur?.size ? `<span>${cur.size}</span>` : ''}${cur?.d && !cur.size && !cur.lock ? `<span>${cur.d}</span>` : ''}${cur ? cur.lock ? `<span>🔒 після боса:<br>${cur.lock}</span>` : `<div class="rcost">${costChips(cur.cost, d.stock)}</div>` : '<span>наведи й відпусти Q</span>'}</div>`;
   if (b._h !== h) { b._h = h; b.innerHTML = h + '<div class="rcur"></div>'; }
   b.lastChild.style.transform = `translate(${d.cursor[0] - 4}px,${d.cursor[1] - 4}px)`;
 }
@@ -162,7 +164,7 @@ export function hud(d) {
   // clock
   const hrs = (d.t * 24 + 0) % 24, hh = Math.floor(hrs), mm = Math.floor((hrs - hh) * 60 / 10) * 10;
   const left = d.untilNight > 0 && d.untilNight < 180 ? ` · 🌙 через ${d.untilNight >= 60 ? Math.ceil(d.untilNight / 60) + ' хв' : Math.ceil(d.untilNight) + ' с'}` : '';
-  const ck = `${d.wx || (d.night ? '🌙' : '☀️')} День ${d.day} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}${left}`;
+  const ck = `${d.season || ''} ${d.wx || (d.night ? '🌙' : '☀️')} День ${d.day} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}${left}`;
   if ($('#clock')._t !== ck) { $('#clock')._t = ck; $('#clock').textContent = ck; }
   compass(d);
   const ph = (d.party || []).map(c => `<div class="pm"><b>${c.name}</b><small>${c.hungry ? '🍽️ голодний · ' : ''}${c.order}</small><div class="bar thin"><i style="width:${Math.max(0, c.hp * 100).toFixed(0)}%;background:linear-gradient(90deg,#3a8a4a,#7fe08a)"></i></div></div>`).join('');
@@ -174,17 +176,22 @@ export function hud(d) {
 function compass(d) {
   const c = $('#compass'); const deg = ((-d.yaw * 180 / Math.PI) % 360 + 360) % 360; // camera heading, 0 = north(-z)
   const heading = deg;
-  let html = '';
+  let html = ''; const list = [];
   const marks = [['Пн', 0], ['Сх', 90], ['Пд', 180], ['Зх', 270]];
   for (let a = 0; a < 360; a += 15) {
     let rel = ((a - heading + 540) % 360) - 180; if (Math.abs(rel) > 70) continue;
     const m = marks.find(x => x[1] === a);
-    if (m) html += `<span class="cm" style="left:${50 + rel / 1.4}%">${m[0]}</span>`;
+    if (m) list.push({ x: 50 + rel / 1.4, cls: '', ch: m[0], rank: 9, card: 1 });
   }
-  const poi = (x, z, cls, ch) => { const a = (Math.atan2(x - d.pos.x, -(z - d.pos.z)) * 180 / Math.PI + 360) % 360; const rel = ((a - heading + 540) % 360) - 180; if (Math.abs(rel) < 70) html += `<span class="cp ${cls}" style="left:${50 + rel / 1.4}%">${ch}</span>`; };
-  for (const a of d.altars) if (d.discovered.has(a.boss)) poi(a.x, a.z, d.bosses.has(a.boss) ? 'done' : 'alt', '◆');
-  if (!d.dungeon) for (const m of d.marks) if (m.compass || m.target) poi(m.x, m.z, m.target ? 'tgt' : 'mk', m.icon);
-  for (const f of G.netDots?.() || []) poi(f.x, f.z, 'mk', '🧑');
+  // only what matters now: friends, danger, the goal, home. Marks that would cover each other give way to the more important one
+  const far = (x, z) => Math.hypot(x - d.pos.x, z - d.pos.z);
+  const poi = (x, z, cls, ch, rank, dist) => { const a = (Math.atan2(x - d.pos.x, -(z - d.pos.z)) * 180 / Math.PI + 360) % 360, rel = ((a - heading + 540) % 360) - 180; if (Math.abs(rel) < 68) list.push({ x: 50 + rel / 1.4, cls, ch, rank, dist: dist ? Math.round(far(x, z)) : 0 }); };
+  for (const f of G.netDots?.() || []) poi(f.x, f.z, 'mk', '🧑', 0, 1);
+  if (!d.dungeon) {
+    for (const m of d.marks) if (m.icon === '💀') poi(m.x, m.z, 'mk', m.icon, 1); else if (m.target) poi(m.x, m.z, 'tgt', m.icon, 2, 1); else if (m.icon === '🏠') poi(m.x, m.z, 'mk', m.icon, 4); else if (m.compass && far(m.x, m.z) < 90 && !['✦', '⛬', '❔'].includes(m.icon)) poi(m.x, m.z, 'mk', m.icon, 5);
+    const nb = BOSSES.find(b => !d.bosses.has(b.id)), alt = nb && d.discovered.has(nb.id) && d.altars.find(a => a.boss === nb.id); if (alt) poi(alt.x, alt.z, 'alt', '◆', 3, 1);
+  }
+  const shown = []; for (const p of list.sort((a, b) => a.rank - b.rank)) if (!shown.some(q => Math.abs(q.x - p.x) < 7)) { shown.push(p); html += p.card ? `<span class="cm" style="left:${p.x}%">${p.ch}</span>` : `<span class="cp ${p.cls}" style="left:${p.x}%">${p.ch}${p.dist ? `<small>${p.dist} м</small>` : ''}</span>`; }
   if (c._h !== html) { c._h = html; c.innerHTML = html; }
 }
 // one label point per biome: the explored-friendly spot on a fixed bearing inside that biome
@@ -441,6 +448,8 @@ export function renderChar() {
       <div class="hint">Досвід ${Math.floor(h.xp)} / ${need}. Досвід дають вороги, скрині, завдання, боси й ріст навичок. Кожен рівень: +1 макс. здоров'я і очко таланту.</div>
       ${st.daily ? `<h3 style="margin-top:16px">Виклики дня</h3>${st.daily.tasks.map(t => `<div class="skill"><span class="si">${t.done ? '✅' : '⚔️'}</span><div class="sb"><div class="sr"><b>${G.dailyText(t)}</b><em>${Math.floor(t.have)}/${t.need}</em></div><div class="bar thin"><i style="width:${t.have / t.need * 100}%"></i></div><small>Нагорода: ${t.coin} 🪙 + ${t.xp} досвіду</small></div></div>`).join('')}` : ''}
       ${st.story > 0 ? `<details class="sagad"><summary>📖 Сага: прочитано ${Math.min(st.story, STORY.length)}/${STORY.length}</summary>${STORY.slice(0, st.story).map(c => `<h4>${c.emblem} ${c.title}</h4>${c.lines.map(([w, x]) => `<p><b>${w}:</b> ${x}</p>`).join('')}`).join('')}</details>` : ''}
+      <h3 style="margin-top:16px">Дім і сусіди</h3><div class="hint">🏠 Затишок тут: <b>${G.comfortAt()}</b>. Кожні 3 різні меблі поруч дають +5 ❤ і ⚡ після відпочинку біля вогню під дахом, до +20.</div>
+      <div class="hint">${G.season()[1]} ${G.season()[0]}: ${G.season()[2]}.</div>${G.tribe().seen || G.tribe().mood ? `<div class="hint">Сіроликі: <b>${G.tribeState()}</b> (${Math.round(G.tribe().mood)}). Дари їх задобрюють, убиті розвідники злять.</div>` : ''}
       <h3 style="margin-top:16px">Боси ${st.bosses.size}/${BOSSES.length + LORDS.length}</h3>${[BOSSES, LORDS].map(l => `<div class="btiles">${l.map(b => { const got = st.bosses.has(b.id), h = st.flags.bheat?.[b.id] || 0; return `<div class="btile${got ? ' got' : ''}"><small>${got || st.discovered.has(b.id) ? b.n : '???'}</small>${got ? `<i>${h ? '★'.repeat(h) : '✔'}</i>` : ''}</div>`; }).join('')}</div>`).join('')}
       <h3 style="margin-top:16px">🏆 Досягнення ${G.achievements().filter(a => a.done).length}/${G.achievements().length}</h3><div class="achs">${G.achievements().map(a => `<span class="ach${a.done ? ' done' : ''}" title="${a.d} · ${a.coin} 🪙">${a.i} ${a.n}</span>`).join('')}</div>
       <h3 style="margin-top:16px">Таланти <small>${h.points ? `<span class="got">вільних очок: ${h.points}</span>` : 'немає вільних очок'}</small></h3>${tal}</div>

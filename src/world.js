@@ -28,27 +28,40 @@ function buildKindGeometries() {
   const ico = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
   const dod = r => new THREE.DodecahedronGeometry(r, 0);
   const oct = r => new THREE.OctahedronGeometry(r, 0);
-  G.birch = mergeGeometries([
-    col(tr(cyl(.17, .26, 6), 0, 3, 0), 0xe8e4d8),
-    col(tr(cyl(.172, .2, .25), 0, 1.6, 0), 0x2a2622), col(tr(cyl(.17, .19, .2), 0, 3.4, 0), 0x2a2622),
-    col(tr(ico(1.5, 1), 0, 5.6, 0, 0, 0, 0, 1, 1.25, 1), 0x8fbf4d), col(tr(ico(1.1, 1), .8, 4.6, .3), 0x7fae45), col(tr(ico(1.0, 1), -.7, 4.9, -.4), 0x9ac85a),
+  // A clump of leaves: a lumpy ball, dark below and sunny on top. The ball's own normals stay, so the light on it is soft.
+  const clump = (r, x, y, z, hex, sd, flat = .85) => {
+    const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position, c = new THREE.Color(hex), a = new Float32Array(p.count * 3), q = mulberry(sd), k = [q() * 6, q() * 6, q() * 6];
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / r, v = p.getY(i) / r, w = p.getZ(i) / r, m = 1 + .13 * Math.sin(u * 4.1 + k[0]) * Math.sin(w * 3.7 + k[1]) + .1 * Math.sin(v * 5.3 + k[2] + u * 2), l = .62 + .5 * Math.max(0, v * .5 + .5);
+      p.setXYZ(i, p.getX(i) * m + x, p.getY(i) * m * flat + y, p.getZ(i) * m + z); a[i * 3] = c.r * l; a[i * 3 + 1] = c.g * l; a[i * 3 + 2] = c.b * l * .95;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
+  };
+  const crown = (sd, n, R, cy, spread, r0, r1, cols, flat) => { const q = mulberry(sd), out = []; for (let i = 0; i < n; i++) { const an = i / n * 6.28 + q(), d = i ? spread * (.55 + q() * .5) : 0; out.push(clump(r0 + q() * (r1 - r0) + (i ? 0 : R), Math.cos(an) * d, cy + (i ? (q() - .55) * spread * .9 : spread * .25), Math.sin(an) * d, cols[i % cols.length], sd * 31 + i, flat)); } return out; };
+  const birchAt = (sd, lean, h) => mergeGeometries([
+    col(tr(cyl(.13, .25, h, 7), lean * h * .3, h / 2, 0, 0, 0, -lean * .55), 0xe8e4d8), ...[.22, .42, .6, .78].map((k, i) => col(tr(cyl(.17 + (1 - k) * .07, .18 + (1 - k) * .07, .1 + i % 2 * .08), lean * h * .55 * k + (k - .5) * lean * .4, h * k, 0, 0, 0, -lean * .55), 0x2a2622)),
+    ...crown(sd, 6, .35, h * .92, 1.15, .75, 1.15, [0x8fbf4d, 0x7fae45, 0x9ac85a], 1.15).map(g => g.translate(lean * h * .55, 0, 0)),
   ]);
-  G.oak = mergeGeometries([
-    col(tr(cyl(.45, .75, 4.4, 8), 0, 2.2, 0), 0x5a3e28),
-    col(tr(cyl(.18, .28, 2.4), .9, 4, 0, 0, 0, -.8), 0x5a3e28), col(tr(cyl(.16, .25, 2.2), -.8, 4.2, .3, .3, 0, .8), 0x5a3e28),
-    col(tr(ico(2.6, 1), 0, 6.2, 0, 0, 0, 0, 1, .8, 1), 0x4f7f2f), col(tr(ico(1.8, 1), 1.9, 5.2, .4), 0x5a8a33), col(tr(ico(1.7, 1), -1.8, 5.5, -.5), 0x46752a),
+  G.birch = birchAt(3, 0, 6); G['birch#1'] = birchAt(8, .12, 6.8); G['birch#2'] = birchAt(14, -.09, 5.2);
+  const oakAt = (sd, h, sp) => mergeGeometries([
+    col(tr(cyl(.42, .72, h, 8), 0, h / 2, 0), 0x5a3e28), ...[0, 1.3, 2.5, 3.9, 5.1].map(a => col(tr(cyl(.1, .3, 1.5, 5), Math.cos(a) * .62, .3, Math.sin(a) * .62, Math.sin(a) * .9, 0, -Math.cos(a) * -.9), 0x503622)),
+    ...[.3, 2.4, 4.4].map((a, i) => col(tr(cyl(.13, .26, 2.6, 6), Math.cos(a) * .95, h * .92, Math.sin(a) * .95, Math.sin(a) * .8, 0, -Math.cos(a) * .8), 0x5a3e28)),
+    ...crown(sd, 8, .7, h + 1.7, sp, 1.25, 1.85, [0x4f7f2f, 0x5a8a33, 0x46752a], .8),
   ]);
-  const pine = (c1, c2, cap) => {
-    const parts = [col(tr(cyl(.2, .34, 3.4, 6), 0, 1.7, 0), 0x5b3b24)];
-    [[2.3, 3.4, 3.2], [1.8, 3.0, 4.9], [1.25, 2.6, 6.4], [.7, 1.8, 7.7]].forEach(([r, h, y], i) => {
-      parts.push(col(tr(cone(r, h, 8), 0, y, 0, 0, i * .4), i % 2 ? c2 : c1));
-      if (cap) parts.push(col(tr(cone(r * .82, h * .45, 8), 0, y + h * .3, 0, 0, i * .4), 0xf2f6fa));
-    });
+  G.oak = oakAt(21, 4.2, 2.15); G['oak#1'] = oakAt(27, 3.5, 2.6); G['oak#2'] = oakAt(33, 5, 1.85);
+  // Firs: many ragged skirts of branches, their tips hanging down
+  const pine = (c1, c2, cap, sd = 1, tall = 1, wide = 1) => {
+    const q = mulberry(sd * 77), n = 7, parts = [col(tr(cyl(.13, .34, 5.5 * tall, 6), 0, 2.75 * tall, 0), 0x5b3b24)];
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1), r = (2.35 - 1.95 * k) * wide * (.9 + q() * .2), h = 1.75 - .45 * k, y = (2 + k * 6.3) * tall, g = new THREE.ConeGeometry(r, h, 11, 1, true).toNonIndexed(), p = g.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color(i % 2 ? c2 : c1), snow = new THREE.Color(0xf2f6fa), tw = q() * 6;
+      for (let v = 0; v < p.count; v++) { const low = p.getY(v) < 0, an = Math.round(Math.atan2(p.getX(v), p.getZ(v)) / 6.283 * 11), j = low ? (an % 2 ? 1.06 : .78) : 1; if (low) p.setXYZ(v, p.getX(v) * j, p.getY(v) - (an % 2 ? .28 : 0), p.getZ(v) * j); const cc = cap && !low ? snow : c, l = low ? 1.05 : .72; a[v * 3] = cc.r * (cap && !low ? 1 : l); a[v * 3 + 1] = cc.g * (cap && !low ? 1 : l); a[v * 3 + 2] = cc.b * (cap && !low ? 1 : l); }
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); g.computeVertexNormals(); parts.push(tr(g, (q() - .5) * .12, y, (q() - .5) * .12, 0, tw, 0));
+    }
     return mergeGeometries(parts);
   };
-  G.pine = pine(0x2d5a32, 0x346639);
-  G.pine_dark = pine(0x1d3d26, 0x234a2d);
-  G.pine_snow = pine(0x2b4c3a, 0x2f5440, true);
+  G.pine = pine(0x2d5a32, 0x346639, false, 1); G['pine#1'] = pine(0x2f5e36, 0x3a6a3c, false, 2, 1.16, .84); G['pine#2'] = pine(0x2a5430, 0x346639, false, 3, .84, 1.08);
+  G.pine_dark = pine(0x1d3d26, 0x234a2d, false, 4); G['pine_dark#1'] = pine(0x1f4129, 0x274f31, false, 5, 1.2, .82);
+  G.pine_snow = pine(0x2b4c3a, 0x2f5440, true, 6); G['pine_snow#1'] = pine(0x2b4c3a, 0x2f5440, true, 7, 1.12, .86);
   G.dead = mergeGeometries([
     col(tr(cyl(.18, .34, 5.5, 6), 0, 2.75, 0, .05, 0, .04), 0x4a4036),
     col(tr(cyl(.06, .12, 2.2, 5), .7, 4, 0, 0, 0, -1), 0x4a4036), col(tr(cyl(.05, .1, 1.8, 5), -.6, 3.2, .2, .3, 0, 1.1), 0x4a4036), col(tr(cyl(.05, .09, 1.5, 5), .1, 4.8, -.6, -1, 0, 0), 0x4a4036),
@@ -81,6 +94,13 @@ function buildKindGeometries() {
     G.flower = mergeGeometries(fl); }
   { const p = [], r = mulberry(21); for (let i = 0; i < 7; i++) { const a = r() * 6.28, d = r() * .15; p.push(col(tr(new THREE.ConeGeometry(.05, .45 + r() * .2, 4), Math.cos(a) * d, .25, Math.sin(a) * d, (r() - .5) * .5, 0, (r() - .5) * .5), 0x4f8a2c)); } p.push(col(tr(new THREE.ConeGeometry(.05, .16, 6), 0, .05, 0, Math.PI), 0xe8812a)); G.wild_carrot = mergeGeometries(p); }
   { const p = [], r = mulberry(23); for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = r() * .2, h = .6 + r() * .25, x = Math.cos(a) * d, z = Math.sin(a) * d; p.push(col(tr(cyl(.01, .014, h, 3), x, h / 2, z), 0xc8a85a), col(tr(new THREE.SphereGeometry(.035, 5, 4), x, h + .05, z, 0, 0, 0, 1, 2.4, 1), 0xe0c070)); } G.wild_barley = mergeGeometries(p); }
+  // greenery and stones that only make the land look alive
+  { const q = mulberry(41), p = []; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + q() * .4, L = .55 + q() * .3; for (let k = 0; k < 3; k++) p.push(col(tr(new THREE.ConeGeometry(.13 - k * .03, L * .5, 4), Math.cos(a) * L * (.25 + k * .32), .16 + Math.sin((k + .6) * 1.05) * .26, Math.sin(a) * L * (.25 + k * .32), Math.sin(a) * (.8 + k * .45), 0, -Math.cos(a) * (.8 + k * .45), 1, 1, .35), k ? 0x4c8a34 : 0x3d7029)); } G.fern = mergeGeometries(p); }
+  { const q = mulberry(43), p = []; for (let i = 0; i < 10; i++) { const a = q() * 6.28, d = q() * .45, h = 1 + q() * .7, x = Math.cos(a) * d, z = Math.sin(a) * d; p.push(col(tr(cyl(.012, .022, h, 3), x, h / 2, z, (q() - .5) * .2, 0, (q() - .5) * .2), 0x7a9a3c)); if (i % 2) p.push(col(tr(cyl(.045, .045, .24, 5), x, h * .95, z), 0x5a3420)); } G.reed = mergeGeometries(p); }
+  { const q = mulberry(47), p = []; for (let i = 0; i < 16; i++) { const a = q() * 6.28, d = q() * .6, x = Math.cos(a) * d, z = Math.sin(a) * d, h = .25 + q() * .3; p.push(col(tr(cyl(.012, .016, h, 3), x, h / 2, z), 0x4f7a34), col(tr(new THREE.ConeGeometry(.05, .2, 4), x, h + .06, z), i % 3 ? 0xa86ac0 : 0xc88ad8)); } G.heather = mergeGeometries(p); }
+  G.log = mergeGeometries([col(tr(cyl(.36, .42, 3.4, 9), 0, .32, 0, 0, 0, Math.PI / 2), 0x5a4230), col(tr(cyl(.3, .3, .04, 9), 1.72, .32, 0, 0, 0, Math.PI / 2), 0xb08a5a), col(tr(cyl(.1, .14, .9, 5), -.5, .75, .15, .3, 0, .4), 0x5a4230), ...[-1.1, -.3, .6, 1.2].map((x, i) => clump(.36, x, .6, (i % 2 - .5) * .2, 0x5f8a3a, 60 + i, .35))]);
+  G.stump = mergeGeometries([col(tr(cyl(.38, .55, .6, 9), 0, .28, 0), 0x5a4230), col(tr(cyl(.35, .35, .03, 9), 0, .6, 0), 0xb89060), ...[.4, 2.4, 4.5].map(a => col(tr(cyl(.06, .16, .7, 5), Math.cos(a) * .5, .1, Math.sin(a) * .5, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1), 0x503a2a)), clump(.2, .3, .6, .1, 0x5f8a3a, 71, .5)]);
+  { const p = [], q = mulberry(53); for (const [x, y, z, r] of [[0, .55, 0, 1.15], [.95, .3, .5, .7], [-.8, .25, -.55, .62]]) { const g = new THREE.IcosahedronGeometry(r, 1), v = g.attributes.position; for (let i = 0; i < v.count; i++) { const u = v.getX(i), w = v.getY(i), t = v.getZ(i), m = 1 + .16 * Math.sin(u * 3.1 + x * 9) * Math.cos(t * 2.7 + r) + .1 * Math.sin(w * 4 + u); v.setXYZ(i, u * m + x, w * m * .85 + y, t * m + z); } g.computeVertexNormals(); p.push(col(g, q() < .5 ? 0x85857e : 0x92918a)); } p.push(clump(.7, .1, 1.35, 0, 0x5f7f3c, 81, .3)); G.boulder = mergeGeometries(p); }
   G.rock = rockG(0x8a8a86, 0, 0);
   G.ore_cu = rockG(0x6e655c, 0xd2783a, 9);
   G.ore_fe = rockG(0x45423f, 0x8a4a2a, 9);
@@ -180,7 +200,7 @@ export function createWorld(seed) {
     grassData[k * 4 + 3] *= S(.74, .86, nrm.getY(i));
   }
   // split into 8x8 chunk meshes sharing the vertex buffers → frustum culling per chunk
-  const terrain = new THREE.Group(), tmatT = terrainMaterial(), TC = 8, TS = SEG / TC;
+  const terrain = new THREE.Group(), cutU = { value: null }, tmatT = terrainMaterial(cutU, SIZE), TC = 8, TS = SEG / TC;
   for (let cz = 0; cz < TC; cz++) for (let cx = 0; cx < TC; cx++) {
     const idx = [];
     let ymin = 1e9, ymax = -1e9;
@@ -208,7 +228,7 @@ export function createWorld(seed) {
   grassTex.magFilter = grassTex.minFilter = THREE.LinearFilter; grassTex.needsUpdate = true;
   // grass is cut on its own fine grid (0.7 m): the terrain grid (3.5 m) left big crooked bald patches around buildings
   const MW = 2048, cut = new Uint8Array(MW * MW), cutN = new Uint8Array(MW * MW);
-  const cutTex = new THREE.DataTexture(cut, MW, MW, THREE.RedFormat); cutTex.magFilter = cutTex.minFilter = THREE.LinearFilter; cutTex.needsUpdate = true;
+  const cutTex = new THREE.DataTexture(cut, MW, MW, THREE.RedFormat); cutTex.magFilter = cutTex.minFilter = THREE.LinearFilter; cutTex.needsUpdate = true; cutU.value = cutTex;
   function clearGrass(x, z, r, by = 1) { // by = -1: the building is gone, the grass grows back
     const c = v => Math.max(0, Math.min(MW - 1, v)), at = v => (v + HALF) / SIZE * MW - .5;
     for (let j = c(Math.ceil(at(z - r))); j <= c(Math.floor(at(z + r))); j++) for (let i = c(Math.ceil(at(x - r))); i <= c(Math.floor(at(x + r))); i++) { const k = j * MW + i; cutN[k] = Math.max(0, Math.min(255, cutN[k] + by)); cut[k] = cutN[k] ? 255 : 0; }
@@ -349,7 +369,7 @@ export function createWorld(seed) {
     const er = mulberry(seed ^ 0x7E57ED);
     const add = (kind, x, z, s0) => {
       if (Math.abs(x) > HALF * .94 || Math.abs(z) > HALF * .94 || tooClose(x, z)) return;
-      const def = RES[kind], h = groundY(x, z); if (h < (kind === 'branch' ? .35 : 1) || slopeAt(x, z) > (def.rock ? 1.4 : .9)) return;
+      const def = RES[kind], h = groundY(x, z); if (h < (kind === 'branch' || kind === 'reed' ? .35 : 1) || slopeAt(x, z) > (def.rock ? 1.4 : .9)) return;
       const s = s0 * (.9 + er() * .35), res = { id: 1e6 + finds.length, kind, x, y: h - (def.rock ? s * .25 : 0), z, s, sy: def.rock ? s * (.6 + er() * .4) : s, rot: er() * 6.28, hp: def.hp || 1, alive: true, r: (def.r || 0) * s, full: true };
       finds.push(res); const cx = Math.min(NC - 1, Math.max(0, Math.floor((x + HALF) / CH))), cz = Math.min(NC - 1, Math.max(0, Math.floor((z + HALF) / CH)));
       res.chunk = cz * NC + cx; if (!chunkLists.has(res.chunk)) chunkLists.set(res.chunk, {});
@@ -366,6 +386,17 @@ export function createWorld(seed) {
       else if (k < .7 && groves < 60 && GROVE[b]) { groves++; const n = 5 + Math.floor(er() * 5); for (let i = 0; i < n; i++) add(GROVE[b][er() < .55 ? 0 : 1], x + (er() - .5) * 8, z + (er() - .5) * 8, 1); }
       else if (caches < 70 && Math.hypot(x, z) > 60) { caches++; add('cache' + b, x, z, 1); }
     }
+    // decoration, appended after every find that older saves know about
+    const dr = mulberry(seed ^ 0xDEC0), put = (kind, x, z, s0 = 1) => { const n = finds.length; add(kind, x, z, s0); return finds.length > n; }, left = { fern: 2200, reed: 700, heather: 1500, log: 170, stump: 150, boulder: 260 };
+    for (let t = 0; t < 26000; t++) {
+      const x = (dr() - .5) * SIZE * .92, z = (dr() - .5) * SIZE * .92, h = groundY(x, z), b = biomeAt(x, z), k = dr(), near = Math.hypot(x, z) < 14; if (h < .3 || near) continue;
+      if (h < 1.25 && b !== 4 && left.reed > 0) { for (let i = 0; i < 3; i++) if (put('reed', x + (dr() - .5) * 3, z + (dr() - .5) * 3)) left.reed--; continue; }
+      if (h < 1.6) continue;
+      if (k < .5) { if (b === 1 && left.fern > 0) for (let i = 0; i < 3; i++) if (put('fern', x + (dr() - .5) * 3.5, z + (dr() - .5) * 3.5, 1.1)) left.fern--; if (b === 0 && left.heather > 0 && N.fbm(x * .02 + 9, z * .02 - 4, 3) > .5) for (let i = 0; i < 4; i++) if (put('heather', x + (dr() - .5) * 4, z + (dr() - .5) * 4)) left.heather--; }
+      else if (k < .56 && left.boulder > 0) { if (put('boulder', x, z, .8 + dr() * 1.3)) left.boulder--; }
+      else if (k < .6 && b < 3 && left.log > 0) { if (put('log', x, z)) left.log--; }
+      else if (k < .64 && b < 3 && left.stump > 0) { if (put('stump', x, z)) left.stump--; }
+    }
   }
 
   // instanced meshes per chunk
@@ -377,20 +408,21 @@ export function createWorld(seed) {
   for (const [ci, kinds] of chunkLists) {
     const cx = ci % NC, cz = Math.floor(ci / NC);
     const ch = { i: ci, x: -HALF + (cx + .5) * CH, z: -HALF + (cz + .5) * CH, meshes: [] };
-    for (const kind in kinds) {
-      const list = kinds[kind];
-      const isTree = RES[kind]?.tree;
-      const im = new THREE.InstancedMesh(KG[kind], isTree ? tmat : pmat, list.length);
-      im.userData.noShadow = kind === 'mushroom' || kind === 'branch' || kind === 'pebble' || kind === 'flower' || kind === 'wild_carrot' || kind === 'wild_barley'; im.castShadow = !im.userData.noShadow; im.receiveShadow = true;
+    for (const kind in kinds) for (let vr = 0, nv = KG[kind + '#2'] ? 3 : KG[kind + '#1'] ? 2 : 1; vr < nv; vr++) {
+      const list = nv > 1 ? kinds[kind].filter(r => Math.floor(Math.abs(r.x * 7 + r.z * 13)) % nv === vr) : kinds[kind]; if (!list.length) continue;
+      const isTree = RES[kind]?.tree, geoKey = vr ? kind + '#' + vr : kind;
+      const im = new THREE.InstancedMesh(KG[geoKey], isTree || kind === 'fern' || kind === 'reed' || kind === 'heather' ? tmat : pmat, list.length);
+      im.userData.noShadow = kind === 'mushroom' || kind === 'fern' || kind === 'reed' || kind === 'heather' || kind === 'branch' || kind === 'pebble' || kind === 'flower' || kind === 'wild_carrot' || kind === 'wild_barley'; im.castShadow = !im.userData.noShadow; im.receiveShadow = true;
       list.forEach((r, idx) => {
         e.set(0, r.rot, 0); q.setFromEuler(e);
         if (RES[kind]?.rock) { e.set((r.rot * 3) % .6, r.rot, (r.rot * 7) % .5); q.setFromEuler(e); }
         m4.compose(v3.set(r.x, r.y, r.z), q, sc.set(r.s, r.sy, r.s));
         if (kind === 'bush_empty') { im.setMatrixAt(idx, zero); r.emptyMesh = im; r.emptyIdx = idx; r.matrix = m4.clone(); }
-        else { im.setMatrixAt(idx, m4); r.mesh = im; r.idx = idx; if (!r.matrix) r.matrix = m4.clone(); }
+        else { im.setMatrixAt(idx, m4); r.mesh = im; r.idx = idx; r.geoKey = geoKey; if (!r.matrix) r.matrix = m4.clone(); }
         const j = .88 + ((r.id * 9301 + 49297) % 233280) / 233280 * .24;
-        im.setColorAt(idx, cc.setRGB(j, j, j));
+        const w = isTree ? ((r.id * 4271 + 911) % 1000 / 1000 - .5) * .22 : 0; im.setColorAt(idx, cc.setRGB(j * (1 + w), j, j * (1 - w * .6))); // some a little warmer, some cooler
       });
+      im.userData.small = ['fern', 'reed', 'heather', 'flower', 'mushroom', 'branch', 'pebble', 'stump'].includes(kind); // not worth drawing far away
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
       group.add(im); ch.meshes.push(im);
@@ -425,7 +457,7 @@ export function createWorld(seed) {
       const d = Math.hypot(c.x - px, c.z - pz);
       const ex = Math.max(Math.abs(c.x - px) - CH / 2, 0), ez = Math.max(Math.abs(c.z - pz) - CH / 2, 0);
       const vis = d < view + 120, sh = Math.hypot(ex, ez) < 70; // only chunks that touch the shadow area cast shadows
-      for (const m of c.meshes) { m.visible = vis; m.castShadow = sh && !m.userData.noShadow; }
+      for (const m of c.meshes) { m.visible = vis && (!m.userData.small || d < 200); m.castShadow = sh && !m.userData.noShadow; }
     }
   }
 
@@ -453,6 +485,15 @@ export function createWorld(seed) {
       if (r.emptyMesh) { r.emptyMesh.setMatrixAt(r.emptyIdx, full ? zero : r.matrix); r.emptyMesh.instanceMatrix.needsUpdate = true; }
     }
     return old;
+  }
+  function trails(places) { // each place is joined to the nearest one that already has a path
+    const on = [{ x: 0, z: 4 }], rest = places.filter(p => Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40);
+    while (rest.length) {
+      let best = null; for (const p of rest) for (const q of on) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (!best || d < best.d) best = { p, q, d }; }
+      rest.splice(rest.indexOf(best.p), 1); on.push(best.p); if (best.d > 260) continue;
+      const { p, q, d } = best, nx = -(p.z - q.z) / d, nz = (p.x - q.x) / d, amp = Math.min(14, d * .1), ph = (p.x * 3 + q.z) % 6.28;
+      for (let t = 5; t < d - 6; t += .8) { const k = t / d, o = Math.sin(k * 9 + ph) * amp * Math.sin(k * Math.PI), x = q.x + (p.x - q.x) * k + nx * o, z = q.z + (p.z - q.z) * k + nz * o; if (groundY(x, z) > .9 && slopeAt(x, z) < .75 && N.vnoise(x * .11, z * .11) > .22) clearGrass(x, z, .75 + .3 * N.vnoise(x * .3, z * .3)); }
+    }
   }
   const keepOff = altars.map(a => ({ x: a.x, z: a.z, r: 13 })); // ruins and barrows are added by the game: their stones must not hang in the air
   // The edits that make a box (half sizes hx, hz) flat at height y with a soft edge around it, or null when that is not possible.
@@ -495,5 +536,5 @@ export function createWorld(seed) {
   }
 
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addFinds: () => { addResources(finds); return finds; }, addResources, setGround, levelPlan, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addFinds: () => { addResources(finds); return finds; }, addResources, trails, setGround, levelPlan, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

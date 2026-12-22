@@ -238,7 +238,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 #mapbox { width: 148px; padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; } #minimap { width: 148px; height: 148px; } #clock { text-shadow: 0 1px 3px #000; }
 #goals { top: 214px; width: 260px; padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; text-align: right; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .5); }
 #goals .gi { padding: 0 0 8px; } #goals .gi::before { content: none; } #goals .gi small.how { color: #dbe2ea; }
-#compass { width: 440px; } #compass::after { height: 6px; }
+#compass { width: 460px; height: 44px; } #compass .cp small { display: block; font: 600 10px Inter; text-align: center; margin-top: -2px; color: #e8edf3; } #compass .cp { line-height: 1.15; text-align: center; } #compass::after { height: 6px; }
 #toasts { left: 26px; bottom: 130px; } .toast { padding: 5px 12px; font-size: 13px; border-color: transparent; }
 #chat { bottom: 250px; }
 #guide { left: 26px; top: 24px; width: 320px; padding: 10px 14px; } #guide::before { content: none; } #guide .gname { display: none; }
@@ -255,9 +255,12 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 #radial .rdisc { width: 590px; height: 590px; border-radius: 50%; background: radial-gradient(circle, rgba(10, 14, 20, .82) 0 25%, rgba(10, 14, 20, .7) 25.4% 51%, rgba(10, 14, 20, .55) 51.4%); }
 #radial .rcat { padding: 6px 11px; border-radius: 999px; font: 600 13px Inter; white-space: nowrap; color: #cfd8e3; } #radial .rcat.sel { background: var(--gold); color: #1a1206; }
 #radial .ritem { width: 68px; height: 68px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, .06); } #radial .ritem img { width: 60px; height: 60px; object-fit: contain; }
-#radial .ritem.no { opacity: .38; } #radial .ritem.sel { opacity: 1; background: rgba(255, 210, 122, .3); box-shadow: 0 0 0 2px var(--gold); transform: translate(-50%, -50%) scale(1.18) !important; z-index: 1; }
+#radial .ritem.no { opacity: .55; } #radial .ritem.sel { opacity: 1; background: rgba(255, 210, 122, .3); box-shadow: 0 0 0 2px var(--gold); transform: translate(-50%, -50%) scale(1.18) !important; z-index: 1; }
+#radial .ritem u { position: absolute; right: 2px; bottom: 0; font-size: 15px; text-decoration: none; }
 #radial .rmid { width: 128px; text-align: center; font-size: 14px; line-height: 1.25; } #radial .rmid span:not(.chip):not(.ico):not(.emo) { display: block; color: var(--dim); font-size: 11px; } #radial .rcost { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 4px; } #radial .rcost .chip { font-size: 11px; padding: 1px 6px 1px 2px; }
 #radial .rcur { left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #000; }
+#hitdir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; opacity: 0; } #hitdir::before { content: ''; position: absolute; left: 50%; top: 0; width: 110px; height: 26px; transform: translateX(-50%); border-radius: 50%; border-top: 7px solid #ff4a38; filter: blur(1px); } #hitdir.on { animation: hitd .7s ease-out; } @keyframes hitd { 0% { opacity: .95 } 100% { opacity: 0 } }
+.float.big { font-size: 26px; }
 /* bag on the left, one thing at a time on the right */
 #inv .inner { width: min(980px, 94vw); height: min(680px, 86vh); padding: 14px; gap: 12px; } #inv .col { border: 0; background: none; } #inv .col.bag { flex: 0 0 320px; } #inv .col.wide { flex: 1; background: rgba(0, 0, 0, .18); }
 #inv .slots { grid-template-columns: repeat(5, 1fr); margin-bottom: 14px; } #inv .slotb { height: 54px; } #inv .slotb small { display: none; }
@@ -300,6 +303,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 <div id="hud">
   <div id="labels"></div>
   <div id="cross"></div>
+  <div id="hitdir"></div>
   <div id="lockHint">🖱 Клацни по грі, щоб керувати камерою мишею (або тягни з затиснутою кнопкою)</div>
   <div id="compass"></div>
   <div id="bossbar"><div class="bbn"></div><div class="bbb"><div class="bbf"></div></div></div>

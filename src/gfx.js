@@ -1,6 +1,6 @@
 // Shaders & rendering: height fog, terrain, trees (wind), GPU grass, sky, water, weather, post-processing.
 import * as THREE from 'three';
-import { detail } from './detail.js';
+import { detail, DET } from './detail.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -13,6 +13,7 @@ import { mulberry } from './noise.js';
 export const U = {
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uDayL: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, .35) },
+  uSeason: DET.uSeason, // how much autumn, winter and spring there is
   uSkyZ: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() },
 };
 
@@ -59,24 +60,31 @@ export function patchFog() {
 }
 
 // ---------- terrain: procedural detail, slope rock, snow, wet shore ----------
-export function terrainMaterial() {
+const NO_CUT = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }; NO_CUT.value.needsUpdate = true;
+export function terrainMaterial(uCut = NO_CUT, SIZE = 1400) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, metalness: 0 });
   m.onBeforeCompile = sh => {
+    sh.uniforms.uCut = uCut; sh.uniforms.uSeason = U.uSeason;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;\n' + NOISE)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uCut; uniform vec3 uSeason;\n' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tp = vWP.xz;
         float tn1 = fh_vn(tp * .16), tn2 = fh_vn(tp * .85), tn3 = fh_vn(tp * 3.6);
         diffuseColor.rgb *= .8 + .24 * tn1 + .16 * (tn2 - .5) + .12 * (tn3 - .5);
         float tSlope = 1. - normalize(vWN).y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, .98, .5), uSeason.x * .6 * step(vWP.y, 40.));
+        float tDirt = texture2D(uCut, vWP.xz / ${SIZE.toFixed(1)} + .5).r * smoothstep(.15, .75, .55 + tn3 * .5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .135, .075) * (.75 + .5 * tn3), tDirt * .8);
         vec3 tRock = vec3(.15, .145, .135) * (.75 + .5 * tn2) * (.9 + .2 * tn3);
         float tRk = smoothstep(.3, .46, tSlope + (tn2 - .5) * .14);
         diffuseColor.rgb = mix(diffuseColor.rgb, tRock, tRk);
         float tSnow = smoothstep(36., 46., vWP.y + tn1 * 8.) * (1. - smoothstep(.45, .7, tSlope));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .92) * (.92 + .08 * tn3), tSnow);
+        float tWin = uSeason.y * smoothstep(1., 2.2, vWP.y + tn1) * (1. - smoothstep(.22, .42, tSlope)) * smoothstep(.1, .5, uSeason.y * 1.2 + tn2 * .5 - .25) * (1. - tDirt * .55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .83, .9) * (.9 + .1 * tn3), tWin * .93);
         float tWet = 1. - smoothstep(-.3, 1.1, vWP.y);
         diffuseColor.rgb *= 1. - tWet * .45;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -98,9 +106,9 @@ export function treeMaterial() {
         transformed.x += sway * hk * hk * .01; transformed.z += sway * hk * hk * .006;
       #endif`);
   };
-  return detail(m, 'bark', { s: .42, bump: .12, leafy: 'leaf' });
+  return detail(m, 'bark', { s: .42, bump: .1, leafy: 'leaf', season: 1 });
 }
-export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .45, bump: .08, leafy: 'leaf' }); }
+export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .45, bump: .08, leafy: 'leaf', season: 1 }); }
 
 // ---------- GPU grass: positions wrap around the player, height/tint/density read from textures ----------
 function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
@@ -118,9 +126,9 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
   const uniforms = { uCenter: center, uR: { value: R }, uInner: { value: inner }, uWide: { value: wide }, uHeight: { value: world.heightTex }, uGrass: { value: world.grassTex }, uCut: { value: world.cutTex }, uSize: { value: SIZE } };
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8 });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, uniforms, { uTime: U.uTime, uPlayer: U.uPlayer, uWind: U.uWind, uDayL: U.uDayL });
+    Object.assign(sh.uniforms, uniforms, { uTime: U.uTime, uPlayer: U.uPlayer, uWind: U.uWind, uDayL: U.uDayL, uSeason: U.uSeason });
     sh.vertexShader = `attribute vec4 aOff; attribute float aRnd;
-      uniform float uTime, uR, uSize, uInner, uWide; uniform vec2 uCenter, uWind; uniform sampler2D uHeight, uGrass, uCut; uniform vec3 uPlayer;
+      uniform float uTime, uR, uSize, uInner, uWide; uniform vec2 uCenter, uWind; uniform sampler2D uHeight, uGrass, uCut; uniform vec3 uPlayer, uSeason;
       varying vec3 vGCol; varying float vGH;\n` + NOISE + sh.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
       .replace('#include <begin_vertex>', `
@@ -134,7 +142,7 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
         float dist = length(wp - cameraPosition.xz);
         float fade = (1. - smoothstep(uR * .62, uR * .97, dist)) * (uInner > 0. ? smoothstep(uInner * .75, uInner, dist) : 1.);
         float keep = step(aRnd, gi.a) * step(.1, gy) * step(texture2D(uCut, tuv).r, .4);
-        float hgt = aOff.w * (.55 + .5 * gi.a) * fade * keep;
+        float hgt = aOff.w * (.55 + .5 * gi.a) * fade * keep * (1. - .45 * uSeason.y) * step(aRnd * .8, 1.15 - uSeason.y * .6);
         float hk = position.y;
         float c = cos(aOff.z), s = sin(aOff.z);
         transformed.xz = mat2(c, s, -s, c) * transformed.xz;
@@ -150,6 +158,7 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
         transformed += vec3(wp.x, gy, wp.y);
         float dry = smoothstep(.45, .8, fh_vn(wp * .045 + 17.));
         vec3 gcol = mix(gi.rgb, gi.rgb * vec3(1.25, 1.05, .55), dry * .55);
+        gcol = mix(gcol, gcol * vec3(1.7, 1.05, .45), uSeason.x * (.45 + .4 * dry)); gcol = mix(gcol, gcol * vec3(.95, 1.14, .8), uSeason.z * .6); gcol = mix(gcol, vec3(.72, .77, .84) * (.6 + .5 * hk), uSeason.y * .82);
         vGCol = gcol * mix(.28, 1.05, hk) * (.8 + aRnd * .3);
         vGH = hk;`);
     sh.fragmentShader = 'varying vec3 vGCol; varying float vGH; uniform float uDayL;\n' + sh.fragmentShader

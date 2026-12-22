@@ -384,6 +384,7 @@ function demoSetup() {
   if (/^biome\d$/.test(kind)) spot = findBiomeSpot(+kind[5]);
   P.pos.set(spot.x, world.groundY(spot.x, spot.z), spot.z);
   g.cam.yaw = +(params.get('yaw') ?? .6); g.cam.pitch = +(params.get('pitch') ?? .18); g.cam.dist = +(params.get('dist') ?? 7);
+  if (params.get('season')) g.seasonAt = +params.get('season') + .3;
   g.st.t = +(params.get('t') ?? (kind === 'night' ? .9 : kind === 'dusk' ? .73 : .36));
   for (let i = 0; i < 16; i++) g.explored()[i * 128 + 60] = 1;
   if (kind === 'build' || kind === 'night' || kind === 'inv' || kind === 'raid') {

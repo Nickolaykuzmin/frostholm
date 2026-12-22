@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 // shared switches: uOn = surface detail (off on low quality), uEnv = how bright reflections are, fur = max shells per part
-export const DET = { uOn: { value: 1 }, uEnv: { value: 1 }, fur: 7, furDist: 26 };
+export const DET = { uSeason: { value: new THREE.Vector3() }, uOn: { value: 1 }, uEnv: { value: 1 }, fur: 7, furDist: 26 };
 export function detailQuality(key) { DET.uOn.value = key === 'low' ? 0 : 1; DET.fur = { low: 0, medium: 4, high: 6, ultra: 7 }[key] ?? 6; DET.furDist = { low: 0, medium: 16, high: 26, ultra: 40 }[key] ?? 26; }
 
 const N = 256, rnd = (x, y, s) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
@@ -55,21 +55,27 @@ export function initDetail(renderer) { // a tiny sky to reflect in metal, ice an
 }
 
 const F = n => Number(n).toFixed(4);
+// Autumn turns broad leaves gold and red (firs stay green), spring freshens them, winter lays snow on everything that faces up.
+const SEASON = `{ float g = diffuseColor.g, gr = smoothstep(.0, .05, g - max(diffuseColor.b * 1.6, diffuseColor.r)), br = gr * smoothstep(.3, .36, diffuseColor.r / max(g, .001));
+  float va = fract(sin(dot(floor(vOP.xz * .9), vec2(12.9, 78.2))) * 43758.5) * .5 + diffuseColor.r * 1.2; vec3 au = mix(vec3(1.9, .62, .25), vec3(2.3, 1., .3), clamp(va, 0., 1.)) * g;
+  diffuseColor.rgb = mix(diffuseColor.rgb, au, br * uSeason.x); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 1.2, .85), gr * uSeason.z * .6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .27, .2) * (.5 + g), br * uSeason.y * .75); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .85, .92), uSeason.y * smoothstep(.25, .75, normalize(vON).y) * .9); }`;
 // Adds a pattern to a MeshStandardMaterial (and to every later clone of it).
 //  s: repeats per metre, bump: depth, box: flat projection for box-shaped parts, swap: turn the grain, rim: edge light, amt: strength,
 //  leafy: second pattern used where the vertex colour is green, crack: colour glowing in the cracks, env: reflections
 export function detail(m, kind, o = {}) {
-  const { s = .5, bump = .02, box = false, swap = false, rim = 0, amt = 1, leafy = null, crack = null, env = 0 } = o, prev = m.onBeforeCompile, key = 'det' + kind + JSON.stringify(o);
+  const { s = .5, bump = .02, box = false, swap = false, rim = 0, amt = 1, leafy = null, crack = null, env = 0, season = 0 } = o, prev = m.onBeforeCompile, key = 'det' + kind + JSON.stringify(o);
   if (env && ENV) { m.envMap = ENV; m.envMapIntensity = env; }
   m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r); sh.uniforms.tDet = { value: tex(kind) }; sh.uniforms.uDetOn = DET.uOn; sh.uniforms.uEnvK = DET.uEnv; if (leafy) sh.uniforms.tDet2 = { value: tex(leafy) };
+    prev.call(m, sh, r); sh.uniforms.tDet = { value: tex(kind) }; sh.uniforms.uDetOn = DET.uOn; sh.uniforms.uEnvK = DET.uEnv; if (season) sh.uniforms.uSeason = DET.uSeason; if (leafy) sh.uniforms.tDet2 = { value: tex(leafy) };
     sh.vertexShader = 'varying vec3 vOP, vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', 'vOP = position; vON = normal;\n#include <begin_vertex>');
-    const tri = t => `(texture2D(${t}, vOP.zy * ${F(s)}).rg * bw.x + texture2D(${t}, vOP.xz * ${F(s)}).rg * bw.y + texture2D(${t}, vOP.xy * ${F(s)}).rg * bw.z)`;
+    const tri = (t, k = 1) => `(texture2D(${t}, vOP.zy * ${F(s * k)}).rg * bw.x + texture2D(${t}, vOP.xz * ${F(s * k)}).rg * bw.y + texture2D(${t}, vOP.xy * ${F(s * k)}).rg * bw.z)`;
     const sample = box ? `vec2 q = bw.y >= max(bw.x, bw.z) ? vOP.xz : bw.x > bw.z ? vOP.zy : vOP.xy; vec2 dt = texture2D(tDet, ${swap ? 'q.yx' : 'q'} * ${F(s)}).rg;`
-      : `bw = pow(bw, vec3(4.)); bw /= bw.x + bw.y + bw.z; vec2 dt = ${tri('tDet')};` + (leafy ? ` float lf = smoothstep(0., .06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)); dt = mix(dt, ${tri('tDet2')}, lf); diffuseColor.rgb *= 1. + .18 * lf;` : '');
-    sh.fragmentShader = `uniform sampler2D tDet${leafy ? ', tDet2' : ''}; uniform float uDetOn, uEnvK; varying vec3 vOP, vON; float dH = 0.;\n` + sh.fragmentShader
+      : `bw = pow(bw, vec3(4.)); bw /= bw.x + bw.y + bw.z; vec2 dt = ${tri('tDet')};` + (leafy ? ` float lf = smoothstep(0., .06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)); vec2 dl = ${tri('tDet2', 2.3)}; dt = mix(dt, vec2(mix(.627, dl.r, .6), dl.g * .34), lf); diffuseColor.rgb *= 1. + .18 * lf;` : '');
+    sh.fragmentShader = `${season ? 'uniform vec3 uSeason; ' : ''}uniform sampler2D tDet${leafy ? ', tDet2' : ''}; uniform float uDetOn, uEnvK; varying vec3 vOP, vON; float dH = 0.;\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (uDetOn > .5) { vec3 bw = abs(normalize(vON)) + 1e-4; ${sample} diffuseColor.rgb *= mix(1., dt.r * 1.594, ${F(amt)}); dH = dt.g; }`)
+        if (uDetOn > .5) { vec3 bw = abs(normalize(vON)) + 1e-4; ${sample} diffuseColor.rgb *= mix(1., dt.r * 1.594, ${F(amt)}); dH = dt.g; }
+        ${season ? SEASON : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (uDetOn > .5) { vec2 dh = vec2(dFdx(dH), dFdy(dH)) * ${F(bump)} * (1. - smoothstep(.004, .024, length(fwidth(vOP)) * ${F(s)})); /* far away the pattern is finer than the pixels */ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float dt = dot(sx, R1);
           normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * R1 + dh.y * R2) + normal * 1e-9); }`)
