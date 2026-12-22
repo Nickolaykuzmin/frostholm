@@ -226,12 +226,11 @@ export function animatePlayer(model, p, dt) {
   J.r[0] = sn * sw * .75 + .06; J.r[1] = 0; J.r[2] = .1 + idle * .02; J.l[0] = -sn * sw * .75 - .05; J.l[1] = 0; J.l[2] = -.1 - idle * .02;
   let re = -.3 - run * .35 - fast * .5, le = -.35 - run * .35 - fast * .5;
   if (u.lantern?.visible) { J.l[0] = -.75 + sn * sw * .08; le = -.35; J.l[2] = .1; }
-  // guard: shield up; the first moment, when a blow can be parried, is a short push forward
+  // guard: shield up; it starts with a short push forward
   u.gT = p.blocking ? (u.gT || 0) + dt : 0; u.g = mix(u.g || 0, p.blocking ? 1 : 0, Math.min(1, dt * 22));
   if (u.g > .01) {
-    const push = u.gT > 0 && u.gT < .28 ? Math.sin(u.gT / .28 * Math.PI) : 0, g = u.g, sh = u.shield.visible;
-    J.l[0] = mix(J.l[0], (sh ? -.75 : -1) - push * .5, g); J.l[1] = mix(J.l[1], 0, g); J.l[2] = mix(J.l[2], .35, g); le = mix(le, -.75 + push * .5, g);
-    if (!sh) { J.r[0] = mix(J.r[0], -.95 - push * .4, g); J.r[2] = mix(J.r[2], -.3, g); re = mix(re, -.8, g); w = .5 * g; }
+    const push = u.gT > 0 && u.gT < .28 ? Math.sin(u.gT / .28 * Math.PI) : 0, g = u.g;
+    J.l[0] = mix(J.l[0], -.75 - push * .5, g); J.l[1] = mix(J.l[1], 0, g); J.l[2] = mix(J.l[2], .35, g); le = mix(le, -.75 + push * .5, g);
     tw -= (.3 + push * .3) * g; ln += (.12 + push * .12) * g; y -= .05 * g; h0 -= .3 * g; k0 += .35 * g; h1 += .12 * g; k1 += .3 * g;
   }
   if (p.swingT > 0) {
