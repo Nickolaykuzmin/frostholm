@@ -111,8 +111,8 @@ export function buildbar(d, aimInfo = '') {
   const { list, idx, cur, ok } = d, house = list.slice(0, d.nHouse), extra = idx < 0 || idx >= house.length ? cur : null;
   const card = (p, sel, key) => `<div class="bcard${sel ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`;
   const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, (i + 1) % 10 + '')).join('')}<div class="bcard more"><b>Q</b><span>Усе</span></div></div>
-    <div class="binfo"><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
-    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>поставити</span><span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
+    <div class="binfo"><span class="bname">${cur.n}</span>${d.lift ? `<span class="blift">⬆ +${d.lift} м</span>` : ''}${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
+    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>поставити</span><span><b>R</b>повернути</span>${d.lift ? '<span><b>↑ ↓</b>висота</span><span><b>Y</b>на землю</span>' : '<span><b>Y</b>вище</span>'}<span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
 }
 

@@ -832,17 +832,23 @@ export function createBuilder(ctx) {
 
   // ---------- aiming & placement ----------
   const tv = new THREE.Vector3();
-  function aim(camera, player, maxDist = 14, fallback = false) {
-    ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 32;
+  // plane: a height at which the piece may also hang in the air (the Y mode), when nothing nearer is in the way
+  function aim(camera, player, maxDist = 14, fallback = false, plane = null) {
+    maxDist += player.lift || 0; ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 32 + (player.lift || 0) * 2;
     const hits = ray.intersectObjects(group.children, true);
     let best = null;
     for (const h of hits) { if (h.point.distanceTo(player.pos) < maxDist) { best = h; break; } }
     // terrain march
     const o = ray.ray.origin, d = ray.ray.direction;
     let tHit = null;
-    for (let t = 1; t < 32; t += .25) {
+    for (let t = 1; t < ray.far; t += .25) {
       tv.copy(o).addScaledVector(d, t);
       if (tv.y < world.groundY(tv.x, tv.z)) { tHit = t; break; }
+    }
+    if (plane !== null) {
+      let t = d.y < -.02 && o.y > plane ? (plane - o.y) / d.y : 1e9; const l = Math.hypot(d.x, d.z);
+      if (t > 1e8 && !best) t = l > .05 ? (Math.hypot(player.pos.x - o.x, player.pos.z - o.z) + 5) / l : 1e9; // looking level or up: a little ahead of the hero
+      if (t < 1e8 && t < Math.min(tHit ?? 1e9, best ? best.distance - .05 : 1e9)) { const pt = o.clone().addScaledVector(d, t); pt.y = plane; if (Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z) < 14) return { point: pt, piece: null, normal: new THREE.Vector3(0, 1, 0), air: true }; }
     }
     if (tHit !== null && (!best || tHit < best.distance)) {
       const pt = o.clone().addScaledVector(d, tHit);
@@ -977,7 +983,7 @@ export function createBuilder(ctx) {
     return pl;
   }
   function place(id, rotIdx, camera, player, auto) {
-    const a = aim(camera, player, 14, true); if (!a) return null;
+    const a = aim(camera, player, 14, true, player.lift && !PREFABS[id] ? player.pos.y + player.lift : null); if (!a) return null;
     const rot = rotIdx * Math.PI / 2, mode = PREFABS[id] ? 'prefab' : SNAP[id];
     let px = a.point.x, pz = a.point.z;
     if (id === 'trophy' && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
@@ -997,7 +1003,7 @@ export function createBuilder(ctx) {
     else if (mode === 'prefab') { const pf = PREFABS[id], ww = rotIdx % 2 ? pf.l : pf.w, ll = rotIdx % 2 ? pf.w : pf.l; x = ww % 2 ? gc(px) : gl(px); z = ll % 2 ? gc(pz) : gl(pz); }
     else { x = Math.round(px * 4) / 4; z = Math.round(pz * 4) / 4; }
     let y;
-    if (a.piece && a.normal.y >= .5) y = a.point.y;
+    if (a.air || a.piece && a.normal.y >= .5) y = a.point.y;
     else if (a.piece) y = a.piece.y;
     else {
       if (mode === 'cell' && !['bench', 'bed', 'forge', 'table'].includes(id)) y = Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([u, v]) => world.groundY(x + u, z + v))) - .05;
@@ -1006,7 +1012,7 @@ export function createBuilder(ctx) {
     // Edge pieces belong on the floor surface. Prefer that surface over the
     // top of a wall below it (wall top=2, floor top=2.2), or upper-storey
     // walls snap down and get rejected as duplicates of the lower storey.
-    let bestD = .55, by = null;
+    let bestD = a.air ? 1.05 : .55, by = null; // in the air: the nearest storey
     if (mode === 'edge') for (const p of pieces) {
       if (!['floor', 'sfloor'].includes(p.id) || Math.abs(p.x - x) > 2.1 || Math.abs(p.z - z) > 2.1) continue;
       const dx = x - p.x, dz = z - p.z, c = Math.cos(p.rot), s = Math.sin(p.rot);
@@ -1020,7 +1026,7 @@ export function createBuilder(ctx) {
       for (const lv of [p.y, p.top]) { const d = Math.abs(lv - y); if (d < bestD) { bestD = d; by = lv; } }
     }
     if (by !== null) y = by;
-    if (mode === 'free' && !a.piece) y = world.groundY(x, z);
+    if (mode === 'free' && !a.piece) y = a.air ? Math.max(world.groundY(x, z), supportY(x, z, a.point.y, .6)) : world.groundY(x, z); // furniture stands on what is below
     if (mode === 'prefab') { const fp = footprint(id, rotIdx); y = Math.max(...fp.map(([u, v]) => world.groundY(x + u, z + v))) - .05; }
     return { id, x, y, z, onTop: !!a.piece && a.normal.y >= .5 && !FLOORS.has(a.piece.id), rot: mode === 'edge' ? rot2 : id === 'roof' && auto ? roofRot(x, y, z, a.point.x, a.point.z) : rot };
   }
