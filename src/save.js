@@ -42,8 +42,9 @@ export function importFile(file) {
   });
 }
 export function loadSettings() {
-  const d = { quality: 'high', sens: 1, fov: 62, autoQ: true, showFps: true };
-  try { return Object.assign(d, JSON.parse(localStorage.getItem(SET) || '{}')); } catch { return d; }
+  const d = { quality: 'high', sens: 1, fov: 62, autoQ: true, showFps: false };
+  try { const s = Object.assign(d, JSON.parse(localStorage.getItem(SET) || '{}')); if (!s.ui2) { s.ui2 = 1; s.showFps = false; } return s; } // the lighter screen hides the FPS counter once
+  catch { return d; }
 }
 export function saveSettings(s) { localStorage.setItem(SET, JSON.stringify(s)); }
 

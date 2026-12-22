@@ -72,6 +72,8 @@ function buildKindGeometries() {
     return mergeGeometries(parts);
   };
   G.branch = mergeGeometries([col(tr(cyl(.05, .07, 1.3, 5), 0, .06, 0, 0, 0, Math.PI / 2), 0x6b4a2f), col(tr(cyl(.03, .04, .5, 4), .25, .1, .15, 0, .6, Math.PI / 2), 0x5b3b24), col(tr(cyl(.025, .035, .4, 4), -.3, .09, -.1, 0, -.8, Math.PI / 2), 0x7a5a38)]).rotateZ(.32).translate(0, .22, 0);
+  { const c = mergeGeometries([col(tr(new THREE.BoxGeometry(.6, .34, .42), 0, .16, 0, .08, .3, .1), 0x7a4e2a), col(tr(new THREE.BoxGeometry(.64, .14, .46), 0, .38, 0, .08, .3, .16), 0x5a3a20), col(tr(new THREE.BoxGeometry(.1, .5, .48), 0, .24, 0, .08, .3, .1), 0xc89a3a), col(tr(dod(.2), .45, .08, .1), 0x8a8a84), col(tr(dod(.15), -.42, .06, -.12), 0x77766f)]);
+    for (let i = 0; i < 5; i++) G['cache' + i] = c; }
   G.pebble = mergeGeometries([col(tr(dod(.2), 0, .12, 0, 0, 0, 0, 1, .75, 1), 0xa8a7a0), col(tr(dod(.11), .2, .05, .1, .4, .2, 0, 1, .7, 1), 0x7c7b76), col(tr(dod(.09), -.15, .04, .14, 0, 1, .3, 1, .7, 1), 0x9a9993)]);
   { const fl = [], fr = mulberry(11), cols = [0xf2d34a, 0xf4f1ea, 0xb07ad8, 0xe86a5a, 0x6aa8e8];
     for (let i = 0; i < 6; i++) { const a = fr() * 6.28, d = fr() * .45, x = Math.cos(a) * d, z = Math.sin(a) * d, h = .35 + fr() * .3;
@@ -340,6 +342,32 @@ export function createWorld(seed) {
     }
   }
 
+  // Finds that reward exploring: rich veins, thickets of berries and mushrooms, driftwood and hidden caches.
+  // Their ids are given out later (addFinds, after the islands), so older saves keep all their ids.
+  const finds = [];
+  {
+    const er = mulberry(seed ^ 0x7E57ED);
+    const add = (kind, x, z, s0) => {
+      if (Math.abs(x) > HALF * .94 || Math.abs(z) > HALF * .94 || tooClose(x, z)) return;
+      const def = RES[kind], h = groundY(x, z); if (h < (kind === 'branch' ? .35 : 1) || slopeAt(x, z) > (def.rock ? 1.4 : .9)) return;
+      const s = s0 * (.9 + er() * .35), res = { id: 1e6 + finds.length, kind, x, y: h - (def.rock ? s * .25 : 0), z, s, sy: def.rock ? s * (.6 + er() * .4) : s, rot: er() * 6.28, hp: def.hp || 1, alive: true, r: (def.r || 0) * s, full: true };
+      finds.push(res); const cx = Math.min(NC - 1, Math.max(0, Math.floor((x + HALF) / CH))), cz = Math.min(NC - 1, Math.max(0, Math.floor((z + HALF) / CH)));
+      res.chunk = cz * NC + cx; if (!chunkLists.has(res.chunk)) chunkLists.set(res.chunk, {});
+      const kl = chunkLists.get(res.chunk); (kl[kind] ||= []).push(res); if (kind === 'bush') (kl.bush_empty ||= []).push(res);
+    };
+    const VEIN = [['rock', 'ore_cu'], ['ore_cu', 'ore_cu'], ['ore_fe', 'ore_fe'], ['ore_ag', 'crystal'], ['ore_ob', 'ore_ob']], GROVE = [['bush', 'mushroom'], ['mushroom', 'mushroom'], ['mushroom', 'branch'], null, null];
+    let veins = 0, groves = 0, caches = 0, drift = 0;
+    for (let t = 0; t < 30000 && (veins < 90 || groves < 60 || caches < 70 || drift < 160); t++) {
+      const x = (er() - .5) * SIZE * .92, z = (er() - .5) * SIZE * .92, h = groundY(x, z), b = biomeAt(x, z);
+      if (h > .35 && h < 1.3 && drift < 160) { drift++; add('branch', x, z, 1.5); continue; }
+      if (h < 1.6 || slopeAt(x, z) > 1.1 || Math.hypot(x, z) < 25) continue;
+      const k = er();
+      if (k < .4 && veins < 90 && VEIN[b]) { veins++; const n = 3 + Math.floor(er() * 4); for (let i = 0; i < n; i++) add(VEIN[b][er() < .6 ? 1 : 0], x + (er() - .5) * 9, z + (er() - .5) * 9, 1.05); }
+      else if (k < .7 && groves < 60 && GROVE[b]) { groves++; const n = 5 + Math.floor(er() * 5); for (let i = 0; i < n; i++) add(GROVE[b][er() < .55 ? 0 : 1], x + (er() - .5) * 8, z + (er() - .5) * 8, 1); }
+      else if (caches < 70 && Math.hypot(x, z) > 60) { caches++; add('cache' + b, x, z, 1); }
+    }
+  }
+
   // instanced meshes per chunk
   const group = new THREE.Group();
   const chunks = [];
@@ -424,5 +452,5 @@ export function createWorld(seed) {
   }
 
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addResources, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addFinds: () => { addResources(finds); return finds; }, addResources, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

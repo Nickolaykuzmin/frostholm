@@ -386,6 +386,19 @@ export function makePieceMesh(id, ghost) {
       if (!ghost) { bx(g, 2, .1, .24, BMAT.post, 0, .05, 0); bx(g, 1, .05, .22, BMAT.post, .5, 1, 0); }
       break;
     }
+    case 'beacon': {
+      const cyl = (a, b, h, y, mat) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, 10), mat); c.position.y = y + h / 2; c.castShadow = c.receiveShadow = true; g.add(c); };
+      cyl(1, 1.3, 1, 0, m('stone2')); cyl(.72, 1, 4.6, 1, m('stone')); cyl(1.15, 1.15, .2, 5.6, m('post'));
+      for (let i = 0; i < 4; i++) bx(g, .12, 1.3, .12, m('post'), Math.cos(i * Math.PI / 2) * .85, 6.4, Math.sin(i * Math.PI / 2) * .85);
+      const top = new THREE.Mesh(new THREE.ConeGeometry(1.3, .9, 10), m('slate')); top.position.y = 7.5; top.castShadow = true; g.add(top);
+      if (!ghost) {
+        const f = new THREE.Mesh(new THREE.ConeGeometry(.4, 1, 8), GLOW(0xffa040, 5)); f.position.y = 6.3; g.add(f); g.userData.flames = [f];
+        const sw = new THREE.Group(); sw.position.y = 6.4; const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .75, .4).multiplyScalar(1.6), transparent: true, opacity: .035, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+        for (const d of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(1.5, 24, 16, 1, true).rotateZ(d * Math.PI / 2), mat); c.position.x = d * 12; c.raycast = () => {}; sw.add(c); }
+        g.add(sw); g.userData.sweep = sw;
+      }
+      break;
+    }
     case 'spire': { // pointed roof over 4×4 m with a pennant
       const cone = (r0, h, y, mat) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r0 * Math.SQRT2, h, 4, 1).rotateY(Math.PI / 4), mat); c.position.y = y + h / 2; c.castShadow = c.receiveShadow = true; g.add(c); };
       bx(g, 4.5, .14, 4.5, m('post'), 0, .07, 0); cone(2.4, 3, .14, m('slate'));
@@ -559,8 +572,8 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 export function createBuilder(ctx) {
   const { scene, world } = ctx;
@@ -585,6 +598,7 @@ export function createBuilder(ctx) {
       case 'gable': add(sol, { lx: -.5, lz: 0, hx: .5, hz: .12, y0: y, y1: y + .9 }); add(sol, { lx: .5, lz: 0, hx: .52, hz: .12, y0: y, y1: y + 1.9 }); break;
       case 'sbase': add(sol, { lx: 0, lz: 0, hx: 1, hz: 1, y0: y, y1: y + 1.7 }); break; // lower than the block, so the doorstep stairs stay walkable
       case 'stakewall': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .17, y0: y, y1: y + 2.4 }); break;
+      case 'beacon': add(sol, { lx: 0, lz: 0, hx: .95, hz: .95, y0: y, y1: y + 5.8 }); break;
       case 'archer': add(sol, { lx: 0, lz: 0, hx: .3, hz: .3, y0: y, y1: y + 1.8 }); break;
       case 'ward': add(sol, { lx: 0, lz: 0, hx: .4, hz: .3, y0: y, y1: y + 2 }); break;
       case 'merlon': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .19, y0: y, y1: y + .92 }); break;
@@ -722,7 +736,25 @@ export function createBuilder(ctx) {
   const level = s => s >= .99 ? 0 : s > .6 ? 1 : s > .35 ? 2 : s > .15 ? 3 : 4;
   const wornCache = new Map();
   const worn = mat => { if (!wornCache.has(mat.uuid)) { const m = mat.clone(); m.color.multiplyScalar(.62).lerp(new THREE.Color(0x4a4a40), .25); m.roughness = 1; wornCache.set(mat.uuid, m); } return wornCache.get(mat.uuid); };
+  // Same-looking parts of the whole base are drawn together (one draw call per part and 48 m square), so big bases stay fast.
+  // The single meshes stay in the scene, hidden: aiming and the camera still use them.
+  const batches = new THREE.Group(); scene.add(batches); let batchDirty = true;
+  function batch() {
+    if (!batchDirty) return; batchDirty = false;
+    for (const b of batches.children) b.dispose(); batches.clear();
+    const by = new Map();
+    for (const p of pieces) if (MERGE.has(p.id)) for (const o of p.g.children) {
+      if (!o.isMesh) continue; const k = o.geometry.uuid + o.material.uuid + Math.floor(p.x / 48) + ',' + Math.floor(p.z / 48);
+      if (!by.has(k)) by.set(k, []); by.get(k).push(o);
+    }
+    for (const l of by.values()) {
+      const one = l.length < 2; for (const o of l) o.visible = one; if (one) continue;
+      const im = new THREE.InstancedMesh(l[0].geometry, l[0].material, l.length); im.castShadow = im.receiveShadow = true;
+      l.forEach((o, i) => { o.updateWorldMatrix(true, false); im.setMatrixAt(i, o.matrixWorld); }); im.computeBoundingSphere(); batches.add(im);
+    }
+  }
   function applyTint() {
+    batchDirty = true;
     for (const p of pieces) p.g.traverse(o => {
       if (!o.isMesh || !o.userData.base) return;
       const base = p.hp < p.maxHp * .6 ? worn(o.userData.base) : o.userData.base;
@@ -745,14 +777,14 @@ export function createBuilder(ctx) {
     g.userData.piece = p;
     colliders(p); computeBox(p);
     if (p.open) setDoor(p, true);
-    pieces.push(p);
+    pieces.push(p); batchDirty = true;
     stabilityDirty = true;
     if (CUTS.has(id) && y - world.groundY(x, z) < 1.2) { p.cut = true; world.clearGrass(x, z, 1.15); }
     return p;
   }
   function remove(p) {
     const i = pieces.indexOf(p); if (i < 0) return;
-    pieces.splice(i, 1); group.remove(p.g); stabilityDirty = true;
+    pieces.splice(i, 1); group.remove(p.g); stabilityDirty = batchDirty = true;
     if (p.cut) world.clearGrass(p.x, p.z, 1.15, -1);
   }
   function setDoor(p, open) {
@@ -784,15 +816,15 @@ export function createBuilder(ctx) {
 
   // ---------- aiming & placement ----------
   const tv = new THREE.Vector3();
-  function aim(camera, player, maxDist = 9) {
-    ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 26;
+  function aim(camera, player, maxDist = 14, fallback = false) {
+    ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 32;
     const hits = ray.intersectObjects(group.children, true);
     let best = null;
     for (const h of hits) { if (h.point.distanceTo(player.pos) < maxDist) { best = h; break; } }
     // terrain march
     const o = ray.ray.origin, d = ray.ray.direction;
     let tHit = null;
-    for (let t = 1; t < 26; t += .25) {
+    for (let t = 1; t < 32; t += .25) {
       tv.copy(o).addScaledVector(d, t);
       if (tv.y < world.groundY(tv.x, tv.z)) { tHit = t; break; }
     }
@@ -805,11 +837,30 @@ export function createBuilder(ctx) {
       const n = best.face ? best.face.normal.clone().transformDirection(best.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
       return { point: best.point, piece: obj?.userData.piece || null, normal: n };
     }
+    if (fallback) { // looking at the sky or too far away: put it on the ground in front of the hero
+      const l = Math.hypot(d.x, d.z) || 1, x = player.pos.x + d.x / l * 6, z = player.pos.z + d.z / l * 6;
+      return { point: new THREE.Vector3(x, world.groundY(x, z), z), piece: null, normal: new THREE.Vector3(0, 1, 0) };
+    }
     return null;
   }
   const gc = v => (Math.floor(v / 2) + .5) * 2, gl = v => Math.round(v / 2) * 2;
-  function plan(id, rotIdx, camera, player) {
-    const a = aim(camera, player); if (!a) return null;
+  // A roof slope turns by itself: its low edge goes over the wall below, in line with the slopes next to it.
+  function roofRot(x, y, z, px, pz) {
+    let best = null, bd = 1e9;
+    for (let r = 0; r < 4; r++) {
+      const dx = [0, 1, 0, -1][r], dz = [1, 0, -1, 0][r];
+      let sc = Math.hypot(x + dx - px, z + dz - pz); // the side you point at
+      for (const p of pieces) {
+        if (Math.abs(p.x - x) > 2.1 || Math.abs(p.z - z) > 2.1) continue;
+        if (SNAP[p.id] === 'edge' && Math.abs(p.top - y) < .4 && Math.abs(p.x - x - dx) < .1 && Math.abs(p.z - z - dz) < .1) sc -= 3;
+        if (p.id === 'roof' && Math.abs(p.y - y) < .1 && (Math.round(p.rot / (Math.PI / 2)) & 3) === r && Math.abs((p.x - x) * dx + (p.z - z) * dz) < .1) sc -= 4;
+      }
+      if (sc < bd) { bd = sc; best = r; }
+    }
+    return best * Math.PI / 2;
+  }
+  function plan(id, rotIdx, camera, player, auto = true) {
+    const a = aim(camera, player, 14, true); if (!a) return null;
     const rot = rotIdx * Math.PI / 2, mode = PREFABS[id] ? 'prefab' : SNAP[id];
     let px = a.point.x, pz = a.point.z;
     if (id === 'trophy' && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
@@ -854,13 +905,13 @@ export function createBuilder(ctx) {
     if (by !== null) y = by;
     if (mode === 'free' && !a.piece) y = world.groundY(x, z);
     if (mode === 'prefab') { const fp = footprint(id, rotIdx); y = Math.max(...fp.map(([u, v]) => world.groundY(x + u, z + v))) - .05; }
-    return { id, x, y, z, rot: mode === 'edge' ? rot2 : rot };
+    return { id, x, y, z, rot: mode === 'edge' ? rot2 : id === 'roof' && auto ? roofRot(x, y, z, a.point.x, a.point.z) : rot };
   }
   function validate(pl, canPay, hasBench) {
     if (!pl) return { ok: false, why: 'Наведи на землю або будову' };
     const def = PIECES.find(d => d.id === pl.id);
     if (!canPay(def.cost)) return { ok: false, why: 'Бракує ресурсів' };
-    if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Потрібен верстак поруч (40 м)' };
+    if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Спершу постав верстак поруч' };
     if (def.prefab) {
       const ri = Math.round(pl.rot / (Math.PI / 2)) & 3, pf = PREFABS[pl.id], hw = (ri % 2 ? pf.l : pf.w) + .9, hl = (ri % 2 ? pf.w : pf.l) + .9;
       const hs = footprint(pl.id, ri).map(([u, v]) => world.groundY(pl.x + u, pl.z + v));
@@ -897,7 +948,7 @@ export function createBuilder(ctx) {
   // every piece connected to p (touching boxes) — a whole building
   function structureOf(p) { solveStability(pieces); const seen = new Set([p]), q = [p]; while (q.length) for (const n of q.pop().nb) if (!seen.has(n)) { seen.add(n); q.push(n); } return [...seen]; }
   function footprint(id, ri) { const pf = PREFABS[id], hw = ri % 2 ? pf.l : pf.w, hl = ri % 2 ? pf.w : pf.l, out = []; for (let u = -hw; u <= hw + .01; u += Math.max(1, hw / 2)) for (let v = -hl; v <= hl + .01; v += Math.max(1, hl / 2)) out.push([u, v]); return out; }
-  function pieceAt(camera, player) { const a = aim(camera, player, 9); return a?.piece || null; }
+  function pieceAt(camera, player) { const a = aim(camera, player); return a?.piece || null; }
 
   function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
   // castles built before the towers were redone had two of the four roof slopes on every tower turned the wrong way
@@ -912,5 +963,5 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  return { group, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }

@@ -116,15 +116,26 @@ export const THEMES = {
   4: { n: 'Крижані печери', floor: [0x7d8b9a, 0x8794a3], wall: 0x93a8bc, wall2: 0xbcd2e4, ceil: 0x6a7a8a, pillar: 0xa8bed2, torch: 0x7fd8ff, deco: 'ice' },
   5: { n: 'Попелясті глибини', floor: [0x2e2624, 0x362c28], wall: 0x3c302a, wall2: 0x5a2a1a, ceil: 0x221a17, pillar: 0x4a3a32, torch: 0xff5a1a, deco: 'lava' },
 };
-export const STYLE_NAMES = { halls: 'Зали', cave: 'Печери', crypt: 'Склеп' };
-export const ROOM_ROLES = { vault: 'Сховище з руною-замком', traps: 'Зал пасток', braziers: 'Загадка жаровень', shrine: 'Святилище', ambush: 'Засідка' };
-export function dungeonFloors(tier) { return tier === 1 ? 2 : 3; }
+export const STYLE_NAMES = { halls: 'Зали', cave: 'Печери', crypt: 'Склеп', maze: 'Лабіринт', ring: 'Кільце' };
+export const ROOM_ROLES = { vault: 'Сховище з руною-замком', traps: 'Зал пасток', braziers: 'Загадка жаровень', shrine: 'Святилище', ambush: 'Засідка', vein: 'Рудна жила', pact: 'Кривавий вівтар', captive: 'Бранець', mimic: 'Підозріла скриня' };
+// Every barrow has its own character, the same for everyone in this world
+export const TWISTS = {
+  plain: null,
+  dark: { n: 'Безпросвітний', d: 'Смолоскипи згасли. Візьми ліхтар (L)' },
+  hoard: { n: 'Скарбниця', d: 'Скринь більше, але не всі вони скрині' },
+  restless: { n: 'Неспокійний', d: 'Мертвих більше, та вони слабші' },
+  trapped: { n: 'Підступний', d: 'Пастки на кожному кроці' },
+  mine: { n: 'Стара копальня', d: 'У стінах лишилася руда' },
+};
+const hash = id => [...id].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+export function twistOf(site) { const first = site.id === 'd1'; return first ? 'plain' : ['plain', 'dark', 'hoard', 'restless', 'trapped', 'mine'][hash(site.id + 't') % 6]; }
+export function dungeonFloors(site) { return site.tier === 1 ? 2 : 2 + hash(site.id) % 3; } // 2 to 4 floors
 
 export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   const rng = mulberry(seedNum ^ (site.id.charCodeAt(1) * 7919 + site.id.length * 104729 + Number(site.id.slice(1)) * 65537) ^ (floor * 0x9E3779B1) ^ (heat * 0x85EBCA6B));
   const T = THEMES[Math.max(1, Math.min(5, site.tier))];
-  const floors = dungeonFloors(site.tier), last = floor === floors - 1;
-  const style = site.tier === 1 && floor === 0 ? 'halls' : ['halls', 'cave', 'crypt'][Math.floor(rng() * 3)];
+  const floors = dungeonFloors(site), last = floor === floors - 1;
+  const style = site.tier === 1 && floor === 0 ? 'halls' : ['halls', 'cave', 'crypt', 'maze', 'ring'][Math.floor(rng() * 5)], twist = twistOf(site);
   const N = 13 + 2 * Math.min(floor, 2), open = new Uint8Array(N * N), at = (i, j) => (i < 0 || j < 0 || i >= N || j >= N) ? 0 : open[j * N + i];
   const carve = (i, j) => { if (i > 0 && j > 0 && i < N - 1 && j < N - 1) open[j * N + i] = 1; };
   const mid = Math.floor(N / 2), start = { i: mid, j: N - 2 };
@@ -132,7 +143,24 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   const rooms = [{ i: start.i, j: start.j - 2, w: 1, h: 3, start: true }];
   const nRooms = 5 + floor + Math.floor(rng() * 3);
   const fits = (i, j, w, h) => i >= 1 && j >= 1 && i + w <= N - 1 && j + h <= N - 3 && !rooms.some(o => i < o.i + o.w + 1 && i + w + 1 > o.i && j < o.j + o.h + 1 && j + h + 1 > o.j);
-  if (style === 'crypt') {
+  if (style === 'maze') {
+    // narrow passages on every second cell, opened in places so there is always a way around, plus a few chambers
+    const seen = new Set(), stack = [[1 + 2 * Math.floor(mid / 2), N - 4 - (N - 4 + 1) % 2]]; carve(...stack[0]); seen.add(stack[0].join());
+    while (stack.length) {
+      const [x, y] = stack[stack.length - 1], nb = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([a, b]) => [x + a, y + b, x + a / 2, y + b / 2]).filter(([a, b]) => a >= 1 && b >= 1 && a <= N - 2 && b <= N - 4 && !seen.has(a + ',' + b));
+      if (!nb.length) { stack.pop(); continue; }
+      const [a, b, p, q] = nb[Math.floor(rng() * nb.length)]; carve(p, q); carve(a, b); seen.add(a + ',' + b); stack.push([a, b]);
+    }
+    for (let k = 0; k < N; k++) carve(1 + Math.floor(rng() * (N - 2)), 1 + Math.floor(rng() * (N - 5)));
+    const [mx, my] = [1 + 2 * Math.floor(mid / 2), N - 4 - (N - 4 + 1) % 2]; for (let y = Math.min(my, N - 4); y <= N - 3; y++) carve(mx, y); for (let x = Math.min(mx, mid); x <= Math.max(mx, mid); x++) carve(x, N - 4);
+    for (let r = 0; r < 80 && rooms.length < nRooms + 1; r++) { const i = 1 + Math.floor(rng() * (N - 4)), j = 1 + Math.floor(rng() * (N - 6)); if (fits(i, j, 2, 2)) rooms.push({ i, j, w: 2, h: 2 }); }
+  } else if (style === 'ring') {
+    // a gallery all around, chambers in the corners and a big hall in the middle, reached from two sides
+    const a = 2, b = N - 3, t = N - 4; for (let i = a; i <= b; i++) { carve(i, a); carve(i, t); } for (let j = a; j <= t; j++) { carve(a, j); carve(b, j); }
+    const cj = Math.floor((a + t) / 2); rooms.push({ i: mid - 1, j: cj - 1, w: 3, h: 3, hub: true }); const side = rng() < .5;
+    for (let k = 0; k < N; k++) { if (side) { if (k >= a && k <= b) carve(k, cj); } else if (k >= a && k <= t) carve(mid, k); }
+    for (const [i, j] of [[1, 1], [N - 3, 1], [1, N - 5], [N - 3, N - 5], [mid - 1, 1]]) if (!rooms.some(o => i < o.i + o.w && i + 2 > o.i && j < o.j + o.h && j + 2 > o.j)) rooms.push({ i, j, w: 2, h: 2 });
+  } else if (style === 'crypt') {
     // a long central nave with chambers on both sides
     for (let j = 1; j <= N - 2; j++) carve(mid, j);
     for (let j = N - 5; j >= 1 && rooms.length < nRooms + 1; j -= 3) for (const side of [-1, 1]) {
@@ -165,18 +193,19 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
     const stepY = () => { while (y !== ty) { y += Math.sign(ty - y); carve(x, y); } };
     if (rng() < .5) { stepX(); stepY(); } else { stepY(); stepX(); }
   };
-  if (style !== 'crypt') {
+  if (style === 'halls' || style === 'cave') {
     for (let k = 1; k < rooms.length; k++) link(rooms[k - 1], rooms[k]);
     for (let k = 2; k < rooms.length; k++) if (rng() < .3) link(rooms[k - 2], rooms[k]); // loops
   }
   // ---------- room roles ----------
   const others = rooms.filter(r => !r.start);
-  const far = others.reduce((a, b) => (Math.hypot(b.i - start.i, b.j - start.j) > Math.hypot(a.i - start.i, a.j - start.j) ? b : a), others[0]);
+  const far = others.find(r => r.hub) || others.reduce((a, b) => (Math.hypot(b.i - start.i, b.j - start.j) > Math.hypot(a.i - start.i, a.j - start.j) ? b : a), others[0]);
   far.role = 'boss';
-  const pool = ['vault', 'traps', 'braziers', 'shrine', 'ambush'].sort(() => rng() - .5);
+  const pool = ['vault', 'traps', 'braziers', 'shrine', 'ambush', 'vein', 'pact', 'captive', 'mimic'].sort(() => rng() - .5);
+  const lead = { hoard: ['mimic', 'vault'], restless: ['ambush'], trapped: ['traps', 'traps'], mine: ['vein', 'vein'] }[twist]; if (lead) pool.unshift(...lead);
   const free = others.filter(r => r !== far).sort(() => rng() - .5);
-  const nSpecial = Math.min(free.length - 1, 2 + floor);
-  for (let k = 0; k < nSpecial; k++) free[k].role = pool[k % pool.length];
+  const nSpecial = Math.min(free.length - 1, 3 + floor);
+  for (let k = 0; k < nSpecial; k++) free[k].role = pool[k % pool.length] === 'vault' && free.slice(0, k).some(r => r.role === 'vault') || pool[k % pool.length] === 'braziers' && free.slice(0, k).some(r => r.role === 'braziers') ? 'normal' : pool[k % pool.length]; // one lock and one riddle per floor
   for (const r of free) r.role ||= 'normal';
   // ---------- geometry ----------
   const posts = []; // pillars
@@ -235,7 +264,7 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
   const isOpenAt = (x, z) => at(Math.floor((x - ox) / CELL), Math.floor((z - oz) / CELL));
   const okPt = (rm, m) => { for (let t = 0; t < 20; t++) { const p = roomPt(rm, m); if ([-.6, .6].every(a => [-.6, .6].every(b => isOpenAt(p.x + a, p.z + b))) && !posts.some(([x, z]) => Math.abs(p.x - x) < 1.1 && Math.abs(p.z - z) < 1.1)) return p; } const b = roomBox(rm); return { x: cx(rm.i), z: cz(rm.j) }; };
   const tag = 'f' + floor + (heat ? 'h' + heat : '');
-  const chests = [], spawns = [], traps = [], braziers = [], levers = [], shrines = [], ambushes = [];
+  const chests = [], spawns = [], traps = [], braziers = [], levers = [], shrines = [], ambushes = [], veins = [], pacts = [], captives = [], mimics = [];
   let vault = null, down = null;
   const addChest = (rm, k, big, extra = {}) => { const p = extra.p || { x: ox + (rm.i + rm.w / 2) * CELL, z: oz + (rm.j + .5) * CELL - CELL / 2 + 1 }; if (!isOpenAt(p.x, p.z)) Object.assign(p, okPt(rm, 1.5)); const ch = { id: site.id + tag + 'c' + k, x: p.x, z: p.z, big, ...extra }; delete ch.p; chests.push(ch); return ch; };
   others.forEach((rm, k) => {
@@ -270,14 +299,18 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
     }
     if (role === 'shrine') { const p = { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 }; if (!isOpenAt(p.x, p.z)) Object.assign(p, okPt(rm, 1.5)); shrines.push({ ...p, used: false }); return; }
     if (role === 'ambush') { ambushes.push({ ...box, done: false, n: 3 + floor, pts: [0, 1, 2, 3, 4].map(() => okPt(rm, 1)) }); addChest(rm, k, false); return; }
-    const n = 1 + Math.floor(rng() * 2) + (floor > 0 ? 1 : 0);
+    if (role === 'vein') { for (let v = 0; v < 2; v++) veins.push({ ...okPt(rm, 1.3), left: 3 }); spawns.push({ ...okPt(rm, 1), elite: false }); return; }
+    if (role === 'pact') { pacts.push({ ...okPt(rm, 1.6), used: false, pts: [0, 1, 2].map(() => okPt(rm, 1)) }); addChest(rm, k, true, { hidden: true, pact: pacts.length - 1 }); return; }
+    if (role === 'captive') { captives.push({ ...okPt(rm, 1.5), free: false }); for (let e = 0; e < 2 + (floor > 0 ? 1 : 0); e++) spawns.push({ ...okPt(rm, 1), elite: false, jailer: true }); return; }
+    if (role === 'mimic') { mimics.push({ ...okPt(rm, 1.5), done: false }); if (rng() < .5) addChest(rm, k, false); return; }
+    const n = 1 + Math.floor(rng() * 2) + (floor > 0 ? 1 : 0) + (twist === 'restless' ? 2 : 0);
     for (let e = 0; e < n; e++) spawns.push({ ...okPt(rm, 1), elite: false });
-    if (rng() < .5) addChest(rm, k, false);
+    if (rng() < (twist === 'hoard' ? .95 : .5)) addChest(rm, k, false);
   });
   // corridor traps on deeper floors
   if (site.tier >= 2 || floor > 0) for (let j = 1; j < N - 3; j++) for (let i = 1; i < N - 1; i++) {
     if (!at(i, j) || rooms.some(r => i >= r.i && i < r.i + r.w && j >= r.j && j < r.j + r.h)) continue;
-    if (rng() < .06 + floor * .03) traps.push({ x: cx(i), z: cz(j), r: 1.6, ph: rng() * 3, kind: T.deco === 'lava' ? 'fire' : 'spike' });
+    if (rng() < .06 + floor * .03 + (twist === 'trapped' ? .16 : 0)) traps.push({ x: cx(i), z: cz(j), r: 1.6, ph: rng() * 3, kind: T.deco === 'lava' ? 'fire' : 'spike' });
   }
   // levers that unlock the vault: placed in other rooms
   if (vault) {
@@ -307,6 +340,22 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
     const g = new THREE.Group(); g.position.set(s.x, 0, s.z); group.add(g);
     bx(g, 1.2, 1.8, .6, MAT.stone, 0, .9, 0); const r = new THREE.Mesh(new THREE.BoxGeometry(.5, .5, .05), glow(0x7fe08a, 3)); r.position.set(0, 1.2, .32); g.add(r); s.rune = r;
   }
+  const oreCol = [0xd2783a, 0xd2783a, 0xa9b2bc, 0xe8eef5, 0x7a3ab0][Math.min(4, site.tier - 1)];
+  for (const v of veins) {
+    const g = new THREE.Group(); g.position.set(v.x, 0, v.z); group.add(g); v.g = g;
+    for (let k = 0; k < 4; k++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(.45 + (k % 2) * .2, 0), k % 2 ? M(oreCol, { metalness: .5, roughness: .4 }) : MAT.stone2); r.position.set(Math.cos(k * 1.6) * .45, .3 + (k % 2) * .25, Math.sin(k * 1.6) * .45); r.rotation.set(k, k * 2, 0); r.castShadow = true; g.add(r); }
+  }
+  for (const p of pacts) {
+    const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g);
+    bx(g, 1.4, .8, .9, MAT.stone2, 0, .4, 0); const r = new THREE.Mesh(new THREE.CylinderGeometry(.35, .3, .12, 10), glow(0xff2a2a, 2.5)); r.position.y = .86; g.add(r); p.rune = r;
+  }
+  for (const p of captives) {
+    const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g); p.g = g;
+    const cage = new THREE.Group(); g.add(cage); p.cage = cage; for (let b = 0; b < 10; b++) { const a = b / 10 * Math.PI * 2; bx(cage, .07, 2.1, .07, MAT.iron, Math.cos(a) * .85, 1.05, Math.sin(a) * .85); } bx(cage, 1.8, .1, 1.8, MAT.iron, 0, 2.1, 0);
+    bx(g, .5, .8, .32, M(0x4a6a8a), 0, .7, 0); const h = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), M(0xdcaa84)); h.position.y = 1.3; g.add(h); bx(g, .24, .24, .1, M(0x9a5a26), 0, 1.18, .16);
+  }
+  for (const q of mimics) { const g = makeChest(true); g.position.set(q.x, 0, q.z); g.rotation.y = Math.PI; group.add(g); q.g = g; }
+  if (twist === 'dark') { torches.length = 0; group.traverse(o => { if (o.isMesh && o.material === fl) o.visible = false; }); }
   for (const ch of chests) if (ch.hidden) ch.visible = false;
   const blocked = (x, z, r = .4) => {
     for (const [dx, dz] of [[-r, -r], [r, -r], [-r, r], [r, r]]) {
@@ -316,5 +365,5 @@ export function buildDungeon(site, seedNum, floor = 0, heat = 0) {
     for (const [px, pz] of posts) if (Math.abs(x - px) < .4 + r * .75 && Math.abs(z - pz) < .4 + r * .75) return true;
     return false;
   };
-  return { site, floor, floors, last, heat, style, theme: T, group, N, open, ox, oz, CELL, start: { x: sx, z: sz - 3 }, exit: { x: sx, z: sz }, down, torches, chests, spawns, blocked, traps, braziers, levers, shrines, ambushes, vault, rooms };
+  return { site, floor, floors, last, heat, style, theme: T, group, N, open, ox, oz, CELL, start: { x: sx, z: sz - 3 }, exit: { x: sx, z: sz }, down, torches, chests, spawns, blocked, traps, braziers, levers, shrines, ambushes, vault, rooms, twist, veins, pacts, captives, mimics };
 }

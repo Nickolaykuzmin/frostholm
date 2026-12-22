@@ -54,6 +54,7 @@ function weaponModels(parent) {
   { const w = g('sword'); mk(new THREE.CylinderGeometry(.03, .03, .22, 8).rotateX(Math.PI / 2), leather, 0, 0, .04, w); mk(new THREE.SphereGeometry(.05, 10, 8), gold, 0, 0, -.09, w); mk(new THREE.BoxGeometry(.32, .045, .06), gold, 0, 0, .17, w);
     const bg = new THREE.BoxGeometry(.075, .018, .95, 1, 1, 4); bg.translate(0, 0, .67); const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) if (bp.getZ(i) > 1.1) bp.setX(i, 0); bg.computeVertexNormals();
     w.userData.blade = mk(bg, metal.clone(), 0, 0, 0, w); mk(new THREE.BoxGeometry(.015, .022, .75), SM(0x8a9098, { metalness: .8 }), 0, 0, .6, w); }
+  { const w = g('spear'); mk(new THREE.CylinderGeometry(.024, .03, 2, 8).rotateX(Math.PI / 2), wood, 0, 0, .55, w); w.userData.head = mk(new THREE.ConeGeometry(.075, .36, 4).rotateX(Math.PI / 2), metal.clone(), 0, 0, 1.7, w); mk(new THREE.CylinderGeometry(.04, .04, .14, 8).rotateX(Math.PI / 2), leather, 0, 0, 1.48, w); }
   { const w = g('bow'); w.rotation.set(-.2, 0, 0); const arc = mk(new THREE.TorusGeometry(.62, .028, 6, 20, Math.PI * .8), wood.clone(), 0, 0, .12, w); arc.rotation.set(0, Math.PI / 2, Math.PI / 2 + Math.PI * .1); w.userData.head = arc;
     mk(new THREE.CylinderGeometry(.006, .006, 1.18, 4), SM(0xeeeeee), 0, 0, -.06, w); mk(new THREE.CylinderGeometry(.035, .035, .16, 8), leather, 0, 0, .1, w); }
   { const w = g('rod'); mk(new THREE.CylinderGeometry(.012, .03, 1.9, 6).rotateX(Math.PI / 2), wood, 0, 0, .8, w); mk(new THREE.TorusGeometry(.05, .012, 6, 10), metal, 0, -.04, .15, w); w.userData.tip = pivot(w, 0, 0, 1.75); }
@@ -156,6 +157,7 @@ export function dressPlayer(model, eq, EQUIP) {
     if (w.model === 'pick') m.userData.head.material.color.setHex(w.color || 0xb9c2cc);
     if (w.model === 'axe') m.userData.head.material.color.setHex(w.color || 0x8a8a86);
     if (w.model === 'club') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
+    if (w.model === 'spear') m.userData.head.material.color.setHex(w.color || 0x8a8a86);
     if (w.model === 'bow') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
   }
   u.lantern.visible = !!eq.light; u.shield.visible = !!eq.shield && !eq.light; // one hand: lantern or shield
@@ -188,7 +190,8 @@ export function animatePlayer(model, p, dt) {
   if (p.blocking) { u.armL.rotation.set(-1.25, 0, .35); }
   else if (u.lantern?.visible) u.armL.rotation.set(-1.05 + Math.sin(p.phase) * sw * .1, 0, .12);
   else u.armL.rotation.set(-Math.sin(p.phase) * sw * .6 - .3, 0, 0);
-  if (p.swingT > 0) { const k = 1 - p.swingT / p.swingDur; u.armR.rotation.set(k < .35 ? -2.5 * (k / .35) : -2.5 + (k - .35) / .65 * 3.2, 0, p.combo % 2 ? .5 : -.2); }
+  if (p.swingT > 0 && u.weapons?.spear?.visible) { const k = 1 - p.swingT / p.swingDur; u.armR.rotation.set(-.35 - Math.sin(k * Math.PI) * .75, 0, -.1); }
+  else if (p.swingT > 0) { const k = 1 - p.swingT / p.swingDur; u.armR.rotation.set(k < .35 ? -2.5 * (k / .35) : -2.5 + (k - .35) / .65 * 3.2, 0, p.combo % 2 ? .5 : -.2); }
   else u.armR.rotation.set(Math.sin(p.phase) * sw * .6 + .15, 0, 0);
   if (!p.onGround && p.rollT <= 0) { u.legs[0].rotation.x = -.5; u.legs[1].rotation.x = .3; }
 }

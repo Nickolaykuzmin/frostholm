@@ -2,14 +2,23 @@
 
 export const DAY_LEN = 720; // legacy
 // weapon categories for the hotbar: only the best (or the equipped) item of each kind is shown
-export const wcat = e => e.fishing ? 'rod' : e.ranged ? 'bow' : e.model === 'pick' ? 'pick' : e.model === 'axe' ? 'axe' : 'melee';
-export const WCAT = { melee: { n: 'Зброя', i: '⚔️' }, axe: { n: 'Сокира', i: '🪓' }, pick: { n: 'Кайло', i: '⛏️' }, bow: { n: 'Лук', i: '🏹' }, rod: { n: 'Вудка', i: '🎣' } };
+export const wcat = e => e.fishing ? 'rod' : e.ranged ? 'bow' : e.model === 'pick' ? 'pick' : e.model === 'axe' ? 'axe' : e.model === 'spear' ? 'spear' : e.model === 'club' ? 'club' : 'melee';
+// How each kind of weapon fights. t: swing time, dmg: damage, reach (m), arc: how wide (lower = wider), poise: how fast it stuns, kb: push
+export const WTYPE = {
+  sword: { t: 1, dmg: 1, reach: 2.8, arc: .3, poise: 1, kb: 1, d: 'швидкий, серія з трьох ударів' },
+  axe: { t: 1.3, dmg: 1.3, reach: 2.9, arc: -.1, poise: 1.2, kb: 1.2, d: 'повільна, дістає кількох одразу' },
+  club: { t: 1.15, dmg: 1, reach: 2.7, arc: .3, poise: 2.4, kb: 1.8, d: 'швидко оглушує й відкидає' },
+  spear: { t: .95, dmg: .92, reach: 4.3, arc: .8, poise: .8, kb: .8, d: 'довгий укол, тримає ворога на відстані' },
+};
+export const wtype = e => WTYPE[e.model] || WTYPE.sword;
+export const WCAT = { melee: { n: 'Меч', i: '⚔️' }, spear: { n: 'Спис', i: '🔱' }, club: { n: 'Булава', i: '🔨' }, axe: { n: 'Сокира', i: '🪓' }, pick: { n: 'Кайло', i: '⛏️' }, bow: { n: 'Лук', i: '🏹' }, rod: { n: 'Вудка', i: '🎣' } };
 export const wscore = e => wcat(e) === 'axe' ? e.chop * 100 + e.dmg : wcat(e) === 'pick' ? e.mine * 100 + e.dmg : e.dmg;
 // Gear lines: one item per line that is re-forged to the next tier (older tiers leave the inventory).
 export const LINES = {
   pick: { n: 'Кайло', ids: ['pick1', 'pick2', 'pick3', 'pick4'], what: ['камінь і мідь', 'залізо', 'срібло й кристали', 'обсидіан'] },
   axe: { n: 'Сокира', ids: ['axe', 'axe_cu', 'axe_fe'] },
-  club: { n: 'Булава', ids: ['club', 'club_stone'] },
+  club: { n: 'Булава', ids: ['club', 'club_stone', 'club_fe', 'club_ag', 'club_ob'] },
+  spear: { n: 'Спис', ids: ['spear', 'spear_cu', 'spear_fe', 'spear_ag', 'spear_ob'] },
   sword: { n: 'Меч', ids: ['sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'] },
   bow: { n: 'Лук', ids: ['bow', 'bow_fe'] },
   shield: { n: 'Щит', ids: ['shield_wood', 'shield_cu', 'shield_fe'] },
@@ -42,11 +51,22 @@ export const ITEMS = {
   carrot_seeds: { n: 'Насіння моркви', i: '🌱' }, barley_seeds: { n: 'Зерно ячменю', i: '🌾' }, carrot: { n: 'Морква', i: '🥕' }, barley: { n: 'Ячмінь', i: '🌾' },
   bread: { n: 'Хліб', i: '🍞' }, carrot_soup: { n: 'Морквяна юшка', i: '🥘' }, mead: { n: 'Медовуха', i: '🍺' }, treasure_map: { n: 'Мапа скарбів', i: '🗺️' },
   skewer: { n: 'Шашлик', i: '🍢' }, soup: { n: 'Грибна юшка', i: '🥣' }, mors: { n: 'Ягідний морс', i: '🧃' },
+  arrow_poison: { n: 'Отруйні стріли', i: '🏹' }, arrow_frost: { n: 'Морозні стріли', i: '🏹' }, bomb: { n: 'Слизова бомба', i: '💣' },
+  potion_heal: { n: 'Цілюще зілля', i: '🧪', use: true }, potion_anti: { n: 'Протиотрута', i: '💚', use: true }, potion_warm: { n: 'Зігрівальний настій', i: '♨️', use: true },
+  web_ragout: { n: 'Павуче рагу', i: '🥘' }, bog_soup: { n: 'Болотна юшка', i: '🍲' }, peak_roast: { n: 'Печеня Вершин', i: '🍖' }, ash_feast: { n: 'Вогняний бенкет', i: '🍗' },
   t1: { n: 'Громове ікло', i: '⚡' }, t2: { n: 'Шовкова корона', i: '👑' }, t3: { n: 'Око Гідри', i: '👁️' }, t4: { n: 'Корона Інею', i: '❄️' }, t5: { n: 'Корона Змія', i: '🔥' },
 };
 
 // where to get each item and what it is for (shown when hovering items)
 export const ITEM_INFO = {
+  arrow_poison: ['Верстак: 10 стріл + 1 павуча залоза', 'Отруюють ворога на 5 секунд. Ще раз натисни номер лука, щоб змінити стріли'],
+  arrow_frost: ['Верстак: 15 стріл + 1 крижане серце', 'Сповільнюють ворога. Ще раз натисни номер лука, щоб змінити стріли'],
+  bomb: ['Верстак: есенція слизу + 4 камені = 3 бомби', 'X — кинути: ранить усіх у радіусі 4 м'],
+  potion_heal: ['Вогнище: 5 ягід + 2 гриби', 'C — випити: +45 здоров\'я, раз на 45 секунд'],
+  potion_anti: ['Вогнище: павуча залоза + 2 гриби', 'Знімає отруту й захищає від неї 4 хвилини'],
+  potion_warm: ['Вогнище: ікло кабана + 4 ягоди', 'Захищає від холоду 6 хвилин, навіть без плаща'],
+  web_ragout: ['Вогнище: залоза, 2 м\'яса, 2 гриби = 2 порції', 'Страва Сутінкового Бору'], bog_soup: ['Вогнище: есенція слизу, 2 м\'яса, 2 гриби = 2 порції', 'Страва Гнилих Топей'],
+  peak_roast: ['Вогнище: крижане серце, 3 м\'яса, 3 ягоди = 3 порції', 'Страва Крижаних Вершин'], ash_feast: ['Вогнище: тотем, 4 м\'яса, 2 ячменю = 3 порції', 'Найситніша страва островів'],
   raft: ['Верстак: 30 деревини + 4 шкури', 'Стань біля води з плотом і натисни E — спустити на воду. Пливе до інших островів'],
   drakkar: ['Кузня: 60 деревини, 8 заліза, 10 шкур', 'Швидкий корабель з вітрилом (Shift — підняти вітрило)'],
   coin: ['Скрині, вороги, щоденні завдання, табори ворогів', 'Крамниця: мандрівний торговець або торгова ятка (B → «Ремесло»). Товари, вишкіл, благословення, ремонт'],
@@ -85,6 +105,7 @@ export const ITEM_INFO = {
 };
 export const FOODS = {
   berries: { hp: 12, st: 20, dur: 300 },
+  web_ragout: { hp: 52, st: 34, dur: 960 }, bog_soup: { hp: 60, st: 46, dur: 1020 }, peak_roast: { hp: 72, st: 44, dur: 1140 }, ash_feast: { hp: 84, st: 60, dur: 1200 },
   mushroom: { hp: 16, st: 14, dur: 360 },
   cooked: { hp: 30, st: 12, dur: 600 },
   stew: { hp: 45, st: 40, dur: 900 },
@@ -103,6 +124,14 @@ export const EQUIP = {
   club: { n: 'Дубина', i: '🏏', slot: 'weapon', dmg: 11, chop: 1, mine: 0, model: 'club' },
   axe: { n: "Кам'яна сокира", i: '🪓', slot: 'weapon', dmg: 13, chop: 3, mine: 0, model: 'axe' },
   club_stone: { n: "Кам'яна булава", i: '🔨', slot: 'weapon', dmg: 17, chop: 1, mine: 0, model: 'club', color: 0x8a8a86 },
+  club_fe: { n: 'Залізний молот', i: '🔨', slot: 'weapon', dmg: 31, chop: 1, mine: 0, model: 'club', color: 0x9aa3ad },
+  club_ag: { n: 'Срібний молот', i: '🔨', slot: 'weapon', dmg: 45, chop: 1, mine: 0, model: 'club', color: 0xeef4fa },
+  club_ob: { n: 'Обсидіановий молот', i: '🔨', slot: 'weapon', dmg: 62, chop: 1, mine: 0, model: 'club', color: 0x6a2a9a },
+  spear: { n: 'Кам\'яний спис', i: '🔱', slot: 'weapon', dmg: 13, chop: 1, mine: 0, model: 'spear', color: 0x8a8a86 },
+  spear_cu: { n: 'Мідний спис', i: '🔱', slot: 'weapon', dmg: 22, chop: 1, mine: 0, model: 'spear', color: 0xd2783a },
+  spear_fe: { n: 'Залізний спис', i: '🔱', slot: 'weapon', dmg: 34, chop: 1, mine: 0, model: 'spear', color: 0xa9b2bc },
+  spear_ag: { n: 'Срібний спис', i: '🔱', slot: 'weapon', dmg: 48, chop: 1, mine: 0, model: 'spear', color: 0xeef4fa },
+  spear_ob: { n: 'Обсидіановий спис', i: '🔱', slot: 'weapon', dmg: 66, chop: 1, mine: 0, model: 'spear', color: 0x6a2a9a },
   axe_cu: { n: 'Мідна сокира', i: '🪓', slot: 'weapon', dmg: 19, chop: 4, mine: 0, model: 'axe', color: 0xd2783a },
   axe_fe: { n: 'Залізна сокира', i: '🪓', slot: 'weapon', dmg: 26, chop: 5, mine: 0, model: 'axe', color: 0xa9b2bc },
   pick1: { n: 'Кайло I', i: '⛏️', slot: 'weapon', dmg: 9, chop: 1, mine: 1, model: 'pick', color: 0x8a8a86 },
@@ -121,7 +150,7 @@ export const EQUIP = {
   sword_venom: { n: 'Отруйний клинок', i: '🗡️', slot: 'weapon', dmg: 40, chop: 1, mine: 0, model: 'sword', color: 0x7cff3a, unique: 3, fx: 'poison' },
   axe_frost: { n: 'Морозна сокира', i: '🪓', slot: 'weapon', dmg: 52, chop: 5, mine: 0, model: 'axe', color: 0xbfefff, unique: 4, fx: 'frost' },
   sword_flame: { n: "Полум'яний клинок", i: '🔥', slot: 'weapon', dmg: 72, chop: 1, mine: 0, model: 'sword', color: 0xff6a1a, unique: 5, fx: 'fire' },
-  bow_spirit: { n: 'Лук Привида', i: '🏹', slot: 'weapon', dmg: 38, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0xb8c8ff, unique: 'e1', fx: 'frost' },
+  bow_spirit: { n: 'Лук Привида', i: '🏹', slot: 'weapon', dmg: 22, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0xb8c8ff, unique: 'e1' },
   axe_drowned: { n: 'Сокира Глибин', i: '🪓', slot: 'weapon', dmg: 48, chop: 5, mine: 0, model: 'axe', color: 0x6affc8, unique: 'e3', fx: 'poison' },
   shield_moss: { n: 'Мохова тарча', i: '🛡️', slot: 'shield', block: .86, unique: 'e2' },
   cloak_wolf: { n: 'Плащ Ватажка', i: '🧥', slot: 'cloak', cold: true, armor: .08, unique: 'e4' },
@@ -171,6 +200,24 @@ export const RECIPES = [
   { id: 'armor_ag', station: 'forge', cost: { silver: 14, leather: 4 } },
   { id: 'pick4', station: 'forge', cost: { silver: 8, wood: 2, t4: 1 } },
   { id: 'sword_ob', station: 'forge', cost: { obsidian: 10, silver: 4 } },
+  { id: 'spear', station: 'bench', cost: { wood: 6, stone: 3 } },
+  { id: 'spear_cu', station: 'forge', cost: { copper: 6, wood: 5 } },
+  { id: 'spear_fe', station: 'forge', cost: { iron: 8, wood: 5 } },
+  { id: 'spear_ag', station: 'forge', cost: { silver: 8, crystal: 2 } },
+  { id: 'spear_ob', station: 'forge', cost: { obsidian: 9, silver: 3 } },
+  { id: 'club_fe', station: 'forge', cost: { iron: 10, wood: 4 } },
+  { id: 'club_ag', station: 'forge', cost: { silver: 10, iceheart: 1 } },
+  { id: 'club_ob', station: 'forge', cost: { obsidian: 10, totem: 1 } },
+  { id: 'arrow_poison', station: 'bench', cost: { arrow: 10, gland: 1 }, item: true, qty: 10 },
+  { id: 'arrow_frost', station: 'bench', cost: { arrow: 15, iceheart: 1 }, item: true, qty: 15 },
+  { id: 'bomb', station: 'bench', cost: { slime: 1, stone: 4 }, item: true, qty: 3 },
+  { id: 'potion_heal', station: 'fire', cost: { berries: 5, mushroom: 2 }, item: true },
+  { id: 'potion_anti', station: 'fire', cost: { gland: 1, mushroom: 2 }, item: true, qty: 2 },
+  { id: 'potion_warm', station: 'fire', cost: { tusk: 1, berries: 4 }, item: true },
+  { id: 'web_ragout', station: 'fire', cost: { gland: 1, meat: 2, mushroom: 2 }, item: true, qty: 2 },
+  { id: 'bog_soup', station: 'fire', cost: { slime: 1, meat: 2, mushroom: 2 }, item: true, qty: 2 },
+  { id: 'peak_roast', station: 'fire', cost: { iceheart: 1, meat: 3, berries: 3 }, item: true, qty: 3 },
+  { id: 'ash_feast', station: 'fire', cost: { totem: 1, meat: 4, barley: 2 }, item: true, qty: 3 },
   { id: 'fish_cooked', station: 'fire', cost: { fish: 1 }, item: true },
   { id: 'bread', station: 'fire', cost: { barley: 3 }, item: true },
   { id: 'carrot_soup', station: 'fire', cost: { carrot: 2, mushroom: 1 }, item: true },
@@ -238,6 +285,7 @@ export const PIECES = [
   { id: 'keep', n: 'Донжон', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, req: 'b1', icon: '🗼', size: '6×6 м', d: 'Кам\'яна вежа на два поверхи з терасою, зубцями й шпилем.' },
   { id: 'stonehouse', n: "Кам'яний дім", cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, req: 'b1', icon: '🏰', size: '6×6 м', d: 'Міцні кам\'яні стіни, дерев\'яний дах.' },
   { id: 'castle', n: 'Замок', cat: 'Креслення', cost: {}, mat: 'prop', prefab: true, req: 'b1', icon: '🏰', size: '16×16 м', d: 'Мури із зубцями й подвійна брама, чотири башти зі шпилями та донжон із дзвіницею.' },
+  { id: 'beacon', n: 'Маяк Ейра', cat: 'Декор', cost: { stone: 40, obsidian: 6, t5: 1 }, mat: 'prop', hp: 900, req: 'b5', d: 'Горить після перемоги над Змієм. Поруч здоров\'я відновлюється швидше, а біля вівтарів відкриваються Виклики ★' },
   { id: 'spikes', n: 'Кілки', cat: 'Оборона', cost: { wood: 4 }, mat: 'prop', d: 'Ранять ворогів, що лізуть крізь них' },
   { id: 'bell', n: 'Сигнальний дзвін', cat: 'Оборона', cost: { wood: 4, stone: 2 }, mat: 'prop', d: 'Дзвонить, коли вороги підходять до бази' },
   { id: 'ballista', n: 'Баліста', cat: 'Оборона', cost: { wood: 16, copper: 4 }, mat: 'prop', hp: 160, req: 'b1', d: 'Сама стріляє у ворогів до 26 м, б\'є сильно' },
@@ -283,6 +331,8 @@ export const ACHIEVEMENTS = [
   { id: 'boss1', i: '⚡', n: 'Убивця Вепра', d: 'Переможи першого боса', t: (s, st) => st.bosses.size >= 1, coin: 30 },
   { id: 'boss3', i: '👁️', n: 'Легенда Топів', d: 'Переможи трьох босів', t: (s, st) => st.bosses.size >= 3, coin: 100 },
   { id: 'boss5', i: '👑', n: 'Володар Frostholm', d: 'Переможи всіх босів', t: (s, st) => st.bosses.size >= 5, coin: 300 },
+  { id: 'beacon', i: '🗼', n: 'Світло маяка', d: 'Запали маяк Ейра', t: (s, st) => !!st.flags.beacon, coin: 100 },
+  { id: 'heat5', i: '⭐', n: 'Гроза велетнів', d: 'Здобудь 5 зірок у викликах босів', t: (s, st) => Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0) >= 5, coin: 150 },
   { id: 'build1', i: '🔨', n: 'Тесляр', d: 'Збудуй 50 деталей', t: s => s.built >= 50, coin: 20 },
   { id: 'build2', i: '🏰', n: 'Зодчий', d: 'Збудуй 300 деталей', t: s => s.built >= 300, coin: 80 },
   { id: 'chest1', i: '📦', n: 'Шукач скарбів', d: 'Відкрий 10 скринь', t: s => s.chests >= 10, coin: 25 },
@@ -320,6 +370,12 @@ export const RES = {
   wild_carrot: { pickup: { carrot_seeds: 2, carrot: 1 }, r: 0, label: 'зібрати дику моркву 🥕' },
   wild_barley: { pickup: { barley_seeds: 2 }, r: 0, label: 'зібрати дикий ячмінь 🌾' },
   pebble: { pickup: { stone: 1 }, r: 0, label: 'підібрати камінці 🪨' },
+  // old hiding places: one touch, a small treasure of the land they lie in
+  cache0: { pickup: { coin: 10, leather: 2, arrow: 10 }, r: 0, label: 'відкрити схрон 📦', cache: true },
+  cache1: { pickup: { coin: 16, copper: 4, potion_heal: 1 }, r: 0, label: 'відкрити схрон 📦', cache: true },
+  cache2: { pickup: { coin: 24, iron: 4, slime: 1 }, r: 0, label: 'відкрити схрон 📦', cache: true },
+  cache3: { pickup: { coin: 32, silver: 3, potion_warm: 1 }, r: 0, label: 'відкрити схрон 📦', cache: true },
+  cache4: { pickup: { coin: 45, obsidian: 3, potion_heal: 2 }, r: 0, label: 'відкрити схрон 📦', cache: true },
   rock: { rock: true, hp: 6, drop: { stone: 4 }, r: 1, tier: 0 },
   ore_cu: { rock: true, hp: 10, drop: { copper: 3, stone: 1 }, r: 1, tier: 1 },
   ore_fe: { rock: true, hp: 12, drop: { iron: 3 }, r: 1, tier: 2 },
@@ -395,6 +451,13 @@ export const LORDS = [
 ];
 LORDS.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
 export const ALL_BOSSES = [...BOSSES, ...LORDS];
+// Below half health a boss changes the fight: two more attacks and burning/frozen/poisoned ground (zone: what it does to you)
+export const RAGE = {
+  b1: { add: ['leap', 'zones'], n: 'Грім рветься назовні!' }, b2: { add: ['zones', 'ring'], zone: 'slow', n: 'Павутиння вкриває землю!' }, b3: { add: ['zones', 'ring'], zone: 'poison', n: 'Трясовина кипить отрутою!' },
+  b4: { add: ['leap', 'zones'], zone: 'slow', n: 'Земля береться кригою!' }, b5: { add: ['ring', 'zones'], zone: 'fire', n: 'Попіл спалахує!' },
+  e1: { add: ['leap', 'ring'], n: 'Привид роздвоюється у світлі!' }, e2: { add: ['leap', 'zones'], zone: 'slow', n: 'Коріння лізе з-під землі!' }, e3: { add: ['zones', 'ring'], zone: 'poison', n: 'Глибини кличуть!' },
+  e4: { add: ['leap', 'ring'], zone: 'slow', n: 'Хуртовина лютує!' }, e5: { add: ['zones', 'ring'], zone: 'fire', n: 'Рій прокинувся!' },
+};
 
 // Roaming champions: named elites that hunt at night in their biome (one more "boss" per biome, no altar).
 export const CHAMPIONS = [

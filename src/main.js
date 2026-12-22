@@ -201,7 +201,6 @@ let panel = null; // 'inv' | 'pause' | 'map' | 'help' | 'settings'
 const locked = () => document.pointerLockElement === renderer.domElement;
 function lock() { if (mode === 'play' && !DEMO) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }
 function openPanel(p) {
-  game.closeBuildRadial?.(false);
   closePanels(true);
   panel = p; game.st.uiOpen = p;
   if (p === 'inv') { $('#inv').style.display = 'flex'; UI.renderInv(true); }
@@ -236,7 +235,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') { panel === 'map' ? closePanels() : openPanel('map'); return; }
   if (e.code === 'KeyH') { panel === 'help' ? closePanels() : openPanel('help'); return; }
   if (e.code === 'Escape' && panel && panel !== 'pause') { closePanels(); return; }
-  if (e.code === 'KeyG') { const i = QUALITY_ORDER.indexOf(settings.quality); applyQuality(QUALITY_ORDER[(i + 1) % QUALITY_ORDER.length]); UI.toast('Графіка: ' + Q.n); return; }
   if (e.code === 'F5') { e.preventDefault(); game.saveGame(false); return; }
   if ((e.code === 'Enter' || (e.code === 'KeyT' && !game.st.buildMode)) && !panel && NET.net.active) { e.preventDefault(); openChat(); return; }
   if (panel) return;
@@ -405,7 +403,7 @@ function demoSetup() {
     b.add('torch', bx + 3, world.groundY(bx + 3, bz - 3), bz - 3, 0); b.add('torch', bx - 3, world.groundY(bx - 3, bz + 3), bz + 3, 0);
     b.add('pillar', bx + 6, world.groundY(bx + 6, bz), bz, 0); b.add('pillar', bx + 6, world.groundY(bx + 6, bz) + 2, bz, 0); b.add('beam', bx + 7, world.groundY(bx + 6, bz) + 3.8, bz, 0);
     b.solve();
-    if (kind === 'build') { g.st.buildMode = true; g.builder.setIntegrityView(true); g.st.pieceIdx = 1; }
+    if (kind === 'build') { g.st.buildMode = true; g.st.pieceIdx = 1; }
     if (kind === 'night' || kind === 'raid') { for (let i = 0; i < 4; i++) { const ex = P.pos.x + fx0 * (9 + i) - fz0 * (6 - i * 4), ez = P.pos.z + fz0 * (9 + i) + fx0 * (6 - i * 4); const e = g.spawnEnemy('shade', ex, ez, { stars: i === 1 ? 1 : 0 }); e.aggro = true; } }
   }
   if (kind === 'boss' || kind === 'boss2' || kind === 'boss5') {
