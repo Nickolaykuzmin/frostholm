@@ -1,3 +1,6 @@
 .DS_Store
 screenshots/
 .claude/
+
+desktop/node_modules/
+desktop/dist/

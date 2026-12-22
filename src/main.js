@@ -93,7 +93,7 @@ function crash(err, where) {
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); crash(new Error('графіку скинуто, відновлюю'), 'webgl'); });
 const game = createGame({ renderer, scene, camera, world, post, sky, water, weather, grassRef, settings, slot });
 game.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
-UI.init(game, world); UI.bindInv(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels()); UI.bindBlueprints(id => { closePanels(); game.selectBlueprint(id); }, () => closePanels());
+UI.init(game, world); UI.bindInv(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels());
 game.onCrash = crash; game.openPanel = openPanel; game.closePanels = () => closePanels();
 // hero look (each player gets a random one the first time, so friends don't look the same)
 if (!settings.look) { settings.look = randomLook(); saveSettings(settings); }
@@ -163,7 +163,7 @@ async function startHosting(resume = false) {
 }
 function showCoop() {
   $('#coop').style.display = 'flex';
-  const link = `${location.origin}${location.pathname}?join=${NET.net.code}`;
+  const link = `${location.protocol === 'app:' ? 'https://nickolaykuzmin.github.io/frostholm/' : location.origin + location.pathname}?join=${NET.net.code}`; // the desktop app has no address of its own
   $('#coopInfo').innerHTML = `<div class="code">${NET.net.code}</div>
     <div>Код потрібен лише першого разу: друг відкриває гру → «🤝 Приєднатися до друга» → вводить код. Далі він заходить кнопкою «Зайти», а твій світ відкривається для нього сам.</div>
     <div class="dim">Або посилання: <code>${link}</code></div>
@@ -201,13 +201,13 @@ let panel = null; // 'inv' | 'pause' | 'map' | 'help' | 'settings'
 const locked = () => document.pointerLockElement === renderer.domElement;
 function lock() { if (mode === 'play' && !DEMO) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }
 function openPanel(p) {
+  game.closeRadial?.();
   closePanels(true);
   panel = p; game.st.uiOpen = p;
   if (p === 'inv') { $('#inv').style.display = 'flex'; UI.renderInv(true); }
   if (p === 'chest') $('#chest').style.display = 'flex';
   if (p === 'trade') $('#trade').style.display = 'flex';
   if (p === 'portals') $('#portals').style.display = 'flex';
-  if (p === 'blue') { $('#blue').style.display = 'flex'; UI.renderBlueprints(PIECES); }
   if (p === 'char') { $('#char').style.display = 'flex'; UI.renderChar(); }
   if (p === 'map') UI.toggleMap(true);
   if (p === 'pause') { $('#pause').style.display = 'flex'; game.setPaused(!NET.net.shared); }
@@ -217,7 +217,7 @@ function openPanel(p) {
 }
 function closePanels(keep) {
   game.closeChest?.(); game.closeChest = null;
-  ['#inv', '#chest', '#trade', '#portals', '#blue', '#char', '#pause', '#help', '#settings', '#coop'].forEach(s => $(s).style.display = 'none'); UI.toggleMap(false);
+  ['#inv', '#chest', '#trade', '#portals', '#char', '#pause', '#help', '#settings', '#coop'].forEach(s => $(s).style.display = 'none'); UI.toggleMap(false);
   panel = null; game.st.uiOpen = null; game.setPaused(false);
   if (!keep) lock();
 }
@@ -228,7 +228,6 @@ addEventListener('keydown', e => {
   if ((panel === 'chest' || panel === 'trade' || panel === 'portals') && (e.code === 'KeyE' || e.code === 'Tab' || e.code === 'Escape')) { closePanels(); return; }
   if (e.code === 'Tab' || e.code === 'KeyI') { panel === 'inv' ? closePanels() : openPanel('inv'); return; }
   if (e.code === 'KeyP') { toggleFull(); return; }
-  if (e.code === 'KeyV') { panel === 'blue' ? closePanels() : openPanel('blue'); return; }
   if (e.code === 'KeyK') { panel === 'char' ? closePanels() : openPanel('char'); return; }
   if (e.code === 'Minus') { UI.zoomMini(1.4); return; }
   if (e.code === 'Equal') { UI.zoomMini(1 / 1.4); return; }
@@ -502,7 +501,7 @@ $('#loading').style.display = 'none';
 if (mode === 'menu') { showMenu(); if (DEMO === 'menu') { /* screenshot */ } }
 else {
   $('#hud').style.display = 'block';
-  if (DEMO) { demoSetup(); if (DEMO === 'inv') openPanel('inv'); if (DEMO === 'blue') openPanel('blue'); if (DEMO === 'bigmap') { openPanel('map'); setTimeout(() => { document.querySelector('[data-mz=me]').click(); document.querySelector('[data-mz=in]').click(); }, 300); } if (DEMO === 'char') { Object.assign(game.st.hero, { lvl: 6, xp: 70, points: 2 }); Object.assign(game.st.talents, { str: 2, hp: 2, gath: 1 }); for (const [k, v] of Object.entries({ combat: 14, wood: 22, mine: 6, block: 9, run: 17, swim: 4, jump: 8, build: 12 })) game.st.skills[k] = { lvl: v, xp: v * 1.3 }; openPanel('char'); } if (DEMO === 'map') { for (let i = 0; i < 128 * 128; i++) game.explored()[i] = Math.hypot((i % 128) - 64, Math.floor(i / 128) - 64) < 30 ? 1 : 0; game.update(.016); game.updateVisuals(.016); openPanel('map'); } }
+  if (DEMO) { demoSetup(); if (DEMO === 'inv') openPanel('inv'); if (DEMO === 'bigmap') { openPanel('map'); setTimeout(() => { document.querySelector('[data-mz=me]').click(); document.querySelector('[data-mz=in]').click(); }, 300); } if (DEMO === 'char') { Object.assign(game.st.hero, { lvl: 6, xp: 70, points: 2 }); Object.assign(game.st.talents, { str: 2, hp: 2, gath: 1 }); for (const [k, v] of Object.entries({ combat: 14, wood: 22, mine: 6, block: 9, run: 17, swim: 4, jump: 8, build: 12 })) game.st.skills[k] = { lvl: v, xp: v * 1.3 }; openPanel('char'); } if (DEMO === 'map') { for (let i = 0; i < 128 * 128; i++) game.explored()[i] = Math.hypot((i % 128) - 64, Math.floor(i / 128) - 64) < 30 ? 1 : 0; game.update(.016); game.updateVisuals(.016); openPanel('map'); } }
   else { $('#clickToPlay').style.display = 'flex'; game.P.iframes = 1e9; $('#clickToPlay').onclick = () => { $('#clickToPlay').style.display = 'none'; game.P.iframes = 4; lock(); }; } // nobody hurts you until you are in
   world.updateChunks(game.P.pos.x, game.P.pos.z, Q.view);
 }

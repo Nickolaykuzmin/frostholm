@@ -5,7 +5,7 @@ import { makePlayerModel, dressPlayer, animatePlayer, applyLook } from './actors
 import { EQUIP } from './config.js';
 
 const PREFIX = 'frostholm-v1-', CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_GUESTS = 3, SEND_HZ = 15;
-const VER = 5;               // bump when messages change: both players must run the same version
+const VER = 6;               // bump when messages change: both players must run the same version
 const SILENCE = 12000;       // no data for this long = the connection is gone
 const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the world stands still meanwhile
 const LOADING = 90000;       // a friend who has just joined is still generating the world
@@ -13,7 +13,10 @@ const RETRY_FOR = 120000;    // how long a guest tries to come back
 const VOLATILE = new Set(['s', 'en', 'coopworld', 'boat', 'pets']); // only the newest one matters: skipped when the channel is clogged
 let PeerCls = null;
 async function loadPeer() {
-  if (!PeerCls) PeerCls = (await import('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm')).Peer;
+  if (!PeerCls) await new Promise((ok, no) => { // kept next to the game, loaded only when friends play
+    const t = document.createElement('script'); t.src = new URL('../vendor/peerjs.min.js', import.meta.url); t.onload = ok; t.onerror = () => { t.remove(); no(new Error('PeerJS')); }; document.head.append(t);
+  });
+  PeerCls ||= window.peerjs.Peer;
   return PeerCls;
 }
 const LOG = (globalThis.__netlog = []); const log = (...a) => { LOG.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ').slice(0, 300)); if (LOG.length > 80) LOG.shift(); };

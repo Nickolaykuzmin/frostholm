@@ -44,9 +44,9 @@ const TIPS = {
   food: 'Їж різну їжу (F): три слоти.',
   boss: 'Нова руна: G.',
   block: 'Q — блок, вчасно — парирування. Пробіл під час блоку — перекид.',
-  build: 'Клік — поставити. V — усі деталі. Z — скасувати, X — прибрати.',
+  build: 'Клік — поставити. Тримай Q — усі деталі й готові хати. Z — скасувати, X — прибрати.',
   rested: 'Відпочилий: швидше відновлення.',
-  raid: 'Набіг! Тримай базу. У будівництві (B → «Оборона») є частокіл, брама, вартові лучники, вогняні ями й рунний оберіг, а в готових будівлях (V) — «Форт».',
+  raid: 'Набіг! Тримай базу. У будівництві (B → «Оборона») є частокіл, брама, вартові лучники, вогняні ями й рунний оберіг, а у колі (Q) — «Форт».',
   biome1: 'Сутінковий Бір: мідь (Кайло I).',
   biome2: 'Гнилі Топи: залізо (Кайло II), отрута.',
   biome3: 'Крижані Вершини: без плаща замерзнеш.',
@@ -1228,7 +1228,7 @@ export function createGame(ctx) {
     if (seaInteract(res)) return res[0];
     for (const r of world.query(P.pos.x, P.pos.z, 3, qbuf)) {
       const d = Math.hypot(r.x - P.pos.x, r.z - P.pos.z);
-      if (RES[r.kind].pickup && d < 2.4) res.push({ d, pickup: true, text: RES[r.kind].label, act: () => pickUp(r) });
+      if (RES[r.kind].pickup && d < 2.4) res.push({ d, pickup: true, text: RES[r.kind].label + ' (утримуй E)', act: () => pickUp(r) });
       if (RES[r.kind].bush && r.full && d < 2.2) res.push({ d, text: 'зібрати ягоди 🫐', act: () => harvestBush(r) });
     }
     for (const p of builder.pieces) {
@@ -1286,7 +1286,6 @@ export function createGame(ctx) {
     return res[0] || null;
   }
   function pickUp(r) { world.hideRes(r); removed.add(r.id); const got = {}; for (const k in RES[r.kind].pickup) got[k] = RES[r.kind].pickup[k] * (lucky() ? 2 : 1); gather('r' + r.id, got); AU.sfx('pickup'); }
-  function autoPickup() { if (st.dead || D || boatRide) return; for (const r of world.query(P.pos.x, P.pos.z, 1.5, [])) if (RES[r.kind].pickup && Math.hypot(r.x - P.pos.x, r.z - P.pos.z) < 1.5) pickUp(r); }
   function useBed(p) {
     st.spawn = { x: p.x, z: p.z }; UI.toast('🛏️ Точку відродження встановлено');
     if (!isNight() && st.t < .7) return UI.toast('Спати можна ввечері або вночі');
@@ -1307,7 +1306,7 @@ export function createGame(ctx) {
   let plan = null, planOk = null, lastPiece = null;
   const undo = []; // the last things built here: Z takes them back
   function updateBuild() {
-    if (!st.buildMode) { builder.showGhost(null); return; }
+    if (!st.buildMode) { builder.showGhost(null); closeRadial(false); return; }
     const list = availablePieces(); st.pieceIdx = (st.pieceIdx + list.length) % list.length;
     const def = st.blueprint ? PIECES.find(p => p.id === st.blueprint) : list[st.pieceIdx];
     if (lastPiece !== def.id) { lastPiece = def.id; st.rotSet = false; }
@@ -1480,11 +1479,15 @@ export function createGame(ctx) {
   // ---------- input ----------
   function onKey(e, down) {
     keys[e.code] = down;
+    if (e.code === 'KeyQ' && (st.buildMode || radial)) { // hold Q, point, let go
+      if (!down) closeRadial(true); else if (!e.repeat && !radial && !st.dead && !st.paused && !st.uiOpen) openRadial();
+      return;
+    }
     if (e.code === 'KeyQ' && !e.repeat) { // block, the same as the right button
       if (!down) P.blocking = false; else if (!st.buildMode && !st.dead && !st.paused && !st.uiOpen) { P.blocking = true; P.blockStart = performance.now() / 1000; P.work = null; }
     }
     if (!down || st.dead || st.paused) return;
-    if (e.code === 'KeyB') { st.blueprint = null; st.buildMode = !st.buildMode; if (!st.buildMode) { builder.setIntegrityView(false); UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 40)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
+    if (e.code === 'KeyB') { closeRadial(false); warmThumbs(); st.blueprint = null; st.buildMode = !st.buildMode; if (!st.buildMode) { builder.setIntegrityView(false); UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 40)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
     if (e.code === 'KeyR' && st.buildMode) { if (!st.rotSet && plan?.id === 'roof') st.rotIdx = Math.round(plan.rot / (Math.PI / 2)) & 3; st.rotSet = true; st.rotIdx = (st.rotIdx + 1) % 4; }
     if (st.buildMode && ['ArrowLeft', 'ArrowRight'].includes(e.code) || (st.buildMode && /^Digit/.test(e.code))) st.blueprint = null;
     if (!st.buildMode && e.code === 'KeyZ') quickStack();
@@ -1509,6 +1512,7 @@ export function createGame(ctx) {
   }
   function onMouseDown(e) {
     if (st.dead || st.paused || st.uiOpen) return;
+    if (radial) return closeRadial(e.button === 0);
     if (e.button === 0) { if (st.buildMode) placePiece(); else if (weapon().ranged) shootArrow(P.draw); else { swing(); const w = weapon(); P.work = (w.chop > 1 || w.mine) && !enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7) ? aimResource() : null; } }
     if (e.button === 2 && !st.buildMode) { P.blocking = true; P.blockStart = performance.now() / 1000; if (!st.tips.has('block')) tip('block'); }
   }
@@ -1519,7 +1523,41 @@ export function createGame(ctx) {
   const HOUSE = ['floor', 'wall', 'door', 'window', 'roof', 'gable', 'stairs', 'pillar', 'beam']; // in the order a house is built; keys 1-9
   const RGROUP = { ...Object.fromEntries(HOUSE.map(k => [k, 'Дім'])), spire: 'Декор', halfwall: 'Оборона', fence: 'Оборона', table: 'Декор', stool: 'Декор', garden: 'Декор' };
   const rgroup = p => RGROUP[p.id] || (p.cat === 'Ремесло' ? 'Побут' : p.cat), GROUPS = ['Дім', 'Побут', 'Оборона', 'Декор', 'Камінь'];
+  // ---------- radial build menu: groups on the inner ring, their pieces and ready houses on the outer one ----------
+  const YARDS = new Set(['greathall', 'tower', 'barn', 'palisade', 'mill', 'church', 'fort', 'jarl', 'keep', 'castle']); // two groups, so no ring is crowded
+  const ringOf = p => p.prefab ? YARDS.has(p.id) ? 'Великі' : 'Готові хати' : rgroup(p), RING = ['Дім', 'Готові хати', 'Великі', 'Побут', 'Оборона', 'Декор', 'Камінь'];
+  const ringLast = {}; let radial = null, thumbsReady = false;
+  const ringData = () => { const all = PIECES.filter(p => !p.hidden && (!p.req || st.bosses.has(p.req))), cats = RING.filter(c => all.some(p => ringOf(p) === c)); return { cats, items: c => all.filter(p => ringOf(p) === c).sort((a, b) => HOUSE.indexOf(a.id) - HOUSE.indexOf(b.id)) }; };
+  function warmThumbs() { // draw the pictures one at a time beforehand, so the ring opens without a hitch
+    if (thumbsReady) return; thumbsReady = true; const l = PIECES.filter(p => !p.hidden && (!p.req || st.bosses.has(p.req)));
+    const next = () => { const p = l.shift(); if (p) { pieceThumb(p.id); setTimeout(next, 30); } }; setTimeout(next, 200);
+  }
+  function openRadial() {
+    const { cats } = ringData(), cur = PIECES.find(p => p.id === (st.blueprint || availablePieces()[st.pieceIdx]?.id));
+    radial = { x: 0, y: 0, ci: Math.max(0, cur ? cats.indexOf(ringOf(cur)) : 0), ii: -1 }; radial.ci0 = radial.ci; drawRadial(); AU.sfx('ui');
+  }
+  function drawRadial() {
+    const { cats, items } = ringData();
+    UI.radial({ cats, ci: radial.ci, ii: radial.ii, cursor: [radial.x, radial.y], stock, items: items(cats[radial.ci]).map(p => ({ n: p.n, size: p.size, d: p.d, img: pieceThumb(p.id), cost: p.cost, ok: canPay(p.cost) })) });
+  }
+  function sector(ang, n, cur) { // sticky: changes only when the pointer is well inside the next sector
+    const w = Math.PI * 2 / n, i = Math.round(ang / w) % n; if (cur < 0 || cur >= n || i === cur) return i;
+    let d = Math.abs(ang - i * w); d = Math.min(d, Math.PI * 2 - d); return d < w * .38 ? i : cur;
+  }
+  function radialMove(dx, dy) {
+    const R = 250, k = .8 * settings.sens; radial.x += dx * k; radial.y += dy * k;
+    const d = Math.hypot(radial.x, radial.y); if (d > R) { radial.x *= R / d; radial.y *= R / d; }
+    const r = Math.min(d, R), ang = (Math.atan2(radial.x, -radial.y) + Math.PI * 2) % (Math.PI * 2), { cats, items } = ringData(), was = radial.ci * 100 + radial.ii;
+    if (r < 45) radial.ii = -1; else if (r < 150) { radial.ci = sector(ang, cats.length, radial.ci); radial.ii = -1; } else radial.ii = sector(ang, items(cats[radial.ci]).length, radial.ii);
+    if (was !== radial.ci * 100 + radial.ii) AU.sfx('ui'); drawRadial();
+  }
+  function closeRadial(apply) {
+    if (!radial) return; const { cats, items } = ringData(), c = cats[radial.ci], l = items(c);
+    const p = !apply ? null : radial.ii >= 0 ? l[radial.ii] : radial.ci !== radial.ci0 ? l.find(q => q.id === ringLast[c]) || l[0] : null; // letting go on a group takes what was used there last
+    radial = null; UI.radial(null); if (p) { ringLast[c] = p.id; selectBlueprint(p.id); }
+  }
   function onMouseMove(e) {
+    if (radial) return radialMove(e.movementX, e.movementY);
     cam.yaw -= e.movementX * .0024 * settings.sens;
     cam.pitch = clamp(cam.pitch + e.movementY * .0024 * settings.sens, -.45, 1.3);
   }
@@ -1680,7 +1718,7 @@ export function createGame(ctx) {
   const nearestSite = kind => { let b = null, bd = 1e9; for (const sv of sites) if (sv.kind === kind && sv.tier === 1) { const d = Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z); if (d < bd) { bd = d; b = sv; } } return b; };
   const QUESTS = [
     { t: 'Озбройся', how: 'Гілки й камінці лежать у траві (E). Постав верстак (B) і зроби на ньому сокиру (Tab).', done: () => st.owned.has('axe'), reward: { cooked: 2 } },
-    { t: 'Переживи першу ніч', how: 'Уночі приходять тіньові вовки. Потрібні дах, вогонь і ліжко. V — готова хатина.', done: () => piecesOf('bed').length && piecesOf('fire').length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
+    { t: 'Переживи першу ніч', how: 'Уночі приходять тіньові вовки. Потрібні дах, вогонь і ліжко. Готова хатина: B, далі тримай Q.', done: () => piecesOf('bed').length && piecesOf('fire').length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
     { t: 'Обчисти руїни ✦', how: 'Варта скарб не віддасть. Серед здобичі бувають чутки про вівтарі.', target: () => nearestSite('ruin'), done: () => st.flags.ruin, reward: { coin: 20 } },
     { t: 'Спустися в курган ⛬', how: 'Поїж і візьми зілля. Унизу чекає Страж.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest, reward: { potion_heal: 2 } },
     { t: 'Вистеж вівтар Вепра', how: 'Підкажуть чутки з руїн і торговець.', target: () => rumorOf('b1'), done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
@@ -2795,7 +2833,6 @@ export function createGame(ctx) {
     if (weapon().ranged && !st.dead && !st.buildMode && has(arrowKind())) { if (P.swingT <= 0) P.draw = Math.min(DRAW, (P.draw || 0) + dt); } else P.draw = 0;
     // one click on a tree or a rock: the hero works on until it is done, he moves or a foe comes
     if (P.work) { if (moving || st.dead || st.buildMode || !P.work.alive || P.rollT > 0 || enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7)) P.work = null; else if (P.swingT <= 0 && P.st > 14) { if (aimResource() === P.work) swing(); else P.work = null; } }
-    if ((P.pickT = (P.pickT || 0) - dt) <= 0) { P.pickT = .25; autoPickup(); }
 
     // ----- survival -----
     for (const fd of st.foods) fd.left -= dt;
@@ -3091,8 +3128,8 @@ export function createGame(ctx) {
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     spawnEnemy, heroPower, foeStrength, raidPlan, dailyText: DAILY_TXT, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
-    releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; }, world, explored: () => st.explored,
-    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, buildGroups: GROUPS, pieceThumb, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
+    releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
+    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
     _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,

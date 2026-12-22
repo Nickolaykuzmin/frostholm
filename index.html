@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Frostholm</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<link href="./vendor/fonts/fonts.css" rel="stylesheet">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 <style>
 :root { --glass: rgba(14, 18, 26, .58); --line: rgba(255, 255, 255, .12); --gold: #ffd27a; --txt: #eef1f5; --dim: #9aa6b5; --r: 14px; }
 * { box-sizing: border-box; }
@@ -38,7 +37,7 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 .chname { margin: 10px 0; display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; } .chname input { flex: 1; min-width: 140px; }
 .upb { margin-left: auto; padding: 3px 9px; font-size: 11px; } .lvl { color: var(--gold); } .maxl { margin-left: auto; color: var(--gold); font-style: normal; font-size: 10px; }
 .achs { display: flex; flex-wrap: wrap; gap: 5px; } .ach { font-size: 11px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.04); color: var(--dim); } .ach.done { background: rgba(255,210,122,.18); color: var(--gold); }
-#blue .inner, #trade .inner { width: min(1100px, 94vw); } #trade h2 { margin: 0 0 4px; color: var(--gold); } #blue h2 { margin: 0 0 4px; color: var(--gold); }
+#trade .inner { width: min(1100px, 94vw); } #trade h2 { margin: 0 0 4px; color: var(--gold); }
 .bpgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; }
 .bp { padding: 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); cursor: pointer; transition: .15s; display: flex; flex-direction: column; gap: 4px; }
 .bp:hover { border-color: var(--gold); background: rgba(255,210,122,.1); transform: translateY(-2px); } .bp.can { border-color: rgba(143,227,154,.45); }
@@ -123,7 +122,7 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #buildbar { display: none; position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: max-content; max-width: min(92vw, 680px); padding: 10px 14px; }
 .btabs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-bottom: 8px; }
 .btabs > * { padding: 4px 12px; border: 1px solid transparent; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--dim); font: 600 12px Inter; } .btabs b { color: var(--gold); }
-.btabs .sel { background: rgba(255,210,122,.2); border-color: var(--gold); color: var(--gold); } #blue .btabs, #trade .btabs { justify-content: flex-start; margin: 10px 0; } #blue .btabs button, #trade .btabs button { padding: 7px 14px; font-size: 13px; cursor: pointer; }
+.btabs .sel { background: rgba(255,210,122,.2); border-color: var(--gold); color: var(--gold); } #trade .btabs { justify-content: flex-start; margin: 10px 0; } #trade .btabs button { padding: 7px 14px; font-size: 13px; cursor: pointer; }
 .bcards { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .bcard { position: relative; width: 76px; padding: 4px 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05); text-align: center; font-size: 11px; line-height: 1.15; }
 .bcard img { display: block; width: 46px; height: 46px; margin: 0 auto 2px; } .bcard b { position: absolute; left: 6px; top: 3px; font-size: 10px; color: var(--dim); }
@@ -251,6 +250,14 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 .binfo { justify-content: center; margin-top: 8px; gap: 10px; min-height: 24px; } .binfo .chip { margin: 0; }
 .bkeys { margin-top: 6px; } .bkeys b { margin-right: 5px; }
 #hotbar .a-poison { color: #9cff3a; } #hotbar .a-frost { color: #9fe8ff; }
+#radial { display: none; position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 24; pointer-events: none; } @media (max-height: 640px) { #radial { zoom: .82; } }
+#radial > div { position: absolute; } #radial > div:not(.rcur) { transform: translate(-50%, -50%); }
+#radial .rdisc { width: 590px; height: 590px; border-radius: 50%; background: radial-gradient(circle, rgba(10, 14, 20, .82) 0 25%, rgba(10, 14, 20, .7) 25.4% 51%, rgba(10, 14, 20, .55) 51.4%); }
+#radial .rcat { padding: 6px 11px; border-radius: 999px; font: 600 13px Inter; white-space: nowrap; color: #cfd8e3; } #radial .rcat.sel { background: var(--gold); color: #1a1206; }
+#radial .ritem { width: 68px; height: 68px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, .06); } #radial .ritem img { width: 60px; height: 60px; object-fit: contain; }
+#radial .ritem.no { opacity: .38; } #radial .ritem.sel { opacity: 1; background: rgba(255, 210, 122, .3); box-shadow: 0 0 0 2px var(--gold); transform: translate(-50%, -50%) scale(1.18) !important; z-index: 1; }
+#radial .rmid { width: 128px; text-align: center; font-size: 14px; line-height: 1.25; } #radial .rmid span:not(.chip):not(.ico):not(.emo) { display: block; color: var(--dim); font-size: 11px; } #radial .rcost { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 4px; } #radial .rcost .chip { font-size: 11px; padding: 1px 6px 1px 2px; }
+#radial .rcur { left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #000; }
 /* bag on the left, one thing at a time on the right */
 #inv .inner { width: min(980px, 94vw); height: min(680px, 86vh); padding: 14px; gap: 12px; } #inv .col { border: 0; background: none; } #inv .col.bag { flex: 0 0 320px; } #inv .col.wide { flex: 1; background: rgba(0, 0, 0, .18); }
 #inv .slots { grid-template-columns: repeat(5, 1fr); margin-bottom: 14px; } #inv .slotb { height: 54px; } #inv .slotb small { display: none; }
@@ -264,9 +271,6 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 #inv .col.wide { position: relative; padding-top: 8px; } #inv .close2 { position: absolute; right: 12px; top: 8px; z-index: 2; padding: 5px 10px; background: none; border-color: transparent; }
 #inv .recipes h3 { border: 0; margin: 8px 0 2px; font: 600 14px Inter; letter-spacing: 0; }
 .bcard.more { display: grid; place-items: center; font-weight: 600; color: var(--gold); } .bcard.more b { color: var(--gold); }
-#blue .inner { width: min(1040px, 94vw); height: 84vh; } #blue h3 { margin: 20px 0 8px; font: 600 15px Inter; letter-spacing: 0; } #blue .bpgrid { margin-top: 0; }
-#blue .bpgrid.small { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; } #blue .bp { border-color: transparent; padding: 10px; } #blue .bp.can { background: rgba(143, 227, 154, .09); } #blue .bp:hover { background: rgba(255, 210, 122, .14); }
-#blue .bp.small { align-items: center; text-align: center; font-size: 12px; } #blue .bp.small .bpi3 { height: 62px; } #blue .bp.small .bpc2 { justify-content: center; gap: 3px; } #blue .bp.small .chip { font-size: 11px; padding: 1px 5px 1px 2px; }
 @media (max-width: 820px) { #inv .col.bag { flex: none; } .rec .chips { flex-wrap: wrap; } }
 </style>
 </head>
@@ -305,7 +309,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 <div id="inv" class="panel"><div class="inner glass"></div></div>
 <div id="chest" class="panel"><div class="inner glass"></div></div>
 <div id="char" class="panel"><div class="inner glass"></div></div>
-<div id="blue" class="panel"><div class="inner glass"></div></div>
+<div id="radial"></div>
 <div id="trade" class="panel"><div class="inner glass"></div></div>
 <div id="portals" class="panel"><div class="inner glass"></div></div>
 <div id="bigmap" class="panel"><canvas></canvas><div class="mzbar glass"><button data-mz="in" title="Наблизити">＋</button><span id="mzoom">1×</span><button data-mz="out" title="Віддалити">－</button><button data-mz="me" title="До мене">⌖</button><button data-mz="all" title="Весь світ">🌍</button><button data-mz="leg" title="Легенда">ℹ️</button></div><div class="mleg glass"><b>Легенда</b><div>🏠 дім · 🛏️ ліжко · 📦 скриня · 🔥 вогнище</div><div>◆ вівтар боса · ✦ руїни · ⛬ курган · ✔ зачищено</div><div>⚰️ твої речі · 📍 твоя мітка</div><div><i style="background:#e8935a"></i> мідь <i style="background:#9a6a4a"></i> залізо <i style="background:#eef2f7"></i> срібло <i style="background:#b07ae0"></i> обсидіан <i style="background:#9fe8ff"></i> кристали</div><div class="dim">Колесо миші або два пальці на трекпаді — наблизити/віддалити. Тягни карту, щоб рухати. Клацни — поставити мітку 📍 (ще раз поруч — зняти). Кнопка ⌖ — до тебе. На міні-карті: клавіші − та = змінюють масштаб.</div></div><div class="mhint">M / Esc — закрити</div></div>
@@ -330,7 +334,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
     <tr><td>E / F / C / X</td><td>дія / поїсти / випити цілюще зілля / кинути бомбу</td></tr>
     <tr><td>1–9</td><td>зброя; ще раз на луку — інші стріли</td></tr>
     <tr><td>Tab</td><td>сумка, ремесло, спорядження</td></tr>
-    <tr><td>B / V</td><td>будувати / усі деталі й готові будинки</td></tr>
+    <tr><td>B</td><td>будувати; тримай Q — коло з усіма деталями й готовими хатами</td></tr>
     <tr><td>у будівництві</td><td>1–9 деталь, R поворот, Z скасувати, X прибрати, Shift+X знести все, T і Shift+T ремонт</td></tr>
     <tr><td>M / K</td><td>карта / герой, навички й виклики дня</td></tr>
     <tr><td>G / L</td><td>руна боса / ліхтар</td></tr>

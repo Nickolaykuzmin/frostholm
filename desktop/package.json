@@ -1,0 +1,25 @@
+{
+  "name": "frostholm",
+  "productName": "Frostholm",
+  "version": "0.3.0",
+  "description": "Frostholm: виживання у північних землях",
+  "author": "Nick",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "mac": "electron-builder --mac",
+    "win": "electron-builder --win",
+    "all": "electron-builder --mac --win"
+  },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "io.github.nickolaykuzmin.frostholm",
+    "files": ["main.js", { "from": "..", "to": "game", "filter": ["index.html", "src/**/*", "vendor/**/*"] }],
+    "electronLanguages": ["en", "uk", "en-US"],
+    "mac": { "category": "public.app-category.adventure-games", "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "identity": "-", "hardenedRuntime": false },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "zip", "arch": ["x64"] }] },
+    "nsis": { "oneClick": true, "shortcutName": "Frostholm" },
+    "artifactName": "Frostholm-${version}-${os}-${arch}.${ext}"
+  }
+}

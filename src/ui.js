@@ -108,10 +108,22 @@ export function buildbar(d, aimInfo = '') {
   b.style.display = 'block';
   const { list, idx, cur, ok } = d, house = list.filter(p => d.group(p) === 'Дім'), extra = idx < 0 || idx >= house.length ? cur : null;
   const card = (p, sel, key) => `<div class="bcard${sel ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`;
-  const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, i + 1)).join('')}<div class="bcard more"><b>V</b><span>Більше</span></div></div>
+  const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, i + 1)).join('')}<div class="bcard more"><b>Q</b><span>Усе</span></div></div>
     <div class="binfo"><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
-    <div class="bkeys"><span><b>клік</b>поставити</span><span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
+    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>поставити</span><span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
+}
+
+// ---------- radial build menu ----------
+export function radial(d) {
+  const b = $('#radial'); $('#buildbar').style.visibility = d ? 'hidden' : '';
+  if (!d) { b.style.display = 'none'; b._h = null; return; }
+  b.style.display = 'block';
+  const pos = (i, n, r) => { const a = i / n * Math.PI * 2; return `left:${(Math.sin(a) * r).toFixed(1)}px;top:${(-Math.cos(a) * r).toFixed(1)}px`; }, cur = d.items[d.ii];
+  const h = `<div class="rdisc"></div>${d.cats.map((c, i) => `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 112)}">${c}</div>`).join('')}${d.items.map((it, i) => `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok ? '' : ' no'}" style="${pos(i, d.items.length, 238)}"><img src="${it.img}"></div>`).join('')}
+    <div class="rmid"><b>${cur ? cur.n : d.cats[d.ci]}</b>${cur?.size ? `<span>${cur.size}</span>` : ''}${cur ? `<div class="rcost">${costChips(cur.cost, d.stock)}</div>` : '<span>наведи й відпусти Q</span>'}</div>`;
+  if (b._h !== h) { b._h = h; b.innerHTML = h + '<div class="rcur"></div>'; }
+  b.lastChild.style.transform = `translate(${d.cursor[0] - 4}px,${d.cursor[1] - 4}px)`;
 }
 
 // ---------- HUD ----------
@@ -426,24 +438,6 @@ export function bindChar(close) {
   $('#char').addEventListener('click', e => {
     if (e.target.closest('.close')) return close();
     const t = e.target.closest('[data-tal]'); if (t) { G.spendTalent(t.dataset.tal); renderChar(); }
-  });
-}
-
-// ---------- blueprint catalog ----------
-export function renderBlueprints(PIECES) {
-  const st = G.st, open = p => !p.req || st.bosses.has(p.req);
-  const card = p => `<div class="bp${p.prefab ? '' : ' small'}${open(p) ? '' : ' locked'}${open(p) && G.canPay(p.cost) ? ' can' : ''}" data-bp="${p.id}" title="${(p.d || '').replace(/"/g, '')}"><img class="bpi3" data-th="${p.id}"><b>${p.n}</b><div class="bpc2">${open(p) ? costChips(p.cost, G.stock) : (p.req === 'b5' ? '🔒 після Змія' : '🔒 після Вепра')}</div></div>`;
-  const sec = (title, list) => { list = [...list].sort((a, b) => open(b) - open(a)); return list.length ? `<h3>${title}</h3><div class="bpgrid${list[0].prefab ? '' : ' small'}">${list.map(card).join('')}</div>` : ''; };
-  $('#blue .inner').innerHTML = `<button class="close">✕</button><h2>Будівництво</h2>${sec('Готові будинки — один клік', PIECES.filter(p => p.prefab))}${G.buildGroups.filter(c => c !== 'Дім').map(c => sec(c, PIECES.filter(p => !p.prefab && !p.hidden && G.rgroup(p) === c))).join('')}`;
-  // the pictures are drawn one per frame, so the window opens at once
-  const imgs = [...document.querySelectorAll('#blue [data-th]')];
-  const next = () => { const m = imgs.shift(); if (!m?.isConnected) return; m.src = G.pieceThumb(m.dataset.th); setTimeout(next, 0); };
-  next();
-}
-export function bindBlueprints(pick, close) {
-  $('#blue').addEventListener('click', e => {
-    if (e.target.closest('.close')) return close();
-    const c = e.target.closest('[data-bp]'); if (c && !c.classList.contains('locked')) pick(c.dataset.bp);
   });
 }
 
