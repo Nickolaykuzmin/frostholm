@@ -1,7 +1,7 @@
 // Procedural audio (Web Audio API, no files): adaptive Nordic-style music, sound effects, ambience.
 // Music reacts to mood (menu / day / night / combat / boss) and biome (each biome has its own key & timbre).
 
-let ctx = null, master, musicBus, sfxBus, ambBus, reverb, revSend, noiseBuf;
+let ctx = null, master, musicBus, sfxBus, ambBus, reverb, revMusic, revSend, noiseBuf;
 const vol = { music: .6, sfx: .8 };
 
 // ---------- setup ----------
@@ -10,17 +10,16 @@ export function start() {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC({ latencyHint: 'interactive' });
   // Out: gentle levelling, then a limiter, so a roar or thunder never jumps out in headphones. Rumble below hearing is cut.
-  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; lim.connect(ctx.destination);
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; const trim = ctx.createGain(); trim.gain.value = .5; lim.connect(trim); trim.connect(ctx.destination); // browsers add gain of their own to compressors: take it back
   const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 7000; air.gain.value = -2.5; air.connect(lim);
   const low = ctx.createBiquadFilter(); low.type = 'highpass'; low.frequency.value = 30; low.connect(air);
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 3; comp.attack.value = .008; comp.release.value = .22; comp.connect(low);
   watchOutput();
   master = ctx.createGain(); master.gain.value = .9; master.connect(comp);
-  reverb = ctx.createConvolver(); reverb.buffer = impulse(3.2, 2.6); revSend = ctx.createGain(); revSend.gain.value = .55;
-  revSend.connect(reverb); reverb.connect(master);
-  musicBus = ctx.createGain(); musicBus.gain.value = vol.music * .55; musicBus.connect(master);
-  sfxBus = ctx.createGain(); sfxBus.gain.value = vol.sfx; sfxBus.connect(master);
-  ambBus = ctx.createGain(); ambBus.gain.value = vol.sfx * .7; ambBus.connect(master);
+  reverb = ctx.createConvolver(); reverb.buffer = impulse(3.2, 2.6); revSend = ctx.createGain(); 
+  revMusic = ctx.createGain(); revSend.connect(reverb); revMusic.connect(reverb); reverb.connect(master); // echoes obey the sliders too: revMusic the music one, revSend the sounds one
+  musicBus = ctx.createGain(); musicBus.connect(master); sfxBus = ctx.createGain(); sfxBus.connect(master); ambBus = ctx.createGain(); ambBus.connect(master);
+  for (const [bus, v] of levels()) bus.gain.value = v;
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   initMusic(); initAmbience();
@@ -35,12 +34,11 @@ function watchOutput() {
   for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, wake, { passive: true });
 }
 const side = (p, dest) => { const s = ctx.createStereoPanner(); s.pan.value = p; s.connect(dest); return s; };
+// the ear hears loudness as a curve, so the lower half of a slider is really quiet and 0 is silence
+const levels = () => { const m = vol.music ** 1.7, s = vol.sfx ** 1.7; return [[musicBus, m * .6], [revMusic, m * .33], [sfxBus, s], [ambBus, s * .7], [revSend, s * .5]]; };
 export function setVolume(music, sfx) {
-  vol.music = music; vol.sfx = sfx;
-  if (!ctx) return;
-  musicBus.gain.setTargetAtTime(music * .55, ctx.currentTime, .1);
-  sfxBus.gain.setTargetAtTime(sfx, ctx.currentTime, .1);
-  ambBus.gain.setTargetAtTime(sfx * .7, ctx.currentTime, .1);
+  vol.music = music; vol.sfx = sfx; if (!ctx) return;
+  for (const [bus, v] of levels()) { bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setTargetAtTime(v, ctx.currentTime, .08); }
 }
 function impulse(sec, decay) {
   const n = ctx.sampleRate * sec, b = ctx.createBuffer(2, n, ctx.sampleRate);
@@ -75,7 +73,7 @@ const MOODS = {
 };
 const M = { mood: 'menu', biome: 0, next: 0, beat: 0, bar: 0, melDeg: 7, cur: { ...MOODS.menu }, drone: null };
 function initMusic() {
-  const out = gain(1, musicBus); const send = gain(.6, revSend);
+  const out = gain(1, musicBus); const send = gain(.6, revMusic);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 2;
   const dg = ctx.createGain(); dg.gain.value = 0; lp.connect(dg); dg.connect(out); dg.connect(send);
   const oscs = [0, 7, 12].map((iv, i) => { const o = ctx.createOscillator(); o.type = i === 2 ? 'triangle' : 'sawtooth'; o.detune.value = (i - 1) * 6; o.connect(lp); o.start(); return { o, iv }; });
