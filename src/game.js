@@ -3182,13 +3182,14 @@ export function createGame(ctx) {
     camera.lookAt(camTgt);
     U.uPlayer.value.copy(P.pos);
     const indoor = !D && builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z);
-    lampK += ((indoor ? 1 : isNight() && !D ? .35 : 0) - lampK) * Math.min(1, dt * 3);
+    lampK += ((st.buildMode && sunElev < .16 && !D ? 2.6 : indoor ? 1 : isNight() && !D ? .35 : 0) - lampK) * Math.min(1, dt * 3);
     const lit = !!st.equip.light && !st.dead; // the hand lantern: brighter, wider and in front of the hero
-    lamp.distance = lit ? 24 : 9; lamp.decay = lit ? 1.15 : 1.6; lamp.intensity = lit ? 12 * (.94 + Math.sin(clock * 13) * .04 + Math.sin(clock * 29) * .02) : lampK * 9;
+    lamp.distance = lit ? 24 : st.buildMode ? 26 : 9; lamp.decay = lit ? 1.15 : 1.6; lamp.intensity = lit ? 12 * (.94 + Math.sin(clock * 13) * .04 + Math.sin(clock * 29) * .02) : lampK * 9;
     if (lit) { // ahead of the hero, unless that is inside a barrow wall
       const lx = P.pos.x + Math.sin(P.facing) * 1.5 - Math.cos(P.facing) * .5, lz = P.pos.z + Math.cos(P.facing) * 1.5 + Math.sin(P.facing) * .5, bad = D && D.blocked(lx, lz, .3);
       lamp.position.set(bad ? P.pos.x : lx, P.pos.y + (bad ? 3.2 : 2.6), bad ? P.pos.z : lz);
     }
+    else if (st.buildMode && !D) lamp.position.set(P.pos.x, P.pos.y + 5, P.pos.z); // work light: high above, so the whole room is lit
     else lamp.position.set(P.pos.x, P.pos.y + 2.1, P.pos.z);
     grassRef.mesh.userData.uniforms.uCenter.value.set(P.pos.x, P.pos.z);
     updateEnv(dt);

@@ -721,6 +721,7 @@ export function createBuilder(ctx) {
   }
   function touching(a, b) { const e = .06; return a.box.min.x <= b.box.max.x + e && a.box.max.x >= b.box.min.x - e && a.box.min.y <= b.box.max.y + e && a.box.max.y >= b.box.min.y - e && a.box.min.z <= b.box.max.z + e && a.box.max.z >= b.box.min.z - e; }
   function loss(p, q) { // support lost when p is held by q
+    if (p.id === 'roof' || p.id === 'gable') return q.id === 'roof' || q.id === 'gable' ? .04 : .06; // rafters carry each other: a wide roof must not cave in
     const st = STABILITY[PIECES.find(d => d.id === p.id).mat];
     return q.box.max.y <= p.box.min.y + .15 ? st.v : st.h;
   }
@@ -885,6 +886,7 @@ export function createBuilder(ctx) {
     return best;
   }
   // A gable roof over all the walls of one storey: slopes from both long sides, closed ends, a flat ridge when the width is odd.
+  let roofMemo = null;
   function roofPlan(a) {
     const no = why => ({ id: 'autoroof', x: a.point.x, y: a.point.y, z: a.point.z, rot: 0, parts: [], cost: {}, why });
     const isWall = p => WALLS.has(p.id), dist = p => Math.hypot(p.x - a.point.x, p.z - a.point.z) + Math.abs(p.top - a.point.y) * .5;
@@ -892,16 +894,18 @@ export function createBuilder(ctx) {
     if (!w0) for (const p of pieces) if (isWall(p)) { const d = dist(p); if (d < bd) { bd = d; w0 = p; } }
     if (!w0) return no('Наведи на стіну хати');
     for (let up = true; up;) { up = false; for (const p of pieces) if (isWall(p) && Math.abs(p.y - w0.top) < .6 && Math.abs(p.x - w0.x) < 2.1 && Math.abs(p.z - w0.z) < 2.1) { w0 = p; up = true; break; } } // the top storey
+    if (roofMemo && roofMemo.w0 === w0 && roofMemo.n === pieces.length && performance.now() - roofMemo.t < 400) return roofMemo.pl; // the same house as a moment ago
     const set = new Set([w0]), q = [w0];
     while (q.length) { const c = q.pop(); for (const p of pieces) if (isWall(p) && !set.has(p) && Math.abs(p.top - w0.top) < .7 && Math.abs(p.x - c.x) < 2.1 && Math.abs(p.z - c.z) < 2.1) { set.add(p); q.push(p); } }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y = 1e9;
     for (const p of set) { const along = Math.round(p.rot / (Math.PI / 2)) & 1; x0 = Math.min(x0, p.x - (along ? 0 : 1)); x1 = Math.max(x1, p.x + (along ? 0 : 1)); z0 = Math.min(z0, p.z - (along ? 1 : 0)); z1 = Math.max(z1, p.z + (along ? 1 : 0)); y = Math.min(y, p.top); }
     let W = Math.round((x1 - x0) / 2), L = Math.round((z1 - z0) / 2); if (!W || !L) return no('Спершу обведи хату стінами з усіх боків');
     const turned = W > L; if (turned) [W, L] = [L, W];
-    if (W > 5 || L > 10) return no('Завелика хата: дах кладеться до 10×20 м');
-    const P = [], h = W >> 1, X = i => (i - (W - 1) / 2) * 2;
-    for (let j = 0; j < L; j++) { const z = (j - (L - 1) / 2) * 2; for (let k = 0; k < h; k++) P.push(['roof', X(k), z, k * 2, 3], ['roof', X(W - 1 - k), z, k * 2, 1]); if (W % 2) P.push(['floor', X(h), z, h * 2, 0]); }
-    for (const z of [-L, L]) { for (let k = 0; k < h; k++) for (const [x, r] of [[X(k), 0], [X(W - 1 - k), 2]]) { for (let j = 0; j < k; j++) P.push(['wall', x, z, j * 2, 0]); P.push(['gable', x, z, k * 2, r]); } if (W % 2) for (let j = 0; j < h; j++) P.push([j === h - 1 ? 'window' : 'wall', X(h), z, j * 2, 0]); }
+    if (W > 10 || L > 20) return no(`Завелика хата (${W * 2}×${L * 2} м): дах кладеться до 20×40 м`);
+    const P = [], h = Math.min(4, W >> 1), flat = W - h * 2, // very wide halls get a flat ridge instead of a mountain
+      X = i => (i - (W - 1) / 2) * 2;
+    for (let j = 0; j < L; j++) { const z = (j - (L - 1) / 2) * 2; for (let k = 0; k < h; k++) P.push(['roof', X(k), z, k * 2, 3], ['roof', X(W - 1 - k), z, k * 2, 1]); for (let i = 0; i < flat; i++) P.push(['floor', X(h + i), z, h * 2, 0]); }
+    for (const z of [-L, L]) { for (let k = 0; k < h; k++) for (const [x, r] of [[X(k), 0], [X(W - 1 - k), 2]]) { for (let j = 0; j < k; j++) P.push(['wall', x, z, j * 2, 0]); P.push(['gable', x, z, k * 2, r]); } for (let i = 0; i < flat; i++) for (let j = 0; j < h; j++) P.push([j === h - 1 ? 'window' : 'wall', X(h + i), z, j * 2, 0]); }
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, near = (u, v) => Math.abs(u - v) < .1;
     const all = P.map(([id, x, z, up, r]) => ({ id, x: turned ? cx + z : cx + x, z: turned ? cz - x : cz + z, y: y + up, rot: ((r + (turned ? 1 : 0)) & 3) * Math.PI / 2 }));
     const drop = pieces.filter(p => (p.id === 'roof' || p.id === 'gable') && p.x > x0 - .1 && p.x < x1 + .1 && p.z > z0 - .1 && p.z < z1 + .1 && p.y > y - .7 && p.y < y + h * 2 + .7);
@@ -909,7 +913,8 @@ export function createBuilder(ctx) {
     const cost = {}, count = (id, s) => { const c = PIECES.find(d => d.id === id).cost; for (const k in c) cost[k] = (cost[k] || 0) + c[k] * s; };
     for (const q of parts) count(q.id, 1); for (const p of drop) count(p.id, -1); for (const k in cost) if (cost[k] <= 0) delete cost[k]; // the old slopes pay for a part of the new roof
     const same = drop.length && drop.length === parts.length && parts.every(q => drop.some(p => p.id === q.id && near(p.x, q.x) && near(p.y, q.y) && near(p.z, q.z)));
-    return { id: 'autoroof', x: cx, y, z: cz, rot: 0, parts: same ? [] : parts, drop, cost, why: same ? 'Дах уже стоїть' : null };
+    const pl = { id: 'autoroof', x: cx, y, z: cz, rot: 0, parts: same ? [] : parts, drop, cost, why: same ? 'Дах уже стоїть' : null };
+    roofMemo = { w0, n: pieces.length, t: performance.now(), pl }; return pl;
   }
   function plan(id, rotIdx, camera, player, auto = true) {
     if (id === 'autoroof') return roofPlan(aim(camera, player, 18, true));
@@ -1019,13 +1024,14 @@ export function createBuilder(ctx) {
     if (def.mat === 'prop' && !tmp.ground && !tmp.nb.length) return { ok: false, why: pl.id === 'trophy' ? 'Наведи на стіну' : 'Потрібна опора' };
     return { ok: true, sup };
   }
+  const thinOk = ghostOk.clone(), thinBad = ghostBad.clone(); thinOk.opacity = thinBad.opacity = .16; // you often stand under it: the room must stay visible
   const many = new THREE.Group(); scene.add(many); let manyKey = '';
   function showGhost(pl, ok) {
     if (lastGhost) lastGhost.visible = false;
     many.visible = !!pl?.parts?.length;
     if (many.visible) { // a whole roof: all of its parts as one ghost, made again only when something changes
       const key = ok + pl.parts.map(q => q.id + [q.x, q.y, q.z, q.rot].map(v => v.toFixed(1))).join(';');
-      if (key !== manyKey) { manyKey = key; many.clear(); for (const q of pl.parts) { const g = makePieceMesh(q.id, ok ? ghostOk : ghostBad); g.position.set(q.x, q.y, q.z); g.rotation.y = q.rot; many.add(g); } }
+      if (key !== manyKey) { manyKey = key; many.clear(); for (const q of pl.parts) { const g = makePieceMesh(q.id, ok ? thinOk : thinBad); g.position.set(q.x, q.y, q.z); g.rotation.y = q.rot; many.add(g); } }
       lastGhost = null; return;
     }
     if (!pl || pl.parts) { lastGhost = null; return; }
