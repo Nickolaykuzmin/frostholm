@@ -46,7 +46,7 @@ if (params.get('join')) {
     const id = 'coop' + hello.seed;
     slot = loadSlot(id) || { v: 2, id, name: `🤝 Світ гравця ${hello.hostName}`, seed: hello.seed, diff: hello.diff, dayLen: hello.dayLen, created: Date.now(), playTime: 0, fresh: true };
     if (hello.prog) Object.assign(slot, hello.prog, { fresh: false }); // character progress kept in the host's world
-    if (hello.world) Object.assign(slot, { removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests, boats: hello.world.boats || [] }); // host world state
+    if (hello.world) Object.assign(slot, { ground: hello.world.ground || [], removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests, boats: hello.world.boats || [] }); // host world state
     if (hello.yourName) hello.renamed = hello.yourName !== (settings.playerName || 'Друг');
     Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx, join: code }); saveSlot(slot); mode = 'play';
   } catch (e) { alert('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }

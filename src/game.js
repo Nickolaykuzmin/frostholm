@@ -281,7 +281,7 @@ export function createGame(ctx) {
       if (p.items) { const d = diffItems(p._ci || {}, p.items); if (d) { NW.send({ t: 'cd', u: p.uid, d }); p._ci = { ...p.items }; } } }
     for (const id in st.chests) { const d = diffItems(chestSh[id] || {}, st.chests[id]); if (d) { NW.send({ t: 'cd', id, d }); chestSh[id] = { ...st.chests[id] }; } }
   }
-  function worldSnapshot() { return { removed: [...removed], builds: builder.serialize(), chests: st.chests, boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
+  function worldSnapshot() { return { ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
   function syncChestVisual(id, open) {
     const obj = sites.find(sv => sv.id === id)?.g.userData.chest || D?.chests.find(c => c.id === id)?.obj;
     if (open) openChestAnim(obj);
@@ -291,6 +291,7 @@ export function createGame(ctx) {
   function resync(w) {
     NW.applying = true;
     try {
+      if (w.ground?.length) shapeGround(w.ground, true);
       const theirs = new Set(w.removed || []);
       for (const id of theirs) { const r = world.resources[id]; if (r?.alive) world.hideRes(r); removed.add(id); }
       const keep = new Map((w.builds || []).map(b => [b.u, b]));
@@ -323,6 +324,7 @@ export function createGame(ctx) {
       switch (m.t) {
         // world ops (everyone)
         case 'res': { const r = world.resources[m.id]; if (r?.alive) { world.hideRes(r); if (m.f && !D) treeFalls(r, new V3(m.f[0], 0, m.f[1])); } else if (r && NW.role === 'host') claimed.add(from + 'r' + m.id); removed.add(m.id); break; }
+        case 'gnd': shapeGround(m.e, true); NW.needSolve = true; break;
         case 'bush': { const r = world.resources[m.id]; if (!r) break; if (!m.full && !r.full && NW.role === 'host') claimed.add(from + 'b' + m.id); world.setBush(r, m.full); if (!m.full) { r.regrow = 240; emptyBushes.add(r); } else emptyBushes.delete(r); break; }
         case 'pc+': { const q = m.p; if (pieceByUid(q.u)) break; const ex = { uid: q.u, open: !!q.o }; if (q.c) ex.items = q.c; if (q.h != null) ex.hp = q.h; if (q.cr) ex.crop = q.cr; if (q.lb) ex.label = q.lb; const p = NW.B.add(q.id, q.x, q.y, q.z, q.rot, ex); prime(p); NW.needSolve = true; break; }
         case 'pc-': { for (const u of m.us) { const p = pieceByUid(u); if (p) NW.B.remove(p); } NW.needSolve = true; break; }
@@ -433,6 +435,14 @@ export function createGame(ctx) {
   { const at = st.spawn || { x: 0, z: 0 }; for (const gr of st.graves) if (Math.abs(gr.x) > 2500) { gr.x = at.x + 1.5; gr.z = at.z + 1.5; } } // graves once left at a barrow's inner coordinates, far outside the world
   const rebuildGraves = () => { graveObjs.forEach(g => scene.remove(g)); graveObjs.length = 0; for (const gr of st.graves) { const g = makeGrave(); g.position.set(gr.x, world.groundY(gr.x, gr.z), gr.z); scene.add(g); graveObjs.push(g); } };
   rebuildGraves();
+  // ground made flat for building: vertex -> height, kept in the save and shared in co-op
+  const ground = new Map(slot.ground || []);
+  world.keepOff.push(...sites.map(q => ({ x: q.x, z: q.z, r: 15 })));
+  if (ground.size) world.setGround([...ground]);
+  function shapeGround(edits, fromNet) {
+    if (!edits?.length) return null; const old = world.setGround(edits); for (const [i, h] of edits) ground.set(i, h);
+    if (!fromNet && NW.role && !NW.applying) NW.send({ t: 'gnd', e: edits }); return old;
+  }
   if (slot.builds) builder.load(slot.builds);
   if (slot.removed) for (const id of slot.removed) { const r = world.resources[id]; if (r && r.alive) world.hideRes(r); }
   const removed = new Set(slot.removed || []);
@@ -902,6 +912,8 @@ export function createGame(ctx) {
     return false;
   }
 
+  // close attacks need about the same height: a wolf cannot bite somebody standing on a platform above it
+  const level = (e, T) => Math.abs(T.pos.y - e.g.position.y) < 1 + e.size * .6;
   const strikers = (T, me) => { let n = 0; for (const q of enemies) if (q !== me && q.atk && !q.bossDef && !q.tame && (q.atk.k === 'melee' || q.atk.k === 'slam') && Math.hypot(q.g.position.x - T.pos.x, q.g.position.z - T.pos.z) < 5) n++; return n; };
   // Barrows: the way through the rooms. dist = steps to the target's cell, worked out again when it changes cell.
   const flow = new Map();
@@ -934,7 +946,7 @@ export function createGame(ctx) {
   function updateZones(dt) {
     for (let i = zones.length - 1; i >= 0; i--) {
       const q = zones[i]; q.life -= dt; q.tick -= dt;
-      if (q.tick <= 0) { q.tick = .6; inArea(q.x, q.z, q.r, T => hurtT(T, q.dmg, null, { slow: q.k === 'slow', poison: q.k === 'poison', fire: q.k === 'fire' })); }
+      if (q.tick <= 0) { q.tick = .6; inArea(q.x, q.z, q.r, T => Math.abs(T.pos.y - gY(q.x, q.z)) < 2 && hurtT(T, q.dmg, null, { slow: q.k === 'slow', poison: q.k === 'poison', fire: q.k === 'fire' })); }
       if (q.life <= 0) zones.splice(i, 1);
     }
   }
@@ -951,7 +963,7 @@ export function createGame(ctx) {
       if (!e.bossDef && !e.tame && !e.trader && d > 150) { drop(e.g); enemies.splice(i, 1); continue; }
       if (d > 80 && !e.aggro && !e.bossDef && !e.tame && !e.raid && !e.champion && e.flash <= 0) continue; // optimisation: idle foes far away don't think
       if (e.dot) { e.dot.t -= dt; e.hp -= e.dot.dps * dt; e.dot.tick -= dt; if (e.dot.tick <= 0) { e.dot.tick = .5; burst(p.clone().add(new V3(0, e.size, 0)), e.dot.c, 3, 2, .4, true); } if (e.hp <= 0) { killEnemy(e); continue; } if (e.dot.t <= 0) e.dot = null; }
-      if (e.slowT > 0) e.slowT -= dt;
+      if (e.slowT > 0) e.slowT -= dt; if (e.shyT > 0) e.shyT -= dt;
       if (e.bossDef && d > 220) { UI.toast(def.n + ' повернувся до вівтаря'); drop(e.g); enemies.splice(i, 1); boss = null; UI.bossBar(null); for (const k in def.offer) give(k, def.offer[k], true); continue; }
       e.flash -= dt; e.hitT -= dt;
       for (const m of e.g.userData.mats) if (m.emissive) m.emissive.setHex(e.flash > 0 ? 0x662222 : 0);
@@ -969,7 +981,7 @@ export function createGame(ctx) {
         else {
           // notice the player (short "!" delay), but not while walking back home
           const sense = (night ? 24 : 17) * (T.blocking ? .8 : 1) * (Math.hypot(T.vel.x, T.vel.z) > 7 ? 1.25 : 1);
-          if (!e.aggro && def.beh === 'hostile' && !diff.passive && (!e.returning || d < 8) && d < sense) {
+          if (!e.aggro && def.beh === 'hostile' && !diff.passive && (!e.returning || d < 8) && !(e.shyT > 0 && !level(e, T)) && d < sense) {
             e.notice += dt;
             if (e.notice === dt) UI.floatText(p.clone().add(new V3(0, e.size * 2 + .6, 0)), '❗', '#ffd27a');
             if (e.notice > .7) { e.aggro = true; e.notice = 0; e.returning = false; if (def.shape === 'wolf' || def.shape === 'golem' || def.shape === 'biped') snd('growl', p, { pitch: def.shape === 'wolf' ? 1.3 : .8 / e.size }); }
@@ -983,7 +995,7 @@ export function createGame(ctx) {
           }
           if (e.aggro) {
             // raiders smash buildings that stand in their way
-            const smash = e.raid && !e.atk && d > 4 && builder.pieces.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.9 && Math.abs(q.y - p.y) < 2.5 && canSmash(q));
+            const smash = e.raid && !e.atk && (d > 4 || !level(e, T)) && builder.pieces.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.9 && Math.abs(q.y - p.y) < 2.5 && canSmash(q));
             const fire = !smash && def.fearFire && fires.find(f => Math.hypot(f.x - p.x, f.z - p.z) < 8);
             if (smash) { e.cd -= dt; atkK = Math.max(0, 1 - e.cd / .5); if (e.cd <= 0) { e.cd = 1.7; raidHit(smash, e.dmg * .9); } }
             else if (fire) { dir = new V3(p.x - fire.x, 0, p.z - fire.z).normalize(); sp = 2.5; }
@@ -992,14 +1004,14 @@ export function createGame(ctx) {
               if (e.atk.k === 'leap') {
                 const lt = e.atkT - e.atk.wind;
                 if (lt > 0 && lt < .45) { dir = e.atk.dir; sp = e.atk.dist / .45; e.hop = Math.sin(lt / .45 * Math.PI) * (1 + e.size * .4); }
-                if (lt >= .45 && !e.atk.hit) { e.atk.hit = true; e.hop = 0; burst(p.clone().add(new V3(0, .2, 0)), def.c1, 10, 4, .6); if (d < 1.9 + e.size * .6) hurtT(T, e.dmg * 1.25, p, { melee: true, enemy: e, poison: def.poison }); }
+                if (lt >= .45 && !e.atk.hit) { e.atk.hit = true; e.hop = 0; burst(p.clone().add(new V3(0, .2, 0)), def.c1, 10, 4, .6); if (d < 1.9 + e.size * .6 && level(e, T)) hurtT(T, e.dmg * 1.25, p, { melee: true, enemy: e, poison: def.poison }); }
                 if (lt > .85) { e.atk = null; e.hop = 0; e.cd = rand(1.4, 2.4); }
               }
-              else if (e.atk.k === 'charge') { if (e.atkT > .35) { dir = e.atk.dir; sp = def.speed * 2.3; if (!e.atk.hit && d < 1.4 + e.size * .5) { e.atk.hit = true; hurtT(T, e.dmg * 1.3, p, { melee: true, enemy: e }); } } if (e.atkT > 1.4) { e.atk = null; e.cd = rand(1.5, 2.5); } }
+              else if (e.atk.k === 'charge') { if (e.atkT > .35) { dir = e.atk.dir; sp = def.speed * 2.3; if (!e.atk.hit && d < 1.4 + e.size * .5 && level(e, T)) { e.atk.hit = true; hurtT(T, e.dmg * 1.3, p, { melee: true, enemy: e }); } } if (e.atkT > 1.4) { e.atk = null; e.cd = rand(1.5, 2.5); } }
               else if (!e.atk.done && e.atkT >= e.atk.wind) {
                 e.atk.done = true;
-                if (e.atk.k === 'melee' && d < 2 + e.size * .7) hurtT(T, e.dmg, p, { melee: true, enemy: e, poison: def.poison });
-                if (e.atk?.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, 3.2 * e.size / 2, T => hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
+                if (e.atk.k === 'melee' && d < 2 + e.size * .7 && level(e, T)) hurtT(T, e.dmg, p, { melee: true, enemy: e, poison: def.poison });
+                if (e.atk?.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, 3.2 * e.size / 2, T => level(e, T) && hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
                 if (e.atk?.k === 'ranged') shoot(p.clone().add(new V3(0, 1.2 * e.size, 0)).addScaledVector(toP, .8), T.pos.clone().add(new V3(0, 1, 0)).addScaledVector(T.vel, .3), { ...def.proj, dmg: e.dmg, arc: def.shape === 'golem', aoe: def.shape === 'golem' ? 2.2 : 0 });
               }
               if (e.atk && e.atk.k !== 'charge' && e.atk.k !== 'leap' && e.atkT > e.atk.wind + .35) { e.atk = null; e.cd = def.atk === 'slam' ? 2.6 : def.atk === 'ranged' ? rand(2, 3) : rand(1, 1.7); }
@@ -1009,6 +1021,9 @@ export function createGame(ctx) {
               if (def.atk === 'ranged') {
                 if (d < 7) { dir = toP.clone().negate(); sp = def.speed; } else if (d > 15) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z, 0, toP.x); sp = def.speed * .4; }
                 if (e.cd <= 0 && d < 20) e.atk = { k: 'ranged', wind: .55 }, e.atkT = 0;
+              } else if (d < 5 && !level(e, T)) { // out of reach: prowl around for a moment, then give up and leave
+                e.lostT = (e.lostT || 0) + dt; const side = e.nid % 2 ? 1 : -1; if (e.lostT < 2.5) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z * side - toP.x * .4, 0, toP.x * side - toP.z * .4).normalize(); sp = def.speed * .6; } // first it tries to get up there
+                if (e.lostT > 5 && !e.raid && !e.champion && !e.dungeon) { e.lostT = 0; e.aggro = false; e.returning = true; e.atk = null; e.shyT = 12; UI.floatText(p.clone().add(new V3(0, e.size * 2 + .6, 0)), '💤', '#9fd8ff'); }
               } else if (def.atk === 'charge' && d > 4 && d < 12 && e.cd <= 0) { e.atk = { k: 'charge', wind: .35, dir: toP.clone() }; e.atkT = 0; }
               else if (def.atk === 'leap' && d > 3.2 && d < 10 && e.cd <= 0) { e.atk = { k: 'leap', wind: .5, dir: toP.clone(), dist: d - 1 }; e.atkT = 0; telegraph(T.pos.x, T.pos.z, 1.8, .95); snd('growl', p, { pitch: 1.5 / e.size, vol: .5 }); }
               else if (d > reach) { dir = toP; sp = def.speed; }
@@ -1039,7 +1054,7 @@ export function createGame(ctx) {
       if (e.sea && gh > -1.5) { p.x = ox; p.z = oz; }
       if (D) { if (D.blocked(p.x, oz, .35 * e.size)) p.x = ox; if (D.blocked(p.x, p.z, .35 * e.size)) p.z = oz; }
       p.y = e.sea ? -.7 : Math.max(gY(p.x, p.z), e.bossDef || def.shape === 'blob' ? -1 : -10);
-      const sup = builder.supportY(p.x, p.z, p.y + 1.5, 1.2); if (sup > p.y) p.y = sup;
+      const sup = builder.supportY(p.x, p.z, Math.max(p.y, e.footY ?? p.y), e.bossDef ? 1.6 : .75); if (sup > p.y) p.y = sup; e.footY = p.y; // stairs and steps, but no jump onto a two-metre platform
       if (e.hop) p.y += e.hop;
       e.moved = Math.hypot(p.x - ox, p.z - oz); e.wanted = dir && sp ? sp * dt : 0;
       const face = e.aggro || e.bossDef ? Math.atan2(toP.x, toP.z) : dir ? Math.atan2(dir.x, dir.z) : e.g.rotation.y;
@@ -1113,7 +1128,7 @@ export function createGame(ctx) {
       const p = e.g.position, dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz);
       if (e.tame || e.trader) continue;
       const big = P.heavy || P.finisher;
-      if (d < wt.reach + e.size * .7 + (big ? .6 : 0) && ((dx * fw.x + dz * fw.z) / (d || 1) > wt.arc - (big ? .35 : 0) || d < 1.2 + e.size * .5 && dx * fw.x + dz * fw.z > 0) && Math.abs(p.y - P.pos.y) < 3 + e.size) {
+      if (d < wt.reach + e.size * .7 + (big ? .6 : 0) && ((dx * fw.x + dz * fw.z) / (d || 1) > wt.arc - (big ? .35 : 0) || d < 1.2 + e.size * .5 && dx * fw.x + dz * fw.z > 0) && Math.abs(p.y - P.pos.y) < 1.1 + e.size * .6 + (w.model === 'spear' ? .7 : 0)) { // the same rule for the hero; a spear reaches a little further down
         const dmg = w.dmg * wt.dmg * dmgMul() * (powerOn('p5') ? 1.5 : 1) * (.9 + Math.random() * .2) * (P.heavy ? 2.2 : P.finisher ? 1.5 : 1);
         damageEnemy(e, dmg, P.pos, { player: true, heavy: P.heavy, poise: wt.poise, kb: wt.kb }); any = true; skillXp('combat', P.heavy ? 1.5 : 1); applyFx(e, w, dmg); hitStop = P.heavy ? .12 : P.finisher ? .08 : .055; P.shake = Math.max(P.shake, P.heavy ? .18 : .07);
       }
@@ -1301,7 +1316,7 @@ export function createGame(ctx) {
   }
 
   // ---------- building glue ----------
-  function availablePieces() { return PIECES.filter(p => !p.prefab && !p.hidden && (!p.req || st.bosses.has(p.req))).sort((a, b) => GROUPS.indexOf(rgroup(a)) - GROUPS.indexOf(rgroup(b)) || HOUSE.indexOf(a.id) - HOUSE.indexOf(b.id)); }
+  function availablePieces() { return PIECES.filter(p => !p.prefab && !p.hidden && (!p.req || st.bosses.has(p.req))).sort((a, b) => GROUPS.indexOf(rgroup(a)) - GROUPS.indexOf(rgroup(b)) || houseOrd(a) - houseOrd(b)); }
   function selectBlueprint(id) {
     const def = PIECES.find(p => p.id === id); if (!def) return;
     if (def.req && !st.bosses.has(def.req)) return UI.toast('Відкриється після першого боса');
@@ -1316,12 +1331,13 @@ export function createGame(ctx) {
     const def = st.blueprint ? PIECES.find(p => p.id === st.blueprint) : list[st.pieceIdx];
     if (lastPiece !== def.id) { lastPiece = def.id; st.rotSet = false; }
     plan = builder.plan(def.id, st.rotIdx, camera, P, !st.rotSet);
+    if (plan?.parts) def.cost = plan.cost; // a roof costs what it is made of
     planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 40));
     builder.showGhost(plan, planOk.ok);
     const weak = !def.prefab && planOk.sup != null && planOk.sup < .35; // colours show only when strength is the problem
     if (weak !== builder.integrity) builder.setIntegrityView(weak);
     const aimP = builder.pieceAt(camera, P);
-    UI.buildbar({ list, idx: st.blueprint ? -1 : st.pieceIdx, cur: def, ok: planOk, group: rgroup, groups: GROUPS, thumb: pieceThumb, stock }, st.blueprint ? '' : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '');
+    UI.buildbar({ list, idx: st.blueprint ? -1 : st.pieceIdx, cur: def, ok: planOk, group: rgroup, nHouse: HOUSE.length, thumb: pieceThumb, stock }, st.blueprint ? '' : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '');
   }
   function undoBuild() {
     const u = undo.pop(); if (!u) return UI.toast('Немає що скасовувати');
@@ -1329,20 +1345,25 @@ export function createGame(ctx) {
     if (left.some(p => Object.keys(p.items || {}).length)) { undo.push(u); return UI.toast('У скрині лежать речі: спершу забери їх'); }
     if (left.length) for (const p of left) builder.remove(p);
     if (left.length === u.ps.length) for (const k in u.cost) give(k, u.cost[k], true); // broken meanwhile: nothing to give back
+    if (u.was) shapeGround(u.was); // the ground goes back too
     builder.collapse(); builder.solve(); AU.sfx('place', { pitch: .7 }); UI.toast(`↩ Скасовано: ${u.n}`, 'dim');
   }
   function lightBeacon() { if (st.flags.beacon) return; st.flags.beacon = true; UI.banner('🗼 Маяк Ейра горить', 'Біля вівтарів відкрито Виклики ★ — боси чекають реваншу', '#ffd27a'); AU.sfx('victory'); heroXp(200); }
   function placePiece() {
     if (!plan || !planOk?.ok) { if (planOk) UI.toast(planOk.why); return; }
     const def = PIECES.find(d => d.id === plan.id);
-    take(def.cost);
+    take(def.cost); const was = shapeGround(plan.edits);
+    if (was && P.pos.y < world.groundY(P.pos.x, P.pos.z)) P.pos.y = world.groundY(P.pos.x, P.pos.z);
+    if (plan.tool) { undo.push({ ps: [], cost: {}, n: def.n, was }); if (undo.length > 30) undo.shift(); builder.solve(); AU.sfx('mine', { pitch: .6, vol: .6 }); burst(new V3(plan.x, plan.y + .3, plan.z), 0x6a4e30, 16, 4); return; }
+    for (const p of plan.drop || []) builder.remove(p);
     const n0 = builder.pieces.length;
     if (def.prefab) { const pf = PREFABS[plan.id], odd = Math.round(plan.rot / (Math.PI / 2)) & 1, hx = (odd ? pf.l : pf.w) + 1, hz = (odd ? pf.w : pf.l) + 1; for (const r of world.query(plan.x, plan.z, Math.max(8, Math.hypot(hx, hz)), [])) { const dx = Math.abs(r.x - plan.x), dz = Math.abs(r.z - plan.z), d = Math.hypot(dx, dz); if (d < 7.5 || d < 8 && (RES[r.kind].deco || RES[r.kind].pickup) || dx < hx && dz < hz) { world.hideRes(r); removed.add(r.id); } } } // clear trees/rocks under the blueprint
     if (def.prefab) { for (const q of prefabParts(plan.id, plan.x, plan.y, plan.z, Math.round(plan.rot / (Math.PI / 2)) & 3, (x, z) => world.groundY(x, z))) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast(`${def.icon || '🏠'} ${def.n}: готово!`, 'gold'); st.blueprint = null; }
+    else if (plan.parts) { for (const q of plan.parts) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast('🏠 Дах готовий!', 'gold'); }
     else builder.add(plan.id, plan.x, plan.y, plan.z, plan.rot);
     AU.sfx(plan.id === 'fire' || plan.id === 'torch' || plan.id === 'forge' ? 'fireup' : 'place', { pitch: def.mat === 'stone' ? .7 : 1 });
     const bk = 1 + (sk('build') - 1) / 100; for (const q of builder.pieces.slice(n0)) { q.maxHp = Math.round(q.maxHp * bk); q.hp = q.maxHp; }
-    undo.push({ ps: builder.pieces.slice(n0), cost: def.cost, n: def.n }); if (undo.length > 30) undo.shift();
+    undo.push({ ps: builder.pieces.slice(n0), cost: def.cost, n: def.n, was }); if (undo.length > 30) undo.shift();
     skillXp('build', def.prefab ? 6 : 1); dailyEvent('build', def.id, builder.pieces.length - n0);
     builder.solve();
     burst(new V3(plan.x, plan.y + .5, plan.z), 0xa5753f, 6, 3); if (def.id === 'beacon') lightBeacon();
@@ -1526,14 +1547,15 @@ export function createGame(ctx) {
     if (e.button === 2) P.blocking = false;
   }
   // ---------- build menu groups ----------
-  const HOUSE = ['floor', 'wall', 'door', 'window', 'roof', 'gable', 'stairs', 'pillar', 'beam']; // in the order a house is built; keys 1-9
-  const RGROUP = { ...Object.fromEntries(HOUSE.map(k => [k, 'Дім'])), spire: 'Декор', halfwall: 'Оборона', fence: 'Оборона', table: 'Декор', stool: 'Декор', garden: 'Декор' };
+  const HOUSE = ['floor', 'wall', 'door', 'window', 'autoroof', 'roof', 'stairs', 'pillar', 'beam', 'level']; // in the order a house is built; keys 1-9 and 0
+  const houseOrd = p => { const i = HOUSE.indexOf(p.id); return i < 0 ? 99 : i; };
+  const RGROUP = { gable: 'Дім', ...Object.fromEntries(HOUSE.map(k => [k, 'Дім'])), spire: 'Декор', halfwall: 'Оборона', fence: 'Оборона', table: 'Декор', stool: 'Декор', garden: 'Декор' };
   const rgroup = p => RGROUP[p.id] || (p.cat === 'Ремесло' ? 'Побут' : p.cat), GROUPS = ['Дім', 'Побут', 'Оборона', 'Декор', 'Камінь'];
   // ---------- radial build menu: groups on the inner ring, their pieces and ready houses on the outer one ----------
   const YARDS = new Set(['greathall', 'tower', 'barn', 'palisade', 'mill', 'church', 'fort', 'jarl', 'keep', 'castle']); // two groups, so no ring is crowded
   const ringOf = p => p.prefab ? YARDS.has(p.id) ? 'Великі' : 'Готові хати' : rgroup(p), RING = ['Дім', 'Готові хати', 'Великі', 'Побут', 'Оборона', 'Декор', 'Камінь'];
   const ringLast = {}; let radial = null, thumbsReady = false;
-  const ringData = () => { const all = PIECES.filter(p => !p.hidden && (!p.req || st.bosses.has(p.req))), cats = RING.filter(c => all.some(p => ringOf(p) === c)); return { cats, items: c => all.filter(p => ringOf(p) === c).sort((a, b) => HOUSE.indexOf(a.id) - HOUSE.indexOf(b.id)) }; };
+  const ringData = () => { const all = PIECES.filter(p => !p.hidden && (!p.req || st.bosses.has(p.req))), cats = RING.filter(c => all.some(p => ringOf(p) === c)); return { cats, items: c => all.filter(p => ringOf(p) === c).sort((a, b) => houseOrd(a) - houseOrd(b)) }; };
   function warmThumbs() { // draw the pictures one at a time beforehand, so the ring opens without a hitch
     if (thumbsReady) return; thumbsReady = true; const l = PIECES.filter(p => !p.hidden && (!p.req || st.bosses.has(p.req)));
     const next = () => { const p = l.shift(); if (p) { pieceThumb(p.id); setTimeout(next, 30); } }; setTimeout(next, 200);
@@ -3112,7 +3134,7 @@ export function createGame(ctx) {
       boats: boats.map(boatSnap), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,
       rested: st.status.rested, foodlessT: st.foodlessT, spawn: st.spawn, graves: st.graves, skills: st.skills, hero: st.hero, talents: st.talents, tips: [...st.tips], explored: packBits(st.explored), discovered: [...st.discovered], victory: st.victory,
-      removed: [...removed], builds: builder.serialize(),
+      ground: [...ground], removed: [...removed], builds: builder.serialize(),
     });
   }
   function saveGame(auto) {

@@ -399,6 +399,16 @@ export function makePieceMesh(id, ghost) {
       }
       break;
     }
+    case 'autoroof': { // picture for the menu
+      const mat = m('straw'); bx(g, 1.7, .12, 3, mat, -.55, 1.1, 0).rotation.z = Math.PI / 4; bx(g, 1.7, .12, 3, mat, .55, 1.1, 0).rotation.z = -Math.PI / 4;
+      bx(g, 2, 1, 2.6, m('wood2'), 0, 0, 0); break;
+    }
+    case 'level': { // only a picture and a ghost: the tool itself leaves no piece
+      const mat = ghost || new THREE.MeshStandardMaterial({ color: 0x6a8a3a, roughness: 1 }); bx(g, 4, .06, 4, mat, 0, .05, 0);
+      if (!ghost) { bx(g, 4, .5, 4, new THREE.MeshStandardMaterial({ color: 0x6a4e30, roughness: 1 }), 0, -.24, 0); bx(g, 2.6, .1, .3, BMAT.straw, 0, .14, 0); }
+      for (const [x, z] of [[-1.9, -1.9], [1.9, -1.9], [-1.9, 1.9], [1.9, 1.9]]) bx(g, .1, .7, .1, m('post'), x, .35, z);
+      break;
+    }
     case 'spire': { // pointed roof over 4×4 m with a pennant
       const cone = (r0, h, y, mat) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r0 * Math.SQRT2, h, 4, 1).rotateY(Math.PI / 4), mat); c.position.y = y + h / 2; c.castShadow = c.receiveShadow = true; g.add(c); };
       bx(g, 4.5, .14, 4.5, m('post'), 0, .07, 0); cone(2.4, 3, .14, m('slate'));
@@ -572,8 +582,8 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 export function createBuilder(ctx) {
   const { scene, world } = ctx;
@@ -859,7 +869,73 @@ export function createBuilder(ctx) {
     }
     return best * Math.PI / 2;
   }
+  // ---------- one level for the whole house ----------
+  const FLOORS = new Set(['floor', 'sfloor']), WALLS = new Set(['wall', 'window', 'door', 'swall', 'swindow']), POSTS = new Set(['pillar', 'spillar']);
+  const low = p => p.y - world.groundY(p.x, p.z) < 1.1; // stands on the ground, not on an upper storey
+  const held = () => pieces.filter(p => low(p) && !['fence', 'spikes', 'torch', 'stakewall'].includes(p.id)).map(p => ({ x: p.x, z: p.z, y: p.y + (FLOORS.has(p.id) ? .05 : 0) }));
+  // the level of the house next to this spot: its ground floor, or the foot of its walls when it has no floor
+  function baseNear(x, z, y) {
+    let best = null, bd = 6.1;
+    for (const p of pieces) {
+      const fl = FLOORS.has(p.id); if (!fl && !WALLS.has(p.id) && !POSTS.has(p.id) || !low(p)) continue;
+      const d = Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) + (fl ? 0 : 2); if (d >= bd || Math.abs(p.y - y) > 2.6) continue;
+      if (!fl && pieces.some(q => FLOORS.has(q.id) && low(q) && Math.abs(q.x - p.x) < 1.1 && Math.abs(q.z - p.z) < 1.1)) continue; // that wall stands on a floor: ask the floor
+      bd = d; best = { floor: fl, y: p.y, top: p.top };
+    }
+    return best;
+  }
+  // A gable roof over all the walls of one storey: slopes from both long sides, closed ends, a flat ridge when the width is odd.
+  function roofPlan(a) {
+    const no = why => ({ id: 'autoroof', x: a.point.x, y: a.point.y, z: a.point.z, rot: 0, parts: [], cost: {}, why });
+    const isWall = p => WALLS.has(p.id), dist = p => Math.hypot(p.x - a.point.x, p.z - a.point.z) + Math.abs(p.top - a.point.y) * .5;
+    let w0 = a.piece && isWall(a.piece) ? a.piece : null, bd = 7;
+    if (!w0) for (const p of pieces) if (isWall(p)) { const d = dist(p); if (d < bd) { bd = d; w0 = p; } }
+    if (!w0) return no('Наведи на стіну хати');
+    for (let up = true; up;) { up = false; for (const p of pieces) if (isWall(p) && Math.abs(p.y - w0.top) < .6 && Math.abs(p.x - w0.x) < 2.1 && Math.abs(p.z - w0.z) < 2.1) { w0 = p; up = true; break; } } // the top storey
+    const set = new Set([w0]), q = [w0];
+    while (q.length) { const c = q.pop(); for (const p of pieces) if (isWall(p) && !set.has(p) && Math.abs(p.top - w0.top) < .7 && Math.abs(p.x - c.x) < 2.1 && Math.abs(p.z - c.z) < 2.1) { set.add(p); q.push(p); } }
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y = 1e9;
+    for (const p of set) { const along = Math.round(p.rot / (Math.PI / 2)) & 1; x0 = Math.min(x0, p.x - (along ? 0 : 1)); x1 = Math.max(x1, p.x + (along ? 0 : 1)); z0 = Math.min(z0, p.z - (along ? 1 : 0)); z1 = Math.max(z1, p.z + (along ? 1 : 0)); y = Math.min(y, p.top); }
+    let W = Math.round((x1 - x0) / 2), L = Math.round((z1 - z0) / 2); if (!W || !L) return no('Спершу обведи хату стінами з усіх боків');
+    const turned = W > L; if (turned) [W, L] = [L, W];
+    if (W > 5 || L > 10) return no('Завелика хата: дах кладеться до 10×20 м');
+    const P = [], h = W >> 1, X = i => (i - (W - 1) / 2) * 2;
+    for (let j = 0; j < L; j++) { const z = (j - (L - 1) / 2) * 2; for (let k = 0; k < h; k++) P.push(['roof', X(k), z, k * 2, 3], ['roof', X(W - 1 - k), z, k * 2, 1]); if (W % 2) P.push(['floor', X(h), z, h * 2, 0]); }
+    for (const z of [-L, L]) { for (let k = 0; k < h; k++) for (const [x, r] of [[X(k), 0], [X(W - 1 - k), 2]]) { for (let j = 0; j < k; j++) P.push(['wall', x, z, j * 2, 0]); P.push(['gable', x, z, k * 2, r]); } if (W % 2) for (let j = 0; j < h; j++) P.push([j === h - 1 ? 'window' : 'wall', X(h), z, j * 2, 0]); }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, near = (u, v) => Math.abs(u - v) < .1;
+    const all = P.map(([id, x, z, up, r]) => ({ id, x: turned ? cx + z : cx + x, z: turned ? cz - x : cz + z, y: y + up, rot: ((r + (turned ? 1 : 0)) & 3) * Math.PI / 2 }));
+    const drop = pieces.filter(p => (p.id === 'roof' || p.id === 'gable') && p.x > x0 - .1 && p.x < x1 + .1 && p.z > z0 - .1 && p.z < z1 + .1 && p.y > y - .7 && p.y < y + h * 2 + .7);
+    const parts = all.filter(q => !pieces.some(p => !drop.includes(p) && p.id === q.id && near(p.x, q.x) && near(p.y, q.y) && near(p.z, q.z)));
+    const cost = {}, count = (id, s) => { const c = PIECES.find(d => d.id === id).cost; for (const k in c) cost[k] = (cost[k] || 0) + c[k] * s; };
+    for (const q of parts) count(q.id, 1); for (const p of drop) count(p.id, -1); for (const k in cost) if (cost[k] <= 0) delete cost[k]; // the old slopes pay for a part of the new roof
+    const same = drop.length && drop.length === parts.length && parts.every(q => drop.some(p => p.id === q.id && near(p.x, q.x) && near(p.y, q.y) && near(p.z, q.z)));
+    return { id: 'autoroof', x: cx, y, z: cz, rot: 0, parts: same ? [] : parts, drop, cost, why: same ? 'Дах уже стоїть' : null };
+  }
   function plan(id, rotIdx, camera, player, auto = true) {
+    if (id === 'autoroof') return roofPlan(aim(camera, player, 18, true));
+    if (id === 'level') { // flat ground at the height of your feet
+      const a = aim(camera, player, 14, true), x = gl(a.point.x), z = gl(a.point.z), y = +world.groundY(player.pos.x, player.pos.z).toFixed(2);
+      return { id, x, y, z, rot: 0, tool: true, edits: world.levelPlan(x, z, 2, 2, y, held(), 4) };
+    }
+    const pl = place(id, rotIdx, camera, player, auto); if (!pl) return null;
+    const fl = FLOORS.has(id), pf = PREFABS[id]; pl.edits = null;
+    if (pf) { // the ground under a ready house becomes flat at its average height, so it needs no stilts and no steep doorstep
+      if (pf.parts.every(p => p.g)) return pl;
+      const ri = rotIdx & 3, hw = (ri % 2 ? pf.l : pf.w) + .6, hl = (ri % 2 ? pf.w : pf.l) + .6, hs = footprint(id, ri).map(([u, v]) => world.groundY(pl.x + u, pl.z + v)), y = Math.max(.6, hs.reduce((a, b) => a + b, 0) / hs.length);
+      const e = world.levelPlan(pl.x, pl.z, hw, hl, y, held()); if (e) { pl.edits = e; pl.y = y - .05; }
+      return pl;
+    }
+    if (!fl && !WALLS.has(id) && !POSTS.has(id) || pl.y - world.groundY(pl.x, pl.z) > 1.4) { // upper storeys: the same height as the floor beside it
+      if (fl || id === 'roof') { let bd = 1.0; for (const p of pieces) if ((fl ? FLOORS.has(p.id) : p.id === 'roof') && Math.abs(p.x - pl.x) + Math.abs(p.z - pl.z) < 2.1 && Math.abs(p.y - pl.y) < bd) { bd = Math.abs(p.y - pl.y); pl.y = p.y; } }
+      return pl;
+    }
+    const b = pl.onTop ? null : baseNear(pl.x, pl.z, pl.y);
+    if (b) pl.y = fl ? b.y : b.floor ? b.top : b.y;
+    if (fl || b && !b.floor || !b && WALLS.has(id)) { const g = pl.y + (fl ? .05 : .1), e = world.levelPlan(pl.x, pl.z, 1, 1, g, held()); if (e) pl.edits = e; }
+    else if (b?.floor) { const e = world.levelPlan(pl.x, pl.z, 1, 1, b.y + .05, held()); if (e) pl.edits = e; }
+    return pl;
+  }
+  function place(id, rotIdx, camera, player, auto) {
     const a = aim(camera, player, 14, true); if (!a) return null;
     const rot = rotIdx * Math.PI / 2, mode = PREFABS[id] ? 'prefab' : SNAP[id];
     let px = a.point.x, pz = a.point.z;
@@ -905,18 +981,21 @@ export function createBuilder(ctx) {
     if (by !== null) y = by;
     if (mode === 'free' && !a.piece) y = world.groundY(x, z);
     if (mode === 'prefab') { const fp = footprint(id, rotIdx); y = Math.max(...fp.map(([u, v]) => world.groundY(x + u, z + v))) - .05; }
-    return { id, x, y, z, rot: mode === 'edge' ? rot2 : id === 'roof' && auto ? roofRot(x, y, z, a.point.x, a.point.z) : rot };
+    return { id, x, y, z, onTop: !!a.piece && a.normal.y >= .5 && !FLOORS.has(a.piece.id), rot: mode === 'edge' ? rot2 : id === 'roof' && auto ? roofRot(x, y, z, a.point.x, a.point.z) : rot };
   }
   function validate(pl, canPay, hasBench) {
     if (!pl) return { ok: false, why: 'Наведи на землю або будову' };
     const def = PIECES.find(d => d.id === pl.id);
+    if (pl.tool) return !pl.edits ? { ok: false, why: 'Тут не вирівняти: надто високо, вода або руїни' } : pl.edits.length ? { ok: true } : { ok: false, why: 'Тут уже рівно' };
+    if (pl.parts && !pl.parts.length) return { ok: false, why: pl.why };
     if (!canPay(def.cost)) return { ok: false, why: 'Бракує ресурсів' };
     if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Спершу постав верстак поруч' };
+    if (pl.parts) return { ok: true };
     if (def.prefab) {
       const ri = Math.round(pl.rot / (Math.PI / 2)) & 3, pf = PREFABS[pl.id], hw = (ri % 2 ? pf.l : pf.w) + .9, hl = (ri % 2 ? pf.w : pf.l) + .9;
       const hs = footprint(pl.id, ri).map(([u, v]) => world.groundY(pl.x + u, pl.z + v));
       const flexible = PREFABS[pl.id].parts.every(p => p.g);
-      if (Math.max(...hs) - Math.min(...hs) > (flexible ? 7 : 2.4)) return { ok: false, why: 'Надто крутий схил: знайди рівніше місце' };
+      if (!pl.edits && Math.max(...hs) - Math.min(...hs) > (flexible ? 7 : 2.4)) return { ok: false, why: 'Надто крутий схил: знайди рівніше місце' };
       if (Math.min(...hs) < .2) return { ok: false, why: 'Не можна будувати у воді' };
       if (pl.id === 'palisade') { if (pieces.some(p => Math.abs(Math.abs(p.x - pl.x) - (hw - .9)) < 1.2 && Math.abs(p.z - pl.z) < hl || Math.abs(Math.abs(p.z - pl.z) - (hl - .9)) < 1.2 && Math.abs(p.x - pl.x) < hw)) return { ok: false, why: 'Частокіл перетинає будову — відступи трохи' }; }
       else if (pieces.some(p => Math.abs(p.x - pl.x) < hw && Math.abs(p.z - pl.z) < hl && Math.abs(p.y - pl.y) < 3)) return { ok: false, why: 'Тут уже є будова' };
@@ -929,7 +1008,7 @@ export function createBuilder(ctx) {
     tmp.g.position.set(pl.x, pl.y, pl.z); tmp.g.rotation.y = pl.rot; tmp.g.updateMatrixWorld(true);
     computeBox(tmp);
     if (stabilityDirty) solveStability(pieces);
-    tmp.ground = grounded(tmp); tmp.support = tmp.ground ? 1 : 0; tmp.nb = [];
+    tmp.ground = grounded(tmp) || !!pl.edits; tmp.support = tmp.ground ? 1 : 0; tmp.nb = [];
     for (const q of pieces) {
       if (Math.abs(q.x - tmp.x) > 4.5 || Math.abs(q.z - tmp.z) > 4.5 || Math.abs(q.y - tmp.y) > 4.5 || !touching(tmp, q)) continue;
       tmp.nb.push(q);
@@ -940,9 +1019,16 @@ export function createBuilder(ctx) {
     if (def.mat === 'prop' && !tmp.ground && !tmp.nb.length) return { ok: false, why: pl.id === 'trophy' ? 'Наведи на стіну' : 'Потрібна опора' };
     return { ok: true, sup };
   }
+  const many = new THREE.Group(); scene.add(many); let manyKey = '';
   function showGhost(pl, ok) {
     if (lastGhost) lastGhost.visible = false;
-    if (!pl) { lastGhost = null; return; }
+    many.visible = !!pl?.parts?.length;
+    if (many.visible) { // a whole roof: all of its parts as one ghost, made again only when something changes
+      const key = ok + pl.parts.map(q => q.id + [q.x, q.y, q.z, q.rot].map(v => v.toFixed(1))).join(';');
+      if (key !== manyKey) { manyKey = key; many.clear(); for (const q of pl.parts) { const g = makePieceMesh(q.id, ok ? ghostOk : ghostBad); g.position.set(q.x, q.y, q.z); g.rotation.y = q.rot; many.add(g); } }
+      lastGhost = null; return;
+    }
+    if (!pl || pl.parts) { lastGhost = null; return; }
     const g = getGhost(pl.id, ok); g.position.set(pl.x, pl.y, pl.z); g.rotation.y = pl.rot; g.visible = true; lastGhost = g;
   }
   // every piece connected to p (touching boxes) — a whole building
@@ -963,5 +1049,5 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  return { group, held, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
 }

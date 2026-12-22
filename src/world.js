@@ -429,6 +429,49 @@ export function createWorld(seed) {
     }
   }
 
+  // ---------- levelling the ground ----------
+  // An edit is a list of [vertex, height]. Heights are final values, so a list can be applied twice or in any order.
+  function setGround(edits) {
+    const old = [], touched = new Set(), P = geo.attributes.position, Nn = geo.attributes.normal; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const [i, h] of edits) {
+      if (!(i >= 0 && i < W * W) || !Number.isFinite(h)) continue;
+      old.push([i, +H[i].toFixed(2)]); H[i] = h; P.setY(i, h); hHalf[i] = THREE.DataUtils.toHalfFloat(h);
+      const ix = i % W, iz = Math.floor(i / W); x0 = Math.min(x0, ix); x1 = Math.max(x1, ix); z0 = Math.min(z0, iz); z1 = Math.max(z1, iz);
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (ix + a >= 0 && iz + b >= 0 && ix + a < W && iz + b < W) touched.add((iz + b) * W + ix + a);
+    }
+    if (!old.length) return old;
+    for (const k of touched) {
+      const ix = k % W, iz = Math.floor(k / W), at = (a, b) => H[Math.max(0, Math.min(SEG, iz + b)) * W + Math.max(0, Math.min(SEG, ix + a))];
+      const dx = (at(1, 0) - at(-1, 0)) / (2 * STEP), dz = (at(0, 1) - at(0, -1)) / (2 * STEP), l = Math.hypot(dx, dz, 1); Nn.setXYZ(k, -dx / l, 1 / l, -dz / l);
+    }
+    P.needsUpdate = Nn.needsUpdate = heightTex.needsUpdate = true;
+    // trees, stones and grass finds move with the ground
+    const cx = (x0 + x1) / 2 * STEP - HALF, cz = (z0 + z1) / 2 * STEP - HALF, near = query(cx, cz, Math.hypot(x1 - x0 + 2, z1 - z0 + 2) * STEP / 2 + 1, []);
+    for (const r of near) {
+      if (r.island != null) continue; const def = RES[r.kind], y = groundY(r.x, r.z) - (def.tree ? .15 : def.rock ? r.s * .25 : 0); if (Math.abs(y - r.y) < .005) continue;
+      r.y = y; r.matrix.elements[13] = y; const full = r.full !== false; r.mesh.setMatrixAt(r.idx, full ? r.matrix : zero); r.mesh.instanceMatrix.needsUpdate = true;
+      if (r.emptyMesh) { r.emptyMesh.setMatrixAt(r.emptyIdx, full ? zero : r.matrix); r.emptyMesh.instanceMatrix.needsUpdate = true; }
+    }
+    return old;
+  }
+  const keepOff = altars.map(a => ({ x: a.x, z: a.z, r: 13 })); // ruins and barrows are added by the game: their stones must not hang in the air
+  // The edits that make a box (half sizes hx, hz) flat at height y with a soft edge around it, or null when that is not possible.
+  // held: buildings already standing there; their ground stays as it is unless it is the same level.
+  function levelPlan(x, z, hx, hz, y, held = [], max = 3.5) {
+    if (y < .55 || Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30 || keepOff.some(k => Math.hypot(k.x - x, k.z - z) < k.r + Math.max(hx, hz))) return null;
+    const out = [], rim = 7, m = hx + rim + STEP, n = hz + rim + STEP;
+    for (let iz = Math.ceil((z - n + HALF) / STEP); iz <= (z + n + HALF) / STEP; iz++) for (let ix = Math.ceil((x - m + HALF) / STEP); ix <= (x + m + HALF) / STEP; ix++) {
+      const vx = ix * STEP - HALF, vz = iz * STEP - HALF, i = iz * W + ix, h = H[i], d = Math.max(Math.abs(vx - x) - hx, Math.abs(vz - z) - hz, 0); // the triangles that touch the box reach one step further
+      const core = d < STEP, k = core ? 1 : 1 - (d - STEP) / rim; if (k <= 0) continue;
+      let t = core ? y : h + (y - h) * k * k * (3 - 2 * k), lock = false;
+      for (const p of held) if (Math.abs(p.x - vx) < STEP + 1 && Math.abs(p.z - vz) < STEP + 1) { if (Math.abs(p.y - y) < .3) t = y; else { lock = true; break; } }
+      if (lock) continue;
+      if (core && Math.abs(h - y) > max) return null;
+      if (Math.abs(t - h) > .01) out.push([i, +t.toFixed(2)]);
+    }
+    return out;
+  }
+
   // ---------- map image ----------
   const MAPN = 1024;
   const mapCanvas = document.createElement('canvas'); mapCanvas.width = mapCanvas.height = MAPN;
@@ -452,5 +495,5 @@ export function createWorld(seed) {
   }
 
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addFinds: () => { addResources(finds); return finds; }, addResources, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addFinds: () => { addResources(finds); return finds; }, addResources, setGround, levelPlan, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }
