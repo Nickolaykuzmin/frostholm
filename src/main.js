@@ -203,7 +203,7 @@ function lock() { if (mode === 'play' && !DEMO) renderer.domElement.requestPoint
 function openPanel(p) {
   game.closeRadial?.();
   closePanels(true);
-  panel = p; game.st.uiOpen = p;
+  panel = p; game.st.uiOpen = p; document.body.classList.add('paneled');
   if (p === 'inv') { $('#inv').style.display = 'flex'; UI.renderInv(true); }
   if (p === 'chest') $('#chest').style.display = 'flex';
   if (p === 'trade') $('#trade').style.display = 'flex';
@@ -218,7 +218,7 @@ function openPanel(p) {
 function closePanels(keep) {
   game.closeChest?.(); game.closeChest = null;
   ['#inv', '#chest', '#trade', '#portals', '#char', '#pause', '#help', '#settings', '#coop'].forEach(s => $(s).style.display = 'none'); UI.toggleMap(false);
-  panel = null; game.st.uiOpen = null; game.setPaused(false);
+  document.body.classList.remove('paneled'); panel = null; game.st.uiOpen = null; game.setPaused(false);
   if (!keep) lock();
 }
 document.addEventListener('pointerlockchange', () => { if (!locked() && mode === 'play' && !panel && !game.st.dead) openPanel('pause'); });
@@ -243,7 +243,7 @@ addEventListener('keyup', e => { if (mode === 'play') game.onKey(e, false); });
 renderer.domElement.addEventListener('mousedown', e => { if (mode !== 'play') return; if (!locked() && !panel) lock(); if (!panel) game.onMouseDown(e); });
 addEventListener('mouseup', e => mode === 'play' && game.onMouseUp(e));
 // camera: pointer lock when the browser allows it; otherwise drag with any mouse button held
-addEventListener('mousemove', e => { if (mode !== 'play' || panel) return; if (locked() || e.buttons) game.onMouseMove(e); });
+addEventListener('mousemove', e => { if (mode !== 'play' || panel) return; if (locked() || e.buttons || game.ringOpen()) game.onMouseMove(e); });
 document.addEventListener('pointerlockerror', () => { if (mode === 'play' && !panel) UI.toast('Браузер не дав захопити мишу: клацни по грі ще раз або крути камеру, затиснувши кнопку миші'); });
 addEventListener('wheel', e => { if (mode === 'play' && !panel) game.onWheel(e); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());

@@ -5,10 +5,10 @@ export const DAY_LEN = 720; // legacy
 export const wcat = e => e.fishing ? 'rod' : e.ranged ? 'bow' : e.model === 'pick' ? 'pick' : e.model === 'axe' ? 'axe' : e.model === 'spear' ? 'spear' : e.model === 'club' ? 'club' : 'melee';
 // How each kind of weapon fights. t: swing time, dmg: damage, reach (m), arc: how wide (lower = wider), poise: how fast it stuns, kb: push
 export const WTYPE = {
-  sword: { t: 1, dmg: 1, reach: 2.8, arc: .3, poise: 1, kb: 1, d: 'швидкий, серія з трьох ударів' },
-  axe: { t: 1.3, dmg: 1.3, reach: 2.9, arc: -.1, poise: 1.2, kb: 1.2, d: 'повільна, дістає кількох одразу' },
-  club: { t: 1.15, dmg: 1, reach: 2.7, arc: .3, poise: 2.4, kb: 1.8, d: 'швидко оглушує й відкидає' },
-  spear: { t: .95, dmg: .92, reach: 4.3, arc: .8, poise: .8, kb: .8, d: 'довгий укол, тримає ворога на відстані' },
+  sword: { t: 1, dmg: 1, reach: 2.8, arc: .3, poise: 1, kb: 1, s: 'Швидкий', d: 'швидкий, серія з трьох ударів' },
+  axe: { t: 1.3, dmg: 1.3, reach: 2.9, arc: -.1, poise: 1.2, kb: 1.2, s: 'Повільна, широка', d: 'повільна, дістає кількох одразу' },
+  club: { t: 1.15, dmg: 1, reach: 2.7, arc: .3, poise: 2.4, kb: 1.8, s: 'Оглушує', d: 'швидко оглушує й відкидає' },
+  spear: { t: .95, dmg: .92, reach: 4.3, arc: .8, poise: .8, kb: .8, s: 'Б\'є здалеку', d: 'довгий укол, тримає ворога на відстані' },
 };
 export const wtype = e => WTYPE[e.model] || WTYPE.sword;
 export const WCAT = { melee: { n: 'Меч', i: '⚔️' }, spear: { n: 'Спис', i: '🔱' }, club: { n: 'Булава', i: '🔨' }, axe: { n: 'Сокира', i: '🪓' }, pick: { n: 'Кайло', i: '⛏️' }, bow: { n: 'Лук', i: '🏹' }, rod: { n: 'Вудка', i: '🎣' } };

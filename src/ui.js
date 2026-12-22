@@ -305,8 +305,9 @@ function zoomBig(k, ax, az) { const ns = Math.max(260, Math.min(fullSpan(), BM.s
 
 // ---------- inventory / crafting ----------
 export function openInv() { G.openPanel?.('inv'); }
-const REC_ORDER = ['weapon', 'tool', 'armor', 'food', 'misc'];
-const recCat = r => { if (r.item) return FOODS[r.id] ? 'food' : 'misc'; const e = EQUIP[r.id]; if (e.slot === 'light') return 'tool'; if (e.slot !== 'weapon') return 'armor'; return ['axe', 'pick', 'rod'].includes(wcat(e)) ? 'tool' : 'weapon'; };
+const REC_CATS = [['all', 'Усе'], ['weapon', '⚔️ Зброя'], ['tool', '🪓 Знаряддя'], ['armor', '🛡️ Захист'], ['food', '🍲 Їжа й зілля'], ['misc', '🏹 Стріли й інше'], ['up', '⬆ Покращення']];
+let recTab = 'all';
+const recCat = r => { if (r.item) return FOODS[r.id] || ITEMS[r.id].use ? 'food' : 'misc'; const e = EQUIP[r.id]; if (e.slot === 'light') return 'tool'; if (e.slot !== 'weapon') return 'armor'; return ['axe', 'pick', 'rod'].includes(wcat(e)) ? 'tool' : 'weapon'; };
 function itemInfo(k) {
   if (!ITEMS[k]) return '';
   const inf = ITEM_INFO[k], f = FOODS[k];
@@ -314,31 +315,36 @@ function itemInfo(k) {
 }
 // item groups for the inventory grid
 const ITEM_GROUP = k => FOODS[k] || ITEMS[k].use || /seeds$/.test(k) ? 'food' : /^t\d$/.test(k) || ['tusk', 'gland', 'slime', 'iceheart', 'totem', 'treasure_map'].includes(k) ? 'boss' : ['coin', 'bomb', 'arrow_poison', 'arrow_frost', 'arrow', 'raft', 'drakkar'].includes(k) ? 'misc' : 'res';
-const GROUP_N = { res: ['Ресурси', '🪵'], food: ['Їжа й насіння', '🍖'], boss: ['Підношення й трофеї', '◆'], misc: ['Різне', '🪙'] };
+const GROUP_N = { res: 'Ресурси', food: 'Їжа, зілля й насіння', boss: 'Трофеї та підношення', misc: 'Різне' };
 const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
-let gearInfo = () => '';
+let tipHtml = () => '';
 export function renderInv(force) {
   if (!dirty && !force) return; dirty = false;
   const st = G.st, p = $('#inv');
   const items = Object.entries(st.inv).filter(([, n]) => n > 0);
-  const foods = Object.keys(FOODS).sort((a, b) => FOODS[b].hp - FOODS[a].hp);
-  // ---- column 1: bag ----
+  // ---- left: what you carry ----
   let bag = '';
   for (const gk of ['res', 'food', 'boss', 'misc']) {
     const list = items.filter(([k]) => ITEM_GROUP(k) === gk); if (!list.length) continue;
-    bag += `<div class="grid g-${gk}">${list.map(([k, n]) => `<div class="cell${FOODS[k] || ITEMS[k].use ? ' click' : ''}" data-item="${k}">${icon(k, 34)}<b>${n}</b></div>`).join('')}</div>`;
+    bag += `<h4>${GROUP_N[gk]}</h4><div class="grid">${list.map(([k, n]) => `<div class="cell${FOODS[k] || ITEMS[k].use ? ' click' : ''}" data-item="${k}">${icon(k, 30)}<b>${n}</b><em>${ITEMS[k].n}</em></div>`).join('')}</div>`;
   }
-  let html = `<div class="col bag"><h3>Сумка</h3>%SLOTS%${bag || '<div class="emptyt">Порожньо. Збирай гілки й камінці (E)!</div>'}
-    <div id="iteminfo" class="iinfo"><span class="dim">Клацни: одягнути, з'їсти або випити.</span></div>
-    <details class="foodd"><summary>🍽️ Таблиця їжі <small>F — з'їсти найситнішу</small></summary><table class="foodt"><tr><th></th><th>❤</th><th>⚡</th><th>⏱</th><th>є</th></tr>${foods.map(f => `<tr class="${st.inv[f] ? '' : 'none'}" data-item="${f}"><td>${icon(f, 18)} ${ITEMS[f].n}</td><td>+${FOODS[f].hp}</td><td>+${FOODS[f].st}</td><td>${Math.round(FOODS[f].dur / 60)}хв</td><td>${st.inv[f] || 0}</td></tr>`).join('')}</table></details></div>`;
-  // ---- column 2: equipment ----
-  const statOf = (e, L = 0) => e.light ? '💡 світло в руці · клавіша L' : e.dmg != null ? `⚔ ${Math.round(e.dmg * (1 + .18 * L))}${e.chop > 1 ? ' · 🪓 ' + e.chop : ''}${e.mine ? ' · ⛏ ' + e.mine : ''}${e.fx ? ' · ✨' : ''}${e.slot === 'weapon' && !e.mine && !e.fishing ? ` · ${e.ranged ? 'натягується сам між пострілами' : wtype(e).d}` : ''}` : e.block ? `🛡 ${Math.round(Math.min(.95, e.block + .05 * L) * 100)}%` : e.armor ? `🦺 −${Math.round((e.armor + .04 * L) * 100)}%${e.cold ? ' · 🧥 тепло' : ''}` : '🧥 тепло';
+  // the one number that matters for a piece of gear
+  const lv = id => st.upg[id] || 0;
+  const main = (id, L = lv(id)) => { const e = EQUIP[id]; return e.light || e.fishing ? null : e.dmg != null ? { v: G.strike(id, L).hit, u: 'шкоди', i: '⚔️' } : e.block ? { v: Math.round(Math.min(.95, e.block + .05 * L) * 100), p: '%', u: 'блок', i: '🛡️' } : e.armor ? { v: Math.round((e.armor + .04 * L) * 100), p: '%', u: 'захист', i: '🦺' } : null; };
+  const extra = id => { const e = EQUIP[id], li = G.lineInfo(id); return e.light ? 'Світло в руці (L)' : e.fishing ? 'Риболовля' : e.mine ? `Добуває: ${li?.what || 'камінь'}` : e.chop > 1 ? `Рубка ${e.chop}` : e.cold ? 'Захищає від холоду' : e.dmg != null ? (e.ranged ? 'Здалеку' : wtype(e).s) : ''; };
   const owned = [...st.owned].filter(id => EQUIP[id] && id !== 'fists');
-  const kinds = ['melee', 'spear', 'club', 'axe', 'pick', 'bow', 'rod', 'shield', 'armor', 'cloak', 'light'];
-  const catOf = id => EQUIP[id].slot === 'weapon' ? wcat(EQUIP[id]) : EQUIP[id].slot;
-  const gear = owned.sort((x, y) => kinds.indexOf(catOf(x)) - kinds.indexOf(catOf(y)));
-  html = html.replace('%SLOTS%', `<div class="grid gearg">${gear.map(id => `<div class="cell click${st.equip[EQUIP[id].slot] === id ? ' on' : ''}" data-eq="${id}"><span>${EQUIP[id].i}</span>${st.upg[id] ? `<b>+${st.upg[id]}</b>` : ''}</div>`).join('')}</div>`);
-  gearInfo = id => { const e = EQUIP[id], li = G.lineInfo(id); return `<div class="iihead"><span style="font-size:28px">${e.i}</span><b>${e.n}${st.upg[id] ? ' +' + st.upg[id] : ''}</b></div>${statOf(e, st.upg[id] || 0)}${li?.what ? ` · добуває ${li.what}` : ''}<div class="dim">${st.equip[e.slot] === id ? 'Зараз у руках або одягнено' : 'Клацни, щоб одягнути'}</div>`; };
+  const GEAR = [['Зброя', id => EQUIP[id].slot === 'weapon' && ['melee', 'spear', 'club', 'bow'].includes(wcat(EQUIP[id]))], ['Знаряддя', id => EQUIP[id].slot === 'light' || EQUIP[id].slot === 'weapon' && ['axe', 'pick', 'rod'].includes(wcat(EQUIP[id]))], ['Захист', id => ['shield', 'armor', 'cloak'].includes(EQUIP[id].slot)]];
+  const tile = id => { const e = EQUIP[id], m = main(id), on = st.equip[e.slot] === id; return `<div class="gt${on ? ' on' : ''}" data-eq="${id}"><span class="gti">${e.i}</span><div><b>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</b><small>${extra(id)}</small></div>${m ? `<div class="gtv"><b>${m.v}${m.p || ''}</b><small>${m.u}</small></div>` : ''}</div>`; };
+  const gearH = GEAR.map(([n, f]) => { const l = owned.filter(f).sort((x, y) => (main(y)?.v || 0) - (main(x)?.v || 0)); return l.length ? `<h4>${n}</h4>${l.map(tile).join('')}` : ''; }).join('');
+  let html = `<div class="col gearc"><h3>Спорядження <small>клацни, щоб узяти</small></h3>${gearH || '<div class="emptyt">Зброї ще немає. Зроби дубину праворуч.</div>'}</div>
+    <div class="col bag"><h3>Сумка <small>їжу й зілля можна клацнути</small></h3>${bag || '<div class="emptyt">Порожньо. Збирай гілки й камінці (E).</div>'}</div>`;
+  tipHtml = (kind, id) => {
+    if (kind === 'item') return itemInfo(id); const e = EQUIP[id], m = main(id), on = st.equip[e.slot] === id, row = (n, v) => `<div class="tr"><span>${n}</span><b>${v}</b></div>`;
+    let h = `<div class="iihead"><span style="font-size:26px">${e.i}</span><b>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</b></div>`;
+    if (e.dmg != null && !e.fishing) { const q = G.strike(id); h += row(e.ranged ? 'Постріл із повним натягом' : 'Звичайний удар', q.hit) + (q.heavy ? row('Важкий удар (R)', q.heavy) : '') + row('Шкода за секунду', q.dps) + (q.reach ? row('Дальність', q.reach + ' м') : '') + (e.ranged ? '' : `<div class="dim">${wtype(e).d}</div>`); } else if (m) h += row(e.block ? 'Блокує шкоди' : 'Менше шкоди', m.v + '%');
+    const fx = { bleed: 'Кровотеча', poison: 'Отрута', frost: 'Сповільнює', fire: 'Підпалює' }[e.fx]; if (fx) h += row('Ефект', fx); if (extra(id) && (e.mine || e.chop > 1 || e.cold || e.light)) h += `<div>${extra(id)}</div>`;
+    return h + (st.owned.has(id) ? `<div class="dim">${on ? 'Зараз використовується' : 'Клацни, щоб узяти'}</div>` : '');
+  };
   // ---- column 3: crafting (gear lines show only the next step) ----
   const near = { null: true, bench: G.hasStation('bench'), forge: G.hasStation('forge'), fire: G.hasStation('fire') };
   const lineVisible = id => { const L = lineOf(id); if (!L) return true; const top = L.line.ids.reduce((b, x, i) => st.owned.has(x) ? i : b, -1); return L.tier === top + 1; };
@@ -346,23 +352,23 @@ export function renderInv(force) {
   // improvements of what you own are in the same list
   for (const id of owned) { const u = G.upgInfo(id); if (u && !u.max) recs.push({ up: id, L: u.L + 1, r: { id, cost: u.cost, station: u.station }, reqOk: near[u.station], payOk: G.canPay(u.cost) }); }
   const known = x => Object.keys(x.r.cost).every(k => ['wood', 'stone', 'leather', 'berries', 'mushroom', 'meat'].includes(k) || st.flags.seen?.[k] || G.stock(k) > 0); // things you have never seen stay out of the list
-  const ord = x => typeof x.up === 'string' ? 9 : REC_ORDER.indexOf(recCat(x.r)), can = x => x.reqOk && x.payOk;
-  const shown = recs.filter(x => can(x) || known(x)).sort((a, b) => can(b) - can(a) || ord(a) - ord(b)), nCan = shown.filter(can).length;
-  html += `<div class="col wide"><button class="close2" data-close>✕</button><div class="recipes">`;
-  const small = (k, have, need) => `<span class="chip ${have >= need ? 'got' : 'nope'}" title="${ITEMS[k].n}: є ${have}">${icon(k, 18)}${need}</span>`;
-  shown.forEach(({ r, reqOk, payOk, up, L }, i) => {
-    if (i === 0 && nCan) html += '<h3>Можна зробити</h3>'; if (i === nCan) html += '<h3>Ще бракує</h3>';
-    const better = typeof up === 'string';
-    const def = r.item ? ITEMS[r.id] : EQUIP[r.id];
-    const cost = Object.entries(r.cost).map(([k, n]) => small(k, G.stock(k), n)).join('');
-    const stat = def.dmg != null || def.block || def.armor || def.cold || def.light ? statOf(def) : FOODS[r.id] ? `+${FOODS[r.id].hp}❤ +${FOODS[r.id].st}⚡` : '';
-    const why = !reqOk ? `Потрібно: ${STATION_NAMES[r.station]}` : '';
-    html += `<div class="rec${reqOk && payOk ? ' can' : ''}${up ? ' upg' : ''}"><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${def.n}${r.qty ? ` ×${r.qty}` : ''}${better ? ` → +${L}` : ''}</b> <small class="stat">${better ? '' : stat}</small>${why ? ` <small class="nope">${why}</small>` : ''}</div><div class="chips">${cost}</div><button data-${better ? 'up' : 'craft'}="${r.id}" ${reqOk && payOk ? '' : 'disabled'}>${better ? 'Покращити' : up ? 'Перекувати' : 'Створити'}</button></div>`;
-  });
+  const cat = x => typeof x.up === 'string' ? 'up' : recCat(x.r), can = x => x.reqOk && x.payOk, list = recs.filter(x => can(x) || known(x));
+  const chipOf = (k, have, need) => `<span class="chip ${have >= need ? 'got' : 'nope'}" title="${ITEMS[k].n}">${icon(k, 18)}${have >= need ? need : `${have}/${need}`}</span>`;
+  const row = x => {
+    const { r, up, L } = x, better = typeof up === 'string', def = r.item ? ITEMS[r.id] : EQUIP[r.id], m = r.item ? null : main(r.id, better ? L : 0), f = FOODS[r.id];
+    // compared with what is in use now (an improvement: with the same thing before it)
+    const cur = !m ? null : better ? main(r.id) : st.equip[def.slot] && st.equip[def.slot] !== 'fists' && !(def.mine || def.chop > 1) ? main(st.equip[def.slot]) : null, dv = m && cur ? m.v - cur.v : 0;
+    const stat = m ? `<span class="rs">${m.i} <b>${better ? `${cur.v} → ${m.v}` : m.v}${m.p || ''}</b> ${m.u}${!better && dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}</span>` : f ? `<span class="rs">❤️ <b>+${f.hp}</b> ⚡ <b>+${f.st}</b> · ${Math.round(f.dur / 60)} хв</span>` : `<span class="rs dim">${r.item ? (ITEM_INFO[r.id] || ['', ''])[1] : extra(r.id)}</span>`;
+    return `<div class="rec${can(x) ? ' can' : ''}" ${r.item ? `data-item="${r.id}"` : `data-tip="${r.id}"`}><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${def.n}${r.qty ? ` ×${r.qty}` : ''}${better ? ` +${L}` : ''}</b>${stat}</div><div class="chips">${Object.entries(r.cost).map(([k, n]) => chipOf(k, G.stock(k), n)).join('')}</div>${x.reqOk ? `<button data-${better ? 'up' : 'craft'}="${r.id}" ${can(x) ? '' : 'disabled'}>${better ? 'Покращити' : up ? 'Перекувати' : 'Створити'}</button>` : `<span class="rneed">Потрібно:<br>${STATION_NAMES[r.station]}</span>`}</div>`;
+  };
+  const cats = REC_CATS.filter(([k]) => k === 'all' || list.some(x => cat(x) === k)); if (!cats.some(([k]) => k === recTab)) recTab = 'all';
+  html += `<div class="col wide"><div class="rhead"><h3>Ремесло</h3><button class="close2" data-close>✕</button></div><div class="rcats">${cats.map(([k, n]) => { const c = list.filter(x => can(x) && (k === 'all' || cat(x) === k)).length; return `<button class="${k === recTab ? 'on' : ''}" data-rcat="${k}">${n}${c ? ` <i>${c}</i>` : ''}</button>`; }).join('')}</div><div class="recipes">`;
+  for (const [k, n] of cats) { if (k === 'all' || recTab !== 'all' && recTab !== k) continue; const l = list.filter(x => cat(x) === k).sort((a, b) => can(b) - can(a) || b.reqOk - a.reqOk); html += `${recTab === 'all' ? `<h4>${n}</h4>` : ''}${l.map(row).join('')}`; }
   html += '</div></div>';
-  putInv(p, html, 'all');
+  putInv(p, html, recTab);
 }
 function putInv(p, html, tab) {
+  const tipBox = $('#invtip'); tipBox.style.display = 'none'; tipBox._t = null;
   // every column scrolls on its own and keeps its place when the window is redrawn
   const inner = p.querySelector('.inner'), pos = [...inner.querySelectorAll('.col, .recipes')].map(c => c.scrollTop), same = inner._tab === tab; inner._tab = tab;
   inner.innerHTML = html;
@@ -371,12 +377,18 @@ function putInv(p, html, tab) {
 export function bindInv() {
   $('#inv').addEventListener('click', e => {
     if (e.target.closest('[data-close]')) return G.closePanels();
+    const rc = e.target.closest('[data-rcat]'); if (rc) { recTab = rc.dataset.rcat; return renderInv(true); }
     const c = e.target.closest('[data-craft]'); if (c) { G.craft(c.dataset.craft); renderInv(true); return; }
     const up = e.target.closest('[data-up]'); if (up) { G.upgrade(up.dataset.up); renderInv(true); return; }
     const q = e.target.closest('[data-eq]'); if (q) { G.equip(q.dataset.eq); renderInv(true); }
-    const fd = e.target.closest('.cell[data-item], .foodt [data-item]'); if (fd && (FOODS[fd.dataset.item] || ['meat', 'fish'].includes(fd.dataset.item) || ITEMS[fd.dataset.item].use)) { const open = $('#inv .foodd')?.open; G.eatItem(fd.dataset.item); renderInv(true); if (open) $('#inv .foodd').open = true; return; }
+    const fd = e.target.closest('.cell[data-item]'); if (fd && (FOODS[fd.dataset.item] || ['meat', 'fish'].includes(fd.dataset.item) || ITEMS[fd.dataset.item].use)) { G.eatItem(fd.dataset.item); renderInv(true); }
   });
-  $('#inv').addEventListener('mouseover', e => { const it = e.target.closest('[data-item]'), box = $('#iteminfo'), eq = e.target.closest('.gearg [data-eq]'); if (eq && box && box._k !== eq.dataset.eq) { box._k = eq.dataset.eq; box.innerHTML = gearInfo(eq.dataset.eq); } if (it && box && box._k !== it.dataset.item) { box._k = it.dataset.item; box.innerHTML = itemInfo(it.dataset.item); } });
+  $('#inv').addEventListener('mousemove', e => { // details next to the pointer
+    const t = e.target.closest('[data-item], [data-tip], .gt[data-eq]'), box = $('#invtip'); if (!box) return;
+    if (!t || e.target.closest('button')) { box.style.display = 'none'; box._t = null; return; }
+    if (box._t !== t) { box._t = t; box.innerHTML = t.dataset.item ? tipHtml('item', t.dataset.item) : tipHtml('gear', t.dataset.tip || t.dataset.eq); box.style.display = 'block'; }
+    const w = box.offsetWidth, h = box.offsetHeight; box.style.left = Math.min(innerWidth - w - 10, e.clientX + 16) + 'px'; box.style.top = Math.max(10, Math.min(innerHeight - h - 10, e.clientY + 14)) + 'px';
+  });
 }
 
 // ---------- FPS ----------

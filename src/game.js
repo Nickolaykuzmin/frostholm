@@ -43,10 +43,10 @@ const TIPS = {
   poison: 'Отрута! Відступи й поїж.',
   food: 'Їж різну їжу (F): три слоти.',
   boss: 'Нова руна: G.',
-  block: 'Q — блок, вчасно — парирування. Пробіл під час блоку — перекид.',
+  block: 'V (або два пальці) — блок, вчасно — парирування. Пробіл під час блоку — перекид.',
   build: 'Клік — поставити. Тримай Q — усі деталі й готові хати. Z — скасувати, X — прибрати.',
   rested: 'Відпочилий: швидше відновлення.',
-  raid: 'Набіг! Тримай базу. У будівництві (B → «Оборона») є частокіл, брама, вартові лучники, вогняні ями й рунний оберіг, а у колі (Q) — «Форт».',
+  raid: 'Набіг! Тримай базу. У колі будівництва (Q → «Оборона») є частокіл, брама, вартові лучники, вогняні ями й рунний оберіг, а у колі (Q) — «Форт».',
   biome1: 'Сутінковий Бір: мідь (Кайло I).',
   biome2: 'Гнилі Топи: залізо (Кайло II), отрута.',
   biome3: 'Крижані Вершини: без плаща замерзнеш.',
@@ -523,6 +523,11 @@ export function createGame(ctx) {
   const sk = id => st.skills[id].lvl;
   const stFactor = () => 1 - st.talents.agi * .04; // stamina cost multiplier
   const dmgMul = () => (1 + (sk('combat') - 1) * .005) * (1 + st.talents.str * .04) * (1 + trainL('dmg') * .03) * (blessed('war') ? 1.15 : 1);
+  // what a weapon really does to a foe right now: skills, talents, training and blessings included (each hit varies by 10%)
+  const strike = (id, L = lvlOf(id)) => {
+    const e = EQUIP[id], w = wtype(e), hit = e.dmg * (1 + .18 * L) * dmgMul() * (e.ranged ? 1.25 : w.dmg), t = e.ranged ? .4 + DRAW : 1.39 * w.t; // a bow at full draw; a sword's chain of three hits
+    return { hit: Math.round(hit), heavy: e.ranged ? 0 : Math.round(hit * 2.2), dps: Math.round(hit * (e.ranged ? 1 : 3.5) / t), reach: e.ranged ? 0 : w.reach };
+  };
   const heroNeed = l => 40 + (l - 1) * 30;
   function heroXp(n) {
     st.hero.xp += n;
@@ -1306,7 +1311,7 @@ export function createGame(ctx) {
   let plan = null, planOk = null, lastPiece = null;
   const undo = []; // the last things built here: Z takes them back
   function updateBuild() {
-    if (!st.buildMode) { builder.showGhost(null); closeRadial(false); return; }
+    if (!st.buildMode) { builder.showGhost(null); return; }
     const list = availablePieces(); st.pieceIdx = (st.pieceIdx + list.length) % list.length;
     const def = st.blueprint ? PIECES.find(p => p.id === st.blueprint) : list[st.pieceIdx];
     if (lastPiece !== def.id) { lastPiece = def.id; st.rotSet = false; }
@@ -1479,12 +1484,13 @@ export function createGame(ctx) {
   // ---------- input ----------
   function onKey(e, down) {
     keys[e.code] = down;
-    if (e.code === 'KeyQ' && (st.buildMode || radial)) { // hold Q, point, let go
-      if (!down) closeRadial(true); else if (!e.repeat && !radial && !st.dead && !st.paused && !st.uiOpen) openRadial();
+    if (e.code === 'KeyQ') { // building, from anywhere: hold, point, let go. Letting go without a choice leaves things as they were
+      if (!down) closeRadial(true);
+      else if (!e.repeat && !radial && !st.dead && !st.paused && !st.uiOpen && !boatRide) { if (D) return UI.toast('У кургані не будують'); warmThumbs(); P.blocking = false; P.work = null; openRadial(); if (!st.tips.has('build')) tip('build'); }
       return;
     }
-    if (e.code === 'KeyQ' && !e.repeat) { // block, the same as the right button
-      if (!down) P.blocking = false; else if (!st.buildMode && !st.dead && !st.paused && !st.uiOpen) { P.blocking = true; P.blockStart = performance.now() / 1000; P.work = null; }
+    if (e.code === 'KeyV' && !e.repeat) { // block, the same as the right button
+      if (!down) P.blocking = false; else if (!st.buildMode && !radial && !st.dead && !st.paused && !st.uiOpen) { P.blocking = true; P.blockStart = performance.now() / 1000; P.work = null; }
     }
     if (!down || st.dead || st.paused) return;
     if (e.code === 'KeyB') { closeRadial(false); warmThumbs(); st.blueprint = null; st.buildMode = !st.buildMode; if (!st.buildMode) { builder.setIntegrityView(false); UI.buildbar(null); builder.showGhost(null); } else { tip('build'); if (!nearPiece('bench', P.pos.x, P.pos.z, 40)) st.pieceIdx = availablePieces().findIndex(p => p.id === 'bench'); } }
@@ -1718,7 +1724,7 @@ export function createGame(ctx) {
   const nearestSite = kind => { let b = null, bd = 1e9; for (const sv of sites) if (sv.kind === kind && sv.tier === 1) { const d = Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z); if (d < bd) { bd = d; b = sv; } } return b; };
   const QUESTS = [
     { t: 'Озбройся', how: 'Гілки й камінці лежать у траві (E). Постав верстак (B) і зроби на ньому сокиру (Tab).', done: () => st.owned.has('axe'), reward: { cooked: 2 } },
-    { t: 'Переживи першу ніч', how: 'Уночі приходять тіньові вовки. Потрібні дах, вогонь і ліжко. Готова хатина: B, далі тримай Q.', done: () => piecesOf('bed').length && piecesOf('fire').length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
+    { t: 'Переживи першу ніч', how: 'Уночі приходять тіньові вовки. Потрібні дах, вогонь і ліжко. Готова хатина: тримай Q.', done: () => piecesOf('bed').length && piecesOf('fire').length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
     { t: 'Обчисти руїни ✦', how: 'Варта скарб не віддасть. Серед здобичі бувають чутки про вівтарі.', target: () => nearestSite('ruin'), done: () => st.flags.ruin, reward: { coin: 20 } },
     { t: 'Спустися в курган ⛬', how: 'Поїж і візьми зілля. Унизу чекає Страж.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest, reward: { potion_heal: 2 } },
     { t: 'Вистеж вівтар Вепра', how: 'Підкажуть чутки з руїн і торговець.', target: () => rumorOf('b1'), done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
@@ -3126,10 +3132,10 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    spawnEnemy, heroPower, foeStrength, raidPlan, dailyText: DAILY_TXT, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    spawnEnemy, heroPower, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
-    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
+    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
     _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
