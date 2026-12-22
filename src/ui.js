@@ -111,8 +111,8 @@ export function buildbar(d, aimInfo = '') {
   const { list, idx, cur, ok } = d, house = list.slice(0, d.nHouse), extra = idx < 0 || idx >= house.length ? cur : null;
   const card = (p, sel, key) => `<div class="bcard${sel ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`;
   const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, (i + 1) % 10 + '')).join('')}<div class="bcard more"><b>Q</b><span>Усе</span></div></div>
-    <div class="binfo"><span class="bname">${cur.n}</span>${d.lift ? `<span class="blift">⬆ +${d.lift} м</span>` : ''}${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
-    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>поставити</span><span><b>R</b>повернути</span>${d.lift ? '<span><b>↑ ↓</b>висота</span><span><b>Y</b>на землю</span>' : '<span><b>Y</b>вище</span>'}<span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
+    <div class="binfo"><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
+    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>поставити</span><span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
 }
 
@@ -448,7 +448,7 @@ export function renderChar() {
       <div class="hint">Досвід ${Math.floor(h.xp)} / ${need}. Досвід дають вороги, скрині, завдання, боси й ріст навичок. Кожен рівень: +1 макс. здоров'я і очко таланту.</div>
       ${st.daily ? `<h3 style="margin-top:16px">Виклики дня</h3>${st.daily.tasks.map(t => `<div class="skill"><span class="si">${t.done ? '✅' : '⚔️'}</span><div class="sb"><div class="sr"><b>${G.dailyText(t)}</b><em>${Math.floor(t.have)}/${t.need}</em></div><div class="bar thin"><i style="width:${t.have / t.need * 100}%"></i></div><small>Нагорода: ${t.coin} 🪙 + ${t.xp} досвіду</small></div></div>`).join('')}` : ''}
       ${st.story > 0 ? `<details class="sagad"><summary>📖 Сага: прочитано ${Math.min(st.story, STORY.length)}/${STORY.length}</summary>${STORY.slice(0, st.story).map(c => `<h4>${c.emblem} ${c.title}</h4>${c.lines.map(([w, x]) => `<p><b>${w}:</b> ${x}</p>`).join('')}`).join('')}</details>` : ''}
-      <h3 style="margin-top:16px">Дім</h3><div class="hint">🏠 Затишок тут: <b>${G.comfortAt()}</b>. Кожні 3 різні меблі поруч дають +5 ❤ і ⚡ після відпочинку біля вогню під дахом, до +20.</div>
+      <h3 style="margin-top:16px">Дім</h3><div class="hint">🏠 Затишок тут: <b>${G.comfortAt()}</b>. Кожні 3 різні меблі поруч дають +7 ❤ і ⚡ після відпочинку біля вогню чи печі під дахом, до +35.</div>
       <div class="hint">${G.season()[1]} ${G.season()[0]}: ${G.season()[2]}.</div>
       <h3 style="margin-top:16px">Боси ${st.bosses.size}/${BOSSES.length + LORDS.length}</h3>${[BOSSES, LORDS].map(l => `<div class="btiles">${l.map(b => { const got = st.bosses.has(b.id), h = st.flags.bheat?.[b.id] || 0; return `<div class="btile${got ? ' got' : ''}"><small>${got || st.discovered.has(b.id) ? b.n : '???'}</small>${got ? `<i>${h ? '★'.repeat(h) : '✔'}</i>` : ''}</div>`; }).join('')}</div>`).join('')}
       <h3 style="margin-top:16px">🏆 Досягнення ${G.achievements().filter(a => a.done).length}/${G.achievements().length}</h3><div class="achs">${G.achievements().map(a => `<span class="ach${a.done ? ' done' : ''}" title="${a.d} · ${a.coin} 🪙">${a.i} ${a.n}</span>`).join('')}</div>

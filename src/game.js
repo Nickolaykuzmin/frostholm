@@ -515,7 +515,8 @@ export function createGame(ctx) {
   const isNight = () => sunElev < -.05;
   const piecesOf = id => builder.pieces.filter(p => p.id === id);
   const nearPiece = (id, x, z, r) => builder.pieces.some(p => p.id === id && Math.hypot(p.x - x, p.z - z) < r);
-  const nearFire = (x, z, r = 6) => nearPiece('fire', x, z, r);
+  const hearths = () => builder.pieces.filter(p => p.id === 'fire' || p.id === 'oven'); // a stove does all a campfire does
+  const nearFire = (x, z, r = 6) => nearPiece('fire', x, z, r) || nearPiece('oven', x, z, r);
   const hasStation = s => !s || (s === 'fire' ? nearFire(P.pos.x, P.pos.z, 5) : nearPiece(s, P.pos.x, P.pos.z, s === 'bench' ? 40 : 20));
   function snd(name, pos, o = {}) {
     if (!pos) return AU.sfx(name, o);
@@ -532,7 +533,8 @@ export function createGame(ctx) {
     for (const f of st.foods) { const d = FOODS[f.id], k = Math.min(1, f.left / (d.dur * .25)); hp += d.hp * k; s += d.st * k; }
     return { hp, s };
   }
-  const cozy = () => st.status.rested > 0 ? (st.flags.cozy || 0) * 5 : 0; // a comfortable home follows you for as long as you are rested
+  const COZY = 7, COZY_MAX = 5; // each 3 kinds of furniture add COZY health and stamina, up to COZY_MAX times
+  const cozy = () => st.status.rested > 0 ? (st.flags.cozy || 0) * COZY : 0; // a comfortable home follows you for as long as you are rested
   const maxHp = () => cozy() + 25 + foodBonus().hp + st.talents.hp * 5 + (st.hero.lvl - 1) + trainL('hp') * 4 + 2 * Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0);
   const maxSt = () => cozy() + 50 + foodBonus().s + st.talents.st * 6 + trainL('st') * 5;
   // ---------- progression ----------
@@ -755,7 +757,7 @@ export function createGame(ctx) {
       if (Math.abs(x) > 1900 || Math.abs(z) > 1900) continue;
       const h = gY(x, z), b = world.biomeAt(x, z);
       if (h < (b === 2 ? .15 : .6)) continue;
-      if (builder.pieces.some(p => (p.id === 'bench' || p.id === 'fire') && Math.hypot(p.x - x, p.z - z) < 42)) continue;
+      if (builder.pieces.some(p => (p.id === 'bench' || p.id === 'fire' || p.id === 'oven') && Math.hypot(p.x - x, p.z - z) < 42)) continue;
       const list = SPAWNS[b].slice(); if (season() === 2 && b <= 1) list.push(['greywolf', 2.2]); if (night) list.push(['shade', st.day <= 1 ? .8 : st.day === 2 ? 2 : 4]); // first nights are gentler
       let type = weighted(list);
       if (ENEMIES[type].night && !night) continue;
@@ -974,7 +976,7 @@ export function createGame(ctx) {
     }
   }
   function updateEnemies(dt) {
-    const night = isNight(), fires = [...piecesOf('fire'), ...piecesOf('brazier')];
+    const night = isNight(), fires = [...hearths(), ...piecesOf('brazier')];
     for (let i = enemies.length - 1; i >= 0; i--) {
       const e = enemies[i]; if (!e) continue; // several foes can die within one step
       try {
@@ -1280,8 +1282,8 @@ export function createGame(ctx) {
       const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (d > 2.6 || Math.abs(p.y - P.pos.y) > 2.5) continue;
       if (p.id === 'door' || p.id === 'gate') res.push({ d, text: (p.open ? 'зачинити ' : 'відчинити ') + (p.id === 'gate' ? 'браму' : 'двері'), act: () => { builder.setDoor(p, !p.open); snd('door', p); } });
       if (p.id === 'bed' || p.id === 'tent') res.push({ d, text: (p.id === 'tent' ? '⛺ ' : '') + (isNight() ? 'спати 💤' : 'зробити точкою відродження'), act: () => useBed(p) });
-      if (p.id === 'fire' && has('meat')) res.push({ d, text: `смажити м'ясо (${st.inv.meat}) 🍖`, act: () => { const n = st.inv.meat; st.inv.meat = 0; give('cooked', n); dailyEvent('cook', 'cooked', n); AU.sfx('fireup'); burst(new V3(p.x, p.y + .8, p.z), 0xffaa44, 12, 2, .8, true); } });
-      if (p.id === 'fire') res.push({ d: d + .5, text: 'вогнище: готувати їжу 🍲 (Tab)', act: () => UI.openInv() });
+      if ((p.id === 'fire' || p.id === 'oven') && has('meat')) res.push({ d, text: `смажити м'ясо (${st.inv.meat}) 🍖`, act: () => { const n = st.inv.meat; st.inv.meat = 0; give('cooked', n); dailyEvent('cook', 'cooked', n); AU.sfx('fireup'); burst(new V3(p.x, p.y + .8, p.z), 0xffaa44, 12, 2, .8, true); } });
+      if (p.id === 'fire' || p.id === 'oven') res.push({ d: d + .5, text: `${p.id === 'oven' ? 'піч' : 'вогнище'}: готувати їжу 🍲 (Tab)`, act: () => UI.openInv() });
       if (p.id === 'barrel') {
         const left = p.crop ? BREW - (absT() - p.crop.at) : 0;
         if (!p.crop) res.push({ d, text: 'поставити медовуху (4 🌾 4 🫐) 🍺', act: () => { if (!has('barley', 4) || !has('berries', 4)) return UI.toast('Потрібно 4 ячменю й 4 ягоди'); st.inv.barley -= 4; st.inv.berries -= 4; p.crop = { type: 'mead', at: absT() }; AU.sfx('splash', { vol: .5 }); UI.toast('🍺 Медовуха бродить: буде готова за пів дня', 'gold'); } });
@@ -1367,7 +1369,7 @@ export function createGame(ctx) {
     const weak = !def.prefab && planOk.sup != null && planOk.sup < .35; // colours show only when strength is the problem
     if (weak !== builder.integrity) builder.setIntegrityView(weak);
     const aimP = builder.pieceAt(camera, P);
-    UI.buildbar({ list, idx: st.blueprint ? -1 : st.pieceIdx, cur: def, ok: planOk, group: rgroup, nHouse: HOUSE.length, thumb: pieceThumb, stock, lift: P.lift || 0 }, st.blueprint ? '' : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '');
+    UI.buildbar({ list, idx: st.blueprint ? -1 : st.pieceIdx, cur: def, ok: planOk, group: rgroup, nHouse: HOUSE.length, thumb: pieceThumb, stock }, st.blueprint ? '' : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '');
   }
   function undoBuild() {
     const u = undo.pop(); if (!u) return UI.toast('Немає що скасовувати');
@@ -1398,7 +1400,7 @@ export function createGame(ctx) {
     if (def.prefab) { for (const q of prefabParts(plan.id, plan.x, plan.y, plan.z, Math.round(plan.rot / (Math.PI / 2)) & 3, (x, z) => world.groundY(x, z))) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast(`${def.icon || '🏠'} ${def.n}: готово!`, 'gold'); st.blueprint = null; }
     else if (plan.parts) { for (const q of plan.parts) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast('🏠 Дах готовий!', 'gold'); }
     else builder.add(plan.id, plan.x, plan.y, plan.z, plan.rot, plan.k ? { k: plan.k } : {});
-    AU.sfx(plan.id === 'fire' || plan.id === 'torch' || plan.id === 'forge' ? 'fireup' : 'place', { pitch: def.mat === 'stone' ? .7 : 1 });
+    AU.sfx(plan.id === 'fire' || plan.id === 'torch' || plan.id === 'forge' || plan.id === 'oven' ? 'fireup' : 'place', { pitch: def.mat === 'stone' ? .7 : 1 });
     const bk = 1 + (sk('build') - 1) / 100; for (const q of builder.pieces.slice(n0)) { q.maxHp = Math.round(q.maxHp * bk); q.hp = q.maxHp; }
     undo.push({ ps: builder.pieces.slice(n0), cost: def.cost, n: def.n, was: dig() }); if (undo.length > 30) undo.shift();
     skillXp('build', def.prefab ? 6 : 1); dailyEvent('build', def.id, builder.pieces.length - n0);
@@ -1575,8 +1577,6 @@ export function createGame(ctx) {
     if (st.buildMode && ['ArrowLeft', 'ArrowRight'].includes(e.code) || (st.buildMode && /^Digit/.test(e.code))) st.blueprint = null;
     if (!st.buildMode && e.code === 'KeyZ') quickStack();
     if (st.buildMode && e.code === 'KeyZ') undoBuild();
-    if (st.buildMode && e.code === 'KeyY' && !e.repeat) setLift(P.lift ? 0 : 2);
-    if (st.buildMode && ['ArrowUp', 'ArrowDown'].includes(e.code)) setLift((P.lift || 0) + (e.code === 'ArrowUp' ? 1 : -1));
     if (st.buildMode && e.code === 'ArrowLeft') stepPiece(-1);
     if (st.buildMode && e.code === 'ArrowRight') stepPiece(1);
     if (e.code === 'KeyX' && st.buildMode) { if (keys.ShiftLeft || keys.ShiftRight) demolishAll(); else demolish(); }
@@ -1649,12 +1649,8 @@ export function createGame(ctx) {
   }
   let wheelAcc = 0, wheelT = 0, wheelNext = 0;
   const stepPiece = d => { const n = HOUSE.length; st.pieceIdx = st.pieceIdx < n ? (st.pieceIdx + d + n) % n : 0; }; // through the house pieces
-  const LIFT_MAX = 14; let camLift = 0;
-  function setLift(h) { P.lift = clamp(h, 0, LIFT_MAX); }
+  let camLift = 0;
   function onWheel(e) {
-    if (st.buildMode && P.lift) { // Y mode: the wheel moves up and down
-      const now = performance.now(); if (now - wheelT > 250) wheelAcc = 0; wheelT = now; wheelAcc -= e.deltaY; if (Math.abs(wheelAcc) >= 50) { setLift(Math.max(1, P.lift + Math.sign(wheelAcc))); wheelAcc = 0; } return;
-    }
     if (st.buildMode) { // trackpads send many tiny deltas: step one piece per ~60px of scroll
       const now = performance.now(); if (now - wheelT > 250) wheelAcc = 0; wheelT = now; wheelAcc += e.deltaY; if (Math.abs(wheelAcc) >= 90) { if (now > wheelNext) { stepPiece(wheelAcc > 0 ? 1 : -1); st.blueprint = null; wheelNext = now + 140; } wheelAcc = 0; } return;
     }
@@ -1750,6 +1746,7 @@ export function createGame(ctx) {
   function updateLights() {
     const src = [];
     for (const p of builder.pieces) { if (p.id === 'beacon') src.push({ x: p.x, y: p.y + 7, z: p.z, c: 0xffb060, i: 60, r: 45, flick: true }); if (p.id === 'lantern') src.push({ x: p.x, y: p.y + 1.8, z: p.z, c: 0xffc060, i: 10, r: 12, flick: true }); if (p.id === 'brazier') src.push({ x: p.x, y: p.y + 1.4, z: p.z, c: 0xff8a30, i: 24, r: 18, flick: true }); if (p.id === 'portal') src.push({ x: p.x, y: p.y + 1.6, z: p.z, c: 0x9a7aff, i: 10, r: 12 }); }
+    for (const p of piecesOf('oven')) src.push({ x: p.x + Math.sin(p.rot) * 1.6, y: p.y + 1.1, z: p.z + Math.cos(p.rot) * 1.6, c: 0xff9a40, i: 24, r: 20, flick: true }); // in front of the mouth
     for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'torch' || p.id === 'forge') src.push({ x: p.x, y: p.y + (p.id === 'torch' ? 1.9 : 1.1), z: p.z, c: 0xff9a40, i: p.id === 'torch' ? 14 : p.id === 'forge' ? 18 : 34, r: p.id === 'torch' ? 14 : 22, flick: true });
     for (const a of altars) src.push({ x: a.x, y: a.y + 2.5, z: a.z, c: a.def.glow, i: 10, r: 14 });
     if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: 0xffc35a, i: 8, r: 10 });
@@ -1810,7 +1807,7 @@ export function createGame(ctx) {
   const nearestSite = kind => { let b = null, bd = 1e9; for (const sv of sites) if (sv.kind === kind && sv.tier === 1) { const d = Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z); if (d < bd) { bd = d; b = sv; } } return b; };
   const QUESTS = [
     { t: 'Озбройся', how: 'Гілки й камінці лежать у траві (E). Постав верстак (B) і зроби на ньому сокиру (Tab).', done: () => st.owned.has('axe'), reward: { cooked: 2 } },
-    { t: 'Переживи першу ніч', how: 'Уночі приходять тіньові вовки. Потрібні дах, вогонь і ліжко. Готова хатина: тримай Q.', done: () => piecesOf('bed').length && piecesOf('fire').length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
+    { t: 'Переживи першу ніч', how: 'Уночі приходять тіньові вовки. Потрібні дах, вогонь і ліжко. Готова хатина: тримай Q.', done: () => piecesOf('bed').length && hearths().length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
     { t: 'Обчисти руїни ✦', how: 'Варта скарб не віддасть. Серед здобичі бувають чутки про вівтарі.', target: () => nearestSite('ruin'), done: () => st.flags.ruin, reward: { coin: 20 } },
     { t: 'Спустися в курган ⛬', how: 'Поїж і візьми зілля. Унизу чекає Страж.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest, reward: { potion_heal: 2 } },
     { t: 'Вистеж вівтар Вепра', how: 'Підкажуть чутки з руїн і торговець.', target: () => rumorOf('b1'), done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
@@ -1836,12 +1833,12 @@ export function createGame(ctx) {
     if (!storyReady) {
       // Older saves join the saga at their first unfinished milestone, without
       // replaying chapters whose events they already completed.
-      const ctx = storyContext(st, piecesOf('fire').length > 0);
+      const ctx = storyContext(st, hearths().length > 0);
       while (STORY[st.story]?.done(ctx)) st.story++;
       storyReady = true;
     }
     const beat = STORY[st.story];
-    if (!beat || !beat.done(storyContext(st, piecesOf('fire').length > 0))) return;
+    if (!beat || !beat.done(storyContext(st, hearths().length > 0))) return;
     st.story++;
     for (const k in beat.reward || {}) give(k, beat.reward[k], true);
     UI.toast(`📖 Розділ «${beat.title}» завершено · +${costStr(beat.reward)}`, 'gold');
@@ -1860,7 +1857,7 @@ export function createGame(ctx) {
     if (home) m.push({ x: home.x, z: home.z, icon: '🏠', label: 'Дім', compass: true });
     if (st.spawn) m.push({ x: st.spawn.x, z: st.spawn.z, icon: '🛏️', label: 'Ліжко', compass: !home || Math.hypot(st.spawn.x - home.x, st.spawn.z - home.z) > 15 });
     for (const p of piecesOf('chest')) m.push({ x: p.x, z: p.z, icon: '📦', label: '', small: true });
-    for (const p of piecesOf('fire')) m.push({ x: p.x, z: p.z, icon: '🔥', label: '', small: true });
+    for (const p of hearths()) m.push({ x: p.x, z: p.z, icon: '🔥', label: '', small: true });
     const q = QUESTS[st.quest], tgt = q?.target?.();
     for (const sv of sites) {
       const isTarget = tgt && tgt.id === sv.id;
@@ -2593,7 +2590,7 @@ export function createGame(ctx) {
   function challengeTick(dt) {
     if (!st.flags.beacon && piecesOf('beacon').length) lightBeacon(); // also when a friend built it
     // a night in the open: no fire and no base within 40 m
-    if (!st.dead && !D && isNight() && !st.paused && !builder.pieces.some(p => (p.id === 'fire' || p.id === 'bench' || p.id === 'bed' || p.id === 'tent') && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 40)) dailyEvent('dark', '', dt);
+    if (!st.dead && !D && isNight() && !st.paused && !builder.pieces.some(p => (p.id === 'fire' || p.id === 'oven' || p.id === 'bench' || p.id === 'bed' || p.id === 'tent') && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 40)) dailyEvent('dark', '', dt);
   }
   function dailyEvent(k, item, n) {
     if (k === 'build') st.stats.built += n; if (k === 'chest') st.stats.chests += n; if (k === 'cook') st.stats.cooked += n; if (k === 'gather' && item === 'fish') st.stats.fish += n;
@@ -2752,7 +2749,7 @@ export function createGame(ctx) {
     if (down) m.rotation.set(0, cam.yaw + Math.PI * 1.5, .2); // an overhead blow leaves an upright arc
     m.position.copy(P.pos).add(new V3(0, 1.25, 0)); scene.add(m); trails.push({ m, t: 0, dir: down ? -1 : P.style ? 1 : -1 });
   }
-  const COMFORT_IDS = new Set(['tent', 'bed', 'fire', 'chest', 'table', 'stool', 'rug', 'banner', 'barrel', 'shelf', 'lantern', 'brazier', 'trophy', 'bench', 'forge', 'torch', 'garden']);
+  const COMFORT_IDS = new Set(['oven', 'chimney', 'tent', 'bed', 'fire', 'chest', 'table', 'stool', 'rug', 'banner', 'barrel', 'shelf', 'lantern', 'brazier', 'trophy', 'bench', 'forge', 'torch', 'garden']);
   function comfortAt() { const ids = new Set(builder.pieces.filter(p => COMFORT_IDS.has(p.id) && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 10).map(p => p.id)); return ids.size + (builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z) ? 1 : 0); }
   // ---- weather ----
   let lightningT = 8, stormOutT = 0;
@@ -3006,7 +3003,7 @@ export function createGame(ctx) {
     S2.cold = !st.dead && !D && (P.biome === 3 || season() === 2 && isNight() && yearPos() % 1 > .12 || st.wx?.type === 'blizzard') && !st.equip.cloak && !(S2.warm > 0) && !powerOn('p4') && !warm && !shelter;
     if (S2.cold) tip('cold');
     if (WEATHER[st.wx?.type || 'clear'].p === 'rain' && !shelter && !D) S2.wet = 60; else S2.wet = Math.max(0, S2.wet - dt);
-    if (warm && shelter && !st.dead) { P.restT += dt; if (P.restT > 8 && S2.rested < 30) { const comfort = comfortAt(); S2.rested = 120 + comfort * 45; st.flags.cozy = Math.min(4, Math.floor(comfort / 3)); st.flags.trophies = Math.min(3, builder.pieces.filter(p => p.id === 'trophy' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 14).length); UI.toast(`😌 Відпочилий, затишок ${comfort}${st.flags.cozy ? `: +${st.flags.cozy * 5} ❤ і ⚡` : ': став меблі, буде більше'}`, 'gold'); tip('rested'); } } else P.restT = 0;
+    if (warm && shelter && !st.dead) { P.restT += dt; if (P.restT > 8 && S2.rested < 30) { const comfort = comfortAt(); S2.rested = 120 + comfort * 45; st.flags.cozy = Math.min(COZY_MAX, Math.floor(comfort / 3)); st.flags.trophies = Math.min(3, builder.pieces.filter(p => p.id === 'trophy' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 14).length); UI.toast(`😌 Відпочилий, затишок ${comfort}${st.flags.cozy ? `: +${st.flags.cozy * COZY} ❤ і ⚡` : ': став меблі, буде більше'}`, 'gold'); tip('rested'); } } else P.restT = 0;
     if (!st.foods.length) st.foodlessT += dt;
     else st.foodlessT = 0;
     const wasHungry = S2.hungry;
@@ -3172,23 +3169,43 @@ export function createGame(ctx) {
     }
     return best;
   }
+  // Smoke over the stoves: one Points object, 14 puffs for each of the four nearest. It leaves from the top of the flue.
+  const SMOKE = 56, smokeP = new Float32Array(SMOKE * 3), smokeC = new Float32Array(SMOKE * 4), smokeG = new THREE.BufferGeometry(); let smoke = null, smokeT = 0, vents = [];
+  function smokeTick(dt) {
+    if ((smokeT -= dt) <= 0) { smokeT = .5; vents = D ? [] : piecesOf('oven').map(p => ({ p, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z) })).filter(q => q.d < 90).sort((a, b) => a.d - b.d).slice(0, 4).map(({ p }) => { const top = builder.flueTop(p), cy = ceilingAt(p.x, top.top - .3, p.z); return { x: p.x, y: top.top + .1, z: p.z, h: Math.min(5, cy - top.top - .2) }; }); }
+    if (!smoke) { if (!vents.length) return; const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'), r = c.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 64, 64);
+      smokeG.setAttribute('position', new THREE.BufferAttribute(smokeP, 3)); smokeG.setAttribute('color', new THREE.BufferAttribute(smokeC, 4)); smoke = new THREE.Points(smokeG, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 1.15, vertexColors: true, transparent: true, depthWrite: false })); smoke.frustumCulled = false; scene.add(smoke); }
+    smoke.visible = vents.length > 0; if (!smoke.visible) return; const lum = isNight() ? .16 : .62;
+    for (let i = 0; i < SMOKE; i++) {
+      const v = vents[Math.floor(i / 14)], k = (clock * .16 + (i % 14) / 14 + i * .013) % 1, a = v && v.h > .15 ? Math.sin(Math.min(1, k * 5) * Math.PI / 2) * (1 - k) * .42 : 0; smokeC.set([lum, lum, lum * 1.04, a], i * 4); if (!a) continue;
+      smokeP[i * 3] = v.x + Math.sin(i * 2.4 + clock * .7) * (.08 + k * .45) + k * k * 1.3; smokeP[i * 3 + 1] = v.y + k * v.h; smokeP[i * 3 + 2] = v.z + Math.cos(i * 1.7 + clock * .6) * (.08 + k * .45);
+    }
+    smokeG.attributes.position.needsUpdate = smokeG.attributes.color.needsUpdate = true;
+  }
+  let topT = 0, topY = 0;
+  function houseTop() { // the highest wall, floor or roof within 9 m
+    const now = performance.now(); if (now < topT) return topY; topT = now + 250; topY = -1e9;
+    for (const p of builder.pieces) if (p.top > topY && Math.abs(p.x - P.pos.x) < 9 && Math.abs(p.z - P.pos.z) < 9 && PIECES.find(d => d.id === p.id)?.mat !== 'prop') topY = p.top;
+    return topY;
+  }
   function updateVisuals(dt) {
     P.obj.position.copy(P.pos); P.obj.rotation.y = P.facing;
     P.obj.visible = !st.dead;
     const ph0 = P.phase;
     animatePlayer(P.obj, P, dt);
-    updateGlints(dt); updateWaypoint(); boatVisuals();
+    updateGlints(dt); smokeTick(dt); updateWaypoint(); boatVisuals();
     if (P.onGround && !st.dead && Math.floor(P.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) AU.sfx('step', { snow: P.biome === 3, vol: Math.hypot(P.vel.x, P.vel.z) > 7 ? 1 : .7 });
     // adaptive music + ambience
     let threat = false;
     for (const e of enemies) if (!e.bossDef && e.aggro && e.def.beh !== 'passive' && e.g.position.distanceTo(P.pos) < 24) { threat = true; break; }
     combatT = threat ? 6 : Math.max(0, combatT - dt);
     AU.setMusic(slot.menu ? 'menu' : boss ? 'boss' : combatT > 0 ? 'combat' : isNight() ? 'night' : 'day', P.biome);
-    let fireDist = 99; for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'forge') fireDist = Math.min(fireDist, Math.hypot(p.x - P.pos.x, p.z - P.pos.z));
+    let fireDist = 99; for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'oven' || p.id === 'forge') fireDist = Math.min(fireDist, Math.hypot(p.x - P.pos.x, p.z - P.pos.z));
     AU.ambience(dt, { biome: P.biome, night: isNight(), height: P.pos.y, rain: WEATHER[st.wx?.type || 'clear'].p === 'rain' && !D, indoor: !!D || builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z), fireDist, menu: !!slot.menu });
     // camera
     const rt = new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
-    if (!st.buildMode) P.lift = 0; camLift += ((P.lift || 0) - camLift) * Math.min(1, dt * 9); if (Math.abs(camLift) < .01) camLift = 0;
+    // building: the camera rises to the height of the house beside you, the more the less you look down
+    P.lift = st.buildMode && !D && ceilingAt(P.pos.x, P.pos.y, P.pos.z) > P.pos.y + 4.5 ? clamp(houseTop() - P.pos.y - .4, 0, 12) * clamp((.62 - cam.pitch) / .4, 0, 1) : 0; camLift += (P.lift - camLift) * Math.min(1, dt * 9); if (Math.abs(camLift) < .01) camLift = 0;
     camTgt.copy(P.pos).add(new V3(0, 1.45 + camLift, 0)).addScaledVector(rt, .45);
     // Indoors the camera stays under the ceiling and behind the hero: it goes lower and closer instead of into the boards above.
     const roomY = D ? 1e9 : ceilingAt(P.pos.x, P.pos.y, P.pos.z), inRoom = roomY < P.pos.y + 4.5 && camLift < .5;

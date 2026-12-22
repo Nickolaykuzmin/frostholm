@@ -254,10 +254,12 @@ export function prefabParts(id, cx, cy, cz, rotIdx, groundY) {
 export const hutParts = (cx, cy, cz, r) => prefabParts('hut', cx, cy, cz, r);
 
 const PM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
+const OVEN = {};
 export const BMAT = {
   wood: PM(0xa5753f), wood2: PM(0x7d5530), post: PM(0x5a3c22), stone: PM(0x8d8c86), stone2: PM(0x6c6b66),
   straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
+OVEN.clay = detail(PM(0xc9bda6, { roughness: .95 }), 'stone', { box: true, bump: .012, s: 1.4 });
 const PM_SAIL = detail(PM(0xe8dcc0, { roughness: 1 }), 'cloth', { box: true, s: 1, bump: .004 });
 for (const [k, t, o] of [['wood', 'wood', { bump: .03 }], ['wood2', 'wood', { bump: .03 }], ['post', 'wood', { bump: .03, swap: true }], ['stone', 'stone', { bump: .05 }], ['stone2', 'stone', { bump: .05 }], ['slate', 'stone', { bump: .04, s: .8, season: 1 }],
   ['straw', 'straw', { bump: .03, s: .55, season: 1 }], ['cloth', 'cloth', { bump: .004, s: 1.2 }], ['iron', 'leather', { bump: .003, s: .8, amt: .6 }], ['gold', 'skin', { bump: .001, s: 1 }], ['coal', 'rock', { bump: .05, s: 1.5 }]]) detail(BMAT[k], t, { box: true, ...o });
@@ -567,6 +569,23 @@ export function makePieceMesh(id, ghost) {
     default: // a whole blueprint: every prefab, so a new one always gets its ghost
       if (PREFABS[id]) for (const p of prefabParts(id, 0, 0, 0, 0)) { const m = makePieceMesh(p.id, ghost); m.position.set(p.x, p.y, p.z); m.rotation.y = p.rot; g.add(m); }
       break;
+    case 'oven': { // a whitewashed clay stove; the mouth looks at +z, the flue comes out in the middle of the top
+      const clay = ghost || OVEN.clay;
+      bx(g, 1.8, .22, 1.5, m('stone2'), 0, .11, 0); for (const s of [-1, 1]) bx(g, .48, .74, 1.34, clay, s * .59, .59, 0); bx(g, .72, .74, .5, clay, 0, .59, -.42);
+      bx(g, 1.66, .5, 1.34, clay, 0, 1.21, 0); bx(g, 1.78, .09, 1.46, m('stone2'), 0, 1.5, 0); bx(g, .74, .12, .74, clay, 0, 1.6, 0); bx(g, .56, .4, .56, clay, 0, 1.8, 0);
+      if (ghost) break;
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(.36, .07, 6, 14, Math.PI), BMAT.stone2); arch.position.set(0, .82, .68); arch.castShadow = true; g.add(arch);
+      bx(g, .7, .04, .86, BMAT.coal, 0, .25, .2); bx(g, .7, .72, .03, BMAT.coal, 0, .6, -.16); bx(g, .84, .06, .3, BMAT.stone2, 0, .24, .8);
+      for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .5, 6), BMAT.post); l.rotation.set(0, i * .9 - .9, Math.PI / 2 - .15); l.position.set(0, .33 + i * .03, .22); g.add(l); }
+      const f1 = new THREE.Mesh(new THREE.ConeGeometry(.2, .5, 7), GLOW(0xff6a14, 5)), f2 = new THREE.Mesh(new THREE.ConeGeometry(.11, .34, 6), GLOW(0xffd060, 7)); f1.position.set(0, .56, .2); f2.position.set(.05, .5, .3); g.add(f1, f2); g.userData.flames = [f1, f2];
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(.17, .13, .22, 12), BMAT.iron); pot.position.set(-.55, 1.66, .3); pot.castShadow = true; g.add(pot);
+      break;
+    }
+    case 'chimney': {
+      bx(g, .56, 2, .56, m('stone'), 0, 1, 0); if (ghost) break;
+      for (const y of [.35, .9, 1.45]) bx(g, .58, .025, .58, BMAT.stone2, 0, y, 0); bx(g, .7, .12, .7, BMAT.stone2, 0, 1.92, 0); bx(g, .34, .02, .34, BMAT.coal, 0, 1.99, 0);
+      break;
+    }
     case 'forge': {
       bx(g, 1.5, .9, 1.2, m('stone'), 0, .45, 0);
       if (ghost) break;
@@ -583,8 +602,8 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { raise: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { raise: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { oven: 'cell', chimney: 'cell', raise: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { oven: 2, chimney: 2, raise: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 // Walls and everything as tall as a wall can be stretched: k = height factor. New houses get TALL rooms; pieces of older saves have k = 1.
 export const STRETCH = new Set(['wall', 'window', 'door', 'swall', 'swindow', 'pillar', 'spillar', 'stairs']), TALL = 1.35;
@@ -625,6 +644,8 @@ export function createBuilder(ctx) {
       case 'stairs': add(walk, { lx: 0, lz: 0, hx: .95, hz: 1.02, ramp: true, ya: y + .02, yb: y + 2.02 }); break;
       case 'bench': add(sol, { lx: 0, lz: 0, hx: .92, hz: .42, y0: y, y1: y + .92 }); break;
       case 'bed': add(sol, { lx: 0, lz: 0, hx: .62, hz: 1.12, y0: y, y1: y + .5 }); break;
+      case 'oven': add(sol, { lx: 0, lz: 0, hx: .88, hz: .74, y0: y, y1: y + 1.54 }); add(sol, { lx: 0, lz: 0, hx: .28, hz: .28, y0: y + 1.54, y1: y + 2 }); break;
+      case 'chimney': add(sol, { lx: 0, lz: 0, hx: .29, hz: .29, y0: y, y1: y + 2 }); break;
       case 'forge': add(sol, { lx: 0, lz: 0, hx: .78, hz: .62, y0: y, y1: y + .95 }); break;
       case 'halfwall': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .12, y0: y, y1: y + 1.04 }); break;
       case 'spikes': add(sol, { lx: 0, lz: 0, hx: 1.02, hz: .3, y0: y, y1: y + .9 }); break;
@@ -779,7 +800,7 @@ export function createBuilder(ctx) {
   function setIntegrityView(on) { showIntegrity = on; applyTint(); }
 
   // ---------- add / remove ----------
-  const CUTS = new Set(['floor', 'sfloor', 'sbase', 'bench', 'bed', 'forge', 'fire', 'firepit', 'ward', 'stairs']);
+  const CUTS = new Set(['floor', 'sfloor', 'sbase', 'bench', 'bed', 'forge', 'oven', 'fire', 'firepit', 'ward', 'stairs']);
   function add(id, x, y, z, rot, extra = {}) {
     const g = makePieceMesh(id);
     g.position.set(x, y, z); g.rotation.y = rot;
@@ -832,8 +853,7 @@ export function createBuilder(ctx) {
 
   // ---------- aiming & placement ----------
   const tv = new THREE.Vector3();
-  // plane: a height at which the piece may also hang in the air (the Y mode), when nothing nearer is in the way
-  function aim(camera, player, maxDist = 14, fallback = false, plane = null) {
+  function aim(camera, player, maxDist = 14, fallback = false) {
     maxDist += player.lift || 0; ray.setFromCamera({ x: 0, y: 0 }, camera); ray.far = 32 + (player.lift || 0) * 2;
     const hits = ray.intersectObjects(group.children, true);
     let best = null;
@@ -844,11 +864,6 @@ export function createBuilder(ctx) {
     for (let t = 1; t < ray.far; t += .25) {
       tv.copy(o).addScaledVector(d, t);
       if (tv.y < world.groundY(tv.x, tv.z)) { tHit = t; break; }
-    }
-    if (plane !== null) {
-      let t = d.y < -.02 && o.y > plane ? (plane - o.y) / d.y : 1e9; const l = Math.hypot(d.x, d.z);
-      if (t > 1e8 && !best) t = l > .05 ? (Math.hypot(player.pos.x - o.x, player.pos.z - o.z) + 5) / l : 1e9; // looking level or up: a little ahead of the hero
-      if (t < 1e8 && t < Math.min(tHit ?? 1e9, best ? best.distance - .05 : 1e9)) { const pt = o.clone().addScaledVector(d, t); pt.y = plane; if (Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z) < 14) return { point: pt, piece: null, normal: new THREE.Vector3(0, 1, 0), air: true }; }
     }
     if (tHit !== null && (!best || tHit < best.distance)) {
       const pt = o.clone().addScaledVector(d, tHit);
@@ -982,15 +997,35 @@ export function createBuilder(ctx) {
     else if (b?.floor) { const e = world.levelPlan(pl.x, pl.z, 1, 1, b.y + .05, held()); if (e) pl.edits = e; }
     return pl;
   }
+  // the top of the stack that stands on this stove or flue
+  function flueTop(p) { for (let i = 0; i < 40; i++) { const up = pieces.find(q => q.id === 'chimney' && Math.abs(q.x - p.x) < .1 && Math.abs(q.z - p.z) < .1 && Math.abs(q.y - p.top) < .15); if (!up) break; p = up; } return p; }
   function place(id, rotIdx, camera, player, auto) {
-    const a = aim(camera, player, 14, true, player.lift && !PREFABS[id] ? player.pos.y + player.lift : null); if (!a) return null;
+    const a = aim(camera, player, 14, true); if (!a) return null;
     const rot = rotIdx * Math.PI / 2, mode = PREFABS[id] ? 'prefab' : SNAP[id];
     let px = a.point.x, pz = a.point.z;
+    if (id === 'chimney') { // always goes on the stove or on the flue below it, wherever along the stack you look
+      let c = null, bd = 1.3; for (const p of pieces) if (p.id === 'oven' || p.id === 'chimney') { const d = a.piece === p ? 0 : Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; c = p; } }
+      if (c) return { id, x: c.x, y: flueTop(c).top, z: c.z, onTop: true, rot: 0 };
+    }
     if (id === 'trophy' && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
       const q = Math.round(Math.atan2(a.normal.x, a.normal.z) / (Math.PI / 2)) & 3, sd = [[0, 1], [1, 0], [0, -1], [-1, 0]][q];
       return { id, x: sd[0] ? px + sd[0] * .04 : Math.round(px * 4) / 4, y: a.piece.y, z: sd[1] ? pz + sd[1] * .04 : Math.round(pz * 4) / 4, rot: q * Math.PI / 2 };
     }
-    if (a.piece && a.normal.y < .5) { px += a.normal.x * .5; pz += a.normal.z * .5; }
+    // The piece takes the height of what you look at: a wall goes on top of a wall, a floor or a roof on the storey above.
+    const cellId = mode === 'cell' && (FLOORS.has(id) || id === 'roof'), tall = a.piece && a.piece.top - a.piece.y > 1.8 && !cellId === (mode === 'edge' || mode === 'vertex'); let up = null;
+    if (tall && a.normal.y < .5 && (WALLS.has(a.piece.id) || POSTS.has(a.piece.id)) && (mode === 'edge' && WALLS.has(a.piece.id) || mode === 'vertex' && POSTS.has(a.piece.id) || cellId && a.point.y > (a.piece.y + a.piece.top) / 2)) {
+      up = a.piece.top;
+      if (cellId) { // which side of the wall: over the room first, then outwards
+        const at = k => [gc(px + a.normal.x * k), gc(pz + a.normal.z * k)], has = (c, y0, y1) => pieces.some(p => (FLOORS.has(p.id) || p.id === 'roof') && Math.abs(p.x - c[0]) < .1 && Math.abs(p.z - c[1]) < .1 && p.y > y0 && p.y < y1);
+        const far = at(-.5), near = at(.5), free = c => !has(c, up - .4, up + .4), room = c => has(c, a.piece.y - .6, up - .5), c = free(far) && (room(far) || !room(near) || !free(near)) ? far : near; px = c[0]; pz = c[1];
+      }
+    } else if (cellId && a.piece && a.normal.y >= .5 && FLOORS.has(a.piece.id)) { // looking at a floor over the walls: the ceiling of that room
+      const o = camera.position, dy = a.point.y - o.y; let bt = 1;
+      for (const p of pieces) if ((WALLS.has(p.id) || FLOORS.has(p.id)) && p.top > a.point.y + 1.5 && p.top < o.y - .1) {
+        const t = (p.top - o.y) / dy, x = o.x + (a.point.x - o.x) * t, z = o.z + (a.point.z - o.z) * t; if (t < bt && Math.abs(p.x - gc(x)) < 2.1 && Math.abs(p.z - gc(z)) < 2.1 && Math.hypot(x - player.pos.x, z - player.pos.z) < 14) { bt = t; up = FLOORS.has(p.id) ? p.y : p.top; px = x; pz = z; }
+      }
+    }
+    if (up === null && a.piece && a.normal.y < .5) { px += a.normal.x * .5; pz += a.normal.z * .5; }
     let x, z;
     if (mode === 'edge') { // auto-orient: pick the grid line closest to the aim point
       const dxl = Math.abs(px - gl(px)), dzl = Math.abs(pz - gl(pz));
@@ -1003,16 +1038,16 @@ export function createBuilder(ctx) {
     else if (mode === 'prefab') { const pf = PREFABS[id], ww = rotIdx % 2 ? pf.l : pf.w, ll = rotIdx % 2 ? pf.w : pf.l; x = ww % 2 ? gc(px) : gl(px); z = ll % 2 ? gc(pz) : gl(pz); }
     else { x = Math.round(px * 4) / 4; z = Math.round(pz * 4) / 4; }
     let y;
-    if (a.air || a.piece && a.normal.y >= .5) y = a.point.y;
+    if (up !== null) y = up; else if (a.piece && a.normal.y >= .5) y = a.point.y;
     else if (a.piece) y = a.piece.y;
     else {
-      if (mode === 'cell' && !['bench', 'bed', 'forge', 'table'].includes(id)) y = Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([u, v]) => world.groundY(x + u, z + v))) - .05;
+      if (mode === 'cell' && !['bench', 'bed', 'forge', 'oven', 'table'].includes(id)) y = Math.max(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([u, v]) => world.groundY(x + u, z + v))) - .05;
       else y = world.groundY(x, z) - (mode === 'edge' || mode === 'vertex' ? .1 : 0);
     }
     // Edge pieces belong on the floor surface. Prefer that surface over the
     // top of a wall below it (wall top=2, floor top=2.2), or upper-storey
     // walls snap down and get rejected as duplicates of the lower storey.
-    let bestD = a.air ? 1.05 : .55, by = null; // in the air: the nearest storey
+    let bestD = .55, by = null;
     if (mode === 'edge') for (const p of pieces) {
       if (!['floor', 'sfloor'].includes(p.id) || Math.abs(p.x - x) > 2.1 || Math.abs(p.z - z) > 2.1) continue;
       const dx = x - p.x, dz = z - p.z, c = Math.cos(p.rot), s = Math.sin(p.rot);
@@ -1026,9 +1061,9 @@ export function createBuilder(ctx) {
       for (const lv of [p.y, p.top]) { const d = Math.abs(lv - y); if (d < bestD) { bestD = d; by = lv; } }
     }
     if (by !== null) y = by;
-    if (mode === 'free' && !a.piece) y = a.air ? Math.max(world.groundY(x, z), supportY(x, z, a.point.y, .6)) : world.groundY(x, z); // furniture stands on what is below
+    if (mode === 'free' && !a.piece) y = world.groundY(x, z);
     if (mode === 'prefab') { const fp = footprint(id, rotIdx); y = Math.max(...fp.map(([u, v]) => world.groundY(x + u, z + v))) - .05; }
-    return { id, x, y, z, onTop: !!a.piece && a.normal.y >= .5 && !FLOORS.has(a.piece.id), rot: mode === 'edge' ? rot2 : id === 'roof' && auto ? roofRot(x, y, z, a.point.x, a.point.z) : rot };
+    return { id, x, y, z, onTop: up !== null || !!a.piece && a.normal.y >= .5 && !FLOORS.has(a.piece.id), rot: mode === 'edge' ? rot2 : id === 'roof' && auto ? roofRot(x, y, z, a.point.x, a.point.z) : rot };
   }
   function validate(pl, canPay, hasBench) {
     if (!pl) return { ok: false, why: 'Наведи на землю або будову' };
@@ -1101,6 +1136,6 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  const api = { applyMoves, movesBack, group, held, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applyMoves, movesBack, group, held, flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
   return api; // the game wraps add and remove, so moved pieces reach friends too
 }

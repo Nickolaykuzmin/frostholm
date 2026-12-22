@@ -234,7 +234,7 @@ export const RECIPES = [
   { id: 'mors', station: 'fire', cost: { berries: 4 }, item: true },
   { id: 'stew', station: 'fire', cost: { cooked: 1, mushroom: 2, berries: 2 }, item: true },
 ];
-export const STATION_NAMES = { bench: 'Верстак', forge: 'Кузня', fire: 'Вогнище' };
+export const STATION_NAMES = { bench: 'Верстак', forge: 'Кузня', fire: 'Вогнище або піч' };
 
 // Building pieces. mat: wood/stone/prop. Stability: wood loses more horizontally, stone is strong vertically.
 export const PIECES = [
@@ -246,6 +246,8 @@ export const PIECES = [
   { id: 'tent', n: 'Похідний намет', cat: 'Ремесло', cost: { wood: 6, leather: 4 }, mat: 'prop', noBench: true, d: 'Дах і постіль у поході: сон, точка відродження, відпочинок' },
   { id: 'torch', n: 'Факел', cat: 'Ремесло', cost: { wood: 2 }, mat: 'prop' },
   { id: 'bed', n: 'Ліжко', cat: 'Ремесло', cost: { wood: 8 }, mat: 'prop' },
+  { id: 'oven', n: 'Піч', cat: 'Ремесло', cost: { stone: 14, wood: 4 }, mat: 'prop' },
+  { id: 'chimney', n: 'Димова шахта', cat: 'Ремесло', cost: { stone: 4 }, mat: 'prop' }, // stands on the stove, goes through floors and the roof
   { id: 'forge', n: 'Кузня', cat: 'Ремесло', cost: { stone: 12, wood: 6, copper: 4 }, mat: 'prop', req: 'b1' },
   { id: 'floor', n: 'Підлога', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
   { id: 'autoroof', n: 'Дах на всю хату', cat: 'Дерево', cost: {}, mat: 'wood', d: 'Наведи на стіну: дах із фронтонами стане на всю хату одразу, старі схили замінить' },
