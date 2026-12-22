@@ -260,6 +260,7 @@ export const BMAT = {
   straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
 OVEN.clay = detail(PM(0xc9bda6, { roughness: .95 }), 'stone', { box: true, bump: .012, s: 1.4 });
+const LEAF = PM(0x4f7a34);
 const RUG = [0x8a2a22, 0xd8a640, 0x2a3a6a].map(c => PM(c, { roughness: 1 }));
 const PM_SAIL = detail(PM(0xe8dcc0, { roughness: 1 }), 'cloth', { box: true, s: 1, bump: .004 });
 for (const [k, t, o] of [['wood', 'wood', { bump: .03 }], ['wood2', 'wood', { bump: .03 }], ['post', 'wood', { bump: .03, swap: true }], ['stone', 'stone', { bump: .05 }], ['stone2', 'stone', { bump: .05 }], ['slate', 'stone', { bump: .04, s: .8, season: 1 }],
@@ -469,6 +470,9 @@ export function makePieceMesh(id, ghost) {
       bx(g, 1.2, .35, 2.2, m('wood2'), 0, .18, 0);
       if (!ghost) { bx(g, 1.1, .15, 2, BMAT.cloth, 0, .42, .05); bx(g, .8, .14, .4, BMAT.straw, 0, .5, -.75); bx(g, 1.25, .8, .12, BMAT.post, 0, .4, -1.1); }
       break;
+    case 'sapling': // only the preview: the real tree is planted by the game
+      bx(g, .05, .5, .05, m('post'), 0, .25, 0); for (const [y, r] of [[.42, .22], [.62, .15]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, .34, 6), ghost || LEAF); c.position.y = y; g.add(c); }
+      break;
     case 'rug': {
       bx(g, 1.8, .03, 1.3, ghost || RUG[0], 0, .02, 0);
       if (!ghost) { bx(g, 1.5, .032, 1, RUG[1], 0, .022, 0); bx(g, 1.2, .034, .7, RUG[2], 0, .024, 0); }
@@ -603,8 +607,8 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { oven: 'cell', chimney: 'cell', raise: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { oven: 2, chimney: 2, raise: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { sapling: 'free', oven: 'cell', chimney: 'cell', raise: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { sapling: .8, oven: 2, chimney: 2, raise: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
 // Walls and everything as tall as a wall can be stretched: k = height factor. New houses get TALL rooms; pieces of older saves have k = 1.
 export const STRETCH = new Set(['wall', 'window', 'door', 'swall', 'swindow', 'pillar', 'spillar', 'stairs']), TALL = 1.35;
@@ -1113,6 +1117,11 @@ export function createBuilder(ctx) {
     if (pl.moves && !pl.moves.length) return { ok: false, why: pl.why };
     if (pl.parts && !pl.parts.length) return { ok: false, why: pl.why };
     if (!canPay(def.cost)) return { ok: false, why: 'Бракує ресурсів' };
+    if (pl.id === 'sapling') {
+      if (Math.abs(pl.y - world.groundY(pl.x, pl.z)) > .3 || pieces.some(p => Math.abs(p.x - pl.x) < 1.9 && Math.abs(p.z - pl.z) < 1.9)) return { ok: false, why: 'Саджай у землю, подалі від будови' };
+      if (world.groundY(pl.x, pl.z) < .9) return { ok: false, why: 'Тут надто мокро для дерева' };
+      return world.query(pl.x, pl.z, 3, []).some(r => (r.young || r.r > .2) && Math.hypot(r.x - pl.x, r.z - pl.z) < 1.8) ? { ok: false, why: 'Надто близько до іншого дерева чи каменя' } : { ok: true };
+    }
     if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Спершу постав верстак поруч' };
     if (pl.parts || pl.moves) return { ok: true };
     if (def.prefab) {

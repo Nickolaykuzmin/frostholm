@@ -548,6 +548,18 @@ export function createWorld(seed) {
     ctx.putImageData(img, 0, 0);
   }
 
+  // Trees planted by the players: one instanced mesh for each model, which grows when it is full. They live outside the numbered list (their ids are text), so the numbers of other resources never move.
+  const pools = {};
+  function setPlanted(r, k) { // k: size, 0..1
+    const j = r.idx; r.matrix.compose(v3.set(r.x, r.y, r.z), q.setFromEuler(e.set(0, r.rot, 0)), sc.set(r.s * k, r.s * k, r.s * k)); r.mesh.setMatrixAt(j, r.matrix); r.mesh.instanceMatrix.needsUpdate = true;
+  }
+  function addPlanted(r) {
+    const n = KG[r.kind + '#2'] ? 3 : KG[r.kind + '#1'] ? 2 : 1, vr = Math.floor(Math.abs(r.x * 7 + r.z * 13)) % n; r.geoKey = vr ? r.kind + '#' + vr : r.kind;
+    const pool = pools[r.geoKey] ||= { list: [], im: null }; pool.list = pool.list.filter(t => t.alive); pool.list.push(r);
+    if (!pool.im || pool.list.length > pool.im.instanceMatrix.count) { const old = pool.im; pool.im = new THREE.InstancedMesh(KG[r.geoKey], tmat, Math.max(16, pool.list.length * 2)); pool.im.castShadow = pool.im.receiveShadow = true; pool.im.frustumCulled = false; if (old) { group.remove(old); old.dispose(); } group.add(pool.im); }
+    pool.im.count = pool.list.length; r.matrix = new THREE.Matrix4(); resources[r.id] = r; const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r);
+    pool.list.forEach((t, i) => { t.mesh = pool.im; t.idx = i; pool.im.setColorAt(i, cc.setScalar(.88 + (i * 37 % 24) / 100)); if (t !== r) pool.im.setMatrixAt(i, t.matrix); }); pool.im.instanceColor.needsUpdate = true;
+  }
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addFinds: () => { addResources(finds); return finds; }, addResources, trails, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addResources, trails, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

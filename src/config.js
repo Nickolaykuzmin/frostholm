@@ -48,7 +48,7 @@ export const ITEMS = {
   iceheart: { n: 'Крижане серце', i: '💠' }, totem: { n: 'Тотем', i: '🗿' }, copper: { n: 'Мідь', i: '🟠' }, iron: { n: 'Залізо', i: '⚙️' },
   silver: { n: 'Срібло', i: '🥈' }, obsidian: { n: 'Обсидіан', i: '🔮' }, crystal: { n: 'Кристал', i: '💎' },
   coin: { n: 'Монети', i: '🪙' }, raft: { n: 'Пліт', i: '🛶' }, drakkar: { n: 'Драккар', i: '⛵' }, arrow: { n: 'Стріли', i: '🏹' }, fish: { n: 'Сира риба', i: '🐟' }, fish_cooked: { n: 'Смажена риба', i: '🍣' },
-  carrot_seeds: { n: 'Насіння моркви', i: '🌱' }, barley_seeds: { n: 'Зерно ячменю', i: '🌾' }, carrot: { n: 'Морква', i: '🥕' }, barley: { n: 'Ячмінь', i: '🌾' },
+  tree_seeds: { n: 'Насіння дерева', i: '🌰' }, carrot_seeds: { n: 'Насіння моркви', i: '🌱' }, barley_seeds: { n: 'Зерно ячменю', i: '🌾' }, carrot: { n: 'Морква', i: '🥕' }, barley: { n: 'Ячмінь', i: '🌾' },
   bread: { n: 'Хліб', i: '🍞' }, carrot_soup: { n: 'Морквяна юшка', i: '🥘' }, mead: { n: 'Медовуха', i: '🍺' }, treasure_map: { n: 'Мапа скарбів', i: '🗺️' },
   skewer: { n: 'Шашлик', i: '🍢' }, soup: { n: 'Грибна юшка', i: '🥣' }, mors: { n: 'Ягідний морс', i: '🧃' },
   arrow_poison: { n: 'Отруйні стріли', i: '🏹' }, arrow_frost: { n: 'Морозні стріли', i: '🏹' }, bomb: { n: 'Слизова бомба', i: '💣' },
@@ -73,6 +73,7 @@ export const ITEM_INFO = {
   arrow: ['Верстак: 3 деревини + 1 камінь = 10 стріл; торговець', 'Постріли з лука'],
   fish: ['Риболовля вудкою біля води', 'Смаж на вогнищі'],
   fish_cooked: ['Вогнище: сира риба', 'Їжа'],
+  tree_seeds: ['Зрубай будь-яке дерево', 'Посади: тримай Q → «Декор» → «Саджанець». Виросте дерево тієї землі, де садиш'],
   carrot_seeds: ['Дика морква в Сутінковому Бору (E), торговець', 'Посади на грядці (E)'],
   barley_seeds: ['Дикий ячмінь у Зелених Пагорбах (E), торговець', 'Посади на грядці (E)'],
   carrot: ['Урожай із грядки', 'Їжа, морквяна юшка'], barley: ['Урожай із грядки', 'Хліб, медовуха'],
@@ -266,6 +267,7 @@ export const PIECES = [
   { id: 'fence', n: 'Паркан', cat: 'Дерево', cost: { wood: 1 }, mat: 'wood' },
   { id: 'table', n: 'Стіл', cat: 'Дерево', cost: { wood: 4 }, mat: 'prop', d: 'Їжа за столом діє на чверть довше' },
   { id: 'stool', n: 'Табурет', cat: 'Дерево', cost: { wood: 2 }, mat: 'prop', d: '+1 до затишку' },
+  { id: 'sapling', n: 'Саджанець', cat: 'Декор', cost: { tree_seeds: 1 }, mat: 'prop', noBench: true, d: 'Виросте в дерево за 2 дні' },
   { id: 'rug', n: 'Килим', cat: 'Декор', cost: { leather: 3 }, mat: 'prop' },
   { id: 'banner', n: 'Банер', cat: 'Декор', cost: { leather: 2, wood: 2 }, mat: 'prop' },
   { id: 'barrel', n: 'Бочка', cat: 'Декор', cost: { wood: 4 }, mat: 'prop', d: 'Варить медовуху: 4 ячменю й 4 ягоди, за пів дня 4 кухлі' },
@@ -445,6 +447,8 @@ export const TUNE = {
   icewolf: [1.7, 1.55], golem: [1.1, 1.15], yeti: [1.3, 1.15], wraith: [1.35, 1.35],
   savage: [1.5, 1.35], shaman: [1.4, 1.35], beetle: [1.8, 1.6], ashhound: [1.7, 1.5], magma: [1.25, 1.2],
 };
+// What grows from a tree seed in each biome (weights), and how many days it takes
+export const SAPLINGS = [[['birch', 3], ['oak', 1]], [['pine', 1], ['pine_dark', 1]], [['dead', 1]], [['pine_snow', 1]], [['ash_tree', 1]]], TREE_DAYS = 2;
 export const SPAWNS = {
   0: [['deer', 4], ['boar', 4], ['ram', 1.5], ['wildling', .9], ['bandit', .6]],
   1: [['spider', 3], ['skeleton', 2.4], ['skel_archer', 1.3], ['skel_guard', 1.1], ['mossgiant', .8], ['deer', 1], ['greywolf', 1.5]],

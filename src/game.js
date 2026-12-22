@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { RAGE, TUNE, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { RAGE, TUNE, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -282,7 +282,7 @@ export function createGame(ctx) {
       if (p.items) { const d = diffItems(p._ci || {}, p.items); if (d) { NW.send({ t: 'cd', u: p.uid, d }); p._ci = { ...p.items }; } } }
     for (const id in st.chests) { const d = diffItems(chestSh[id] || {}, st.chests[id]); if (d) { NW.send({ t: 'cd', id, d }); chestSh[id] = { ...st.chests[id] }; } }
   }
-  function worldSnapshot() { return { ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
+  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
   function syncChestVisual(id, open) {
     const obj = sites.find(sv => sv.id === id)?.g.userData.chest || D?.chests.find(c => c.id === id)?.obj;
     if (open) openChestAnim(obj);
@@ -293,6 +293,7 @@ export function createGame(ctx) {
     NW.applying = true;
     try {
       if (w.ground?.length) shapeGround(w.ground, true);
+      { const have = new Set((w.planted || []).map(q => q.i)); for (const r of [...planted.values()]) if (!have.has(r.id)) world.hideRes(r); for (const q of w.planted || []) plantTree(q); }
       const theirs = new Set(w.removed || []);
       for (const id of theirs) { const r = world.resources[id]; if (r?.alive) world.hideRes(r); removed.add(id); }
       const keep = new Map((w.builds || []).map(b => [b.u, b]));
@@ -325,6 +326,7 @@ export function createGame(ctx) {
       switch (m.t) {
         // world ops (everyone)
         case 'res': { const r = world.resources[m.id]; if (r?.alive) { world.hideRes(r); if (m.f && !D) treeFalls(r, new V3(m.f[0], 0, m.f[1])); } else if (r && NW.role === 'host') claimed.add(from + 'r' + m.id); removed.add(m.id); break; }
+        case 'plant': plantTree(m.q); break;
         case 'gnd': shapeGround(m.e, true); NW.needSolve = true; break;
         case 'bush': { const r = world.resources[m.id]; if (!r) break; if (!m.full && !r.full && NW.role === 'host') claimed.add(from + 'b' + m.id); world.setBush(r, m.full); if (!m.full) { r.regrow = 240; emptyBushes.add(r); } else emptyBushes.delete(r); break; }
         case 'pc+': { const q = m.p; if (pieceByUid(q.u)) break; const ex = { uid: q.u, open: !!q.o, k: +q.k || 1 }; if (q.c) ex.items = q.c; if (q.h != null) ex.hp = q.h; if (q.cr) ex.crop = q.cr; if (q.lb) ex.label = q.lb; const p = NW.B.add(q.id, q.x, q.y, q.z, q.rot, ex); prime(p); NW.needSolve = true; break; }
@@ -448,6 +450,20 @@ export function createGame(ctx) {
   if (slot.builds?.length) shapeGround(builder.buried(), true); // floors that older versions left under the ground
   if (slot.removed) for (const id of slot.removed) { const r = world.resources[id]; if (r && r.alive) world.hideRes(r); }
   const removed = new Set(slot.removed || []);
+  // ---------- planted trees ----------
+  // q: { i: id, k: kind, x, z, a: day it was planted, s: size, r: turn }
+  const planted = new Map(), plantList = () => [...planted.values()].filter(r => r.alive).map(r => r.plant);
+  function plantTree(q) {
+    if (!q || !RES[q.k]?.tree || planted.has(q.i) || world.resources[q.i] || ![q.x, q.z, q.a].every(Number.isFinite)) return null;
+    const s = clamp(+q.s || 1, .6, 1.5), r = { id: q.i, kind: q.k, plant: q, x: q.x, y: world.groundY(q.x, q.z) - .1, z: q.z, s, sy: s, rot: +q.r || 0, hp: RES[q.k].hp, alive: true, full: true, r: 0, young: true, size: 0 };
+    world.addPlanted(r); planted.set(r.id, r); growTree(r); return r;
+  }
+  function growTree(r) {
+    const k = clamp((st.day + st.t - r.plant.a) / TREE_DAYS, 0, 1), size = .14 + .86 * k; if (r.size && Math.abs(size - r.size) < .004 && k < 1) return;
+    r.size = size; r.grown = k; r.young = k < 1; r.r = k > .35 ? RES[r.kind].r * r.s * size : 0; world.setPlanted(r, size);
+  }
+  function growTick() { for (const [id, r] of planted) if (!r.alive) planted.delete(id); else if (r.young) growTree(r); }
+  for (const q of slot.planted || []) plantTree(q);
   if (slot.builds?.length) for (const r of finds) if (r.alive && slot.builds.some(b => Math.abs(b.x - r.x) < 3 && Math.abs(b.z - r.z) < 3)) { world.hideRes(r); removed.add(r.id); } // nothing new grows inside a house
 
   // spawn position
@@ -1139,7 +1155,7 @@ export function createGame(ctx) {
     const fw = new V3(Math.sin(P.facing), 0, Math.cos(P.facing));
     let best = null, bd = 1e9;
     for (const r of world.query(P.pos.x, P.pos.z, 4, qbuf)) {
-      const def = RES[r.kind]; if (def.pickup || def.deco || def.bush && !r.full) continue;
+      const def = RES[r.kind]; if (def.pickup || def.deco || r.young || def.bush && !r.full) continue;
       const dx = r.x - P.pos.x, dz = r.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d > r.r + 2.4) continue;
       if ((dx * fw.x + dz * fw.z) / (d || 1) < .35 && d > r.r + .5) continue;
@@ -1180,7 +1196,7 @@ export function createGame(ctx) {
   function fellTree(r, dir) {
     NW.fell = [+dir.x.toFixed(2), +dir.z.toFixed(2)]; world.hideRes(r); NW.fell = null; removed.add(r.id); st.stats.trees++;
     treeFalls(r, dir);
-    const got = {}; for (const k in RES[r.kind].drop) got[k] = (RES[r.kind].drop[k] + (weapon().chop >= 3 ? 1 : 0)) * (lucky() ? 2 : 1); gather('r' + r.id, got); heroXp(1);
+    const got = {}; for (const k in RES[r.kind].drop) got[k] = (RES[r.kind].drop[k] + (weapon().chop >= 3 ? 1 : 0)) * (lucky() ? 2 : 1); got.tree_seeds = Math.random() < .3 ? 2 : 1; if (!st.tips.has('seeds')) { st.tips.add('seeds'); UI.guide('Насіння дерева 🌰: посади його в землю. Тримай Q → «Декор» → «Саджанець».'); } gather('r' + r.id, got); heroXp(1);
   }
   function treeFalls(r, dir) {
     const m = new THREE.Mesh(world.KG[r.geoKey || r.kind], world.pmat);
@@ -1276,6 +1292,7 @@ export function createGame(ctx) {
     for (const r of world.query(P.pos.x, P.pos.z, 3, qbuf)) {
       const d = Math.hypot(r.x - P.pos.x, r.z - P.pos.z);
       if (RES[r.kind].pickup && d < 2.4) res.push({ d, pickup: true, text: RES[r.kind].label + ' (утримуй E)', act: () => pickUp(r) });
+      if (r.young && r.plant && d < 1.8) res.push({ d: d + .3, text: `саджанець росте: ${Math.floor(r.grown * 100)}% · викопати 🌰`, act: () => { world.hideRes(r); gather('r' + r.id, { tree_seeds: 1 }); AU.sfx('place', { pitch: 1.1 }); } });
       if (RES[r.kind].bush && r.full && d < 2.2) res.push({ d, text: 'зібрати ягоди 🫐', act: () => harvestBush(r) });
     }
     for (const p of builder.pieces) {
@@ -1385,6 +1402,10 @@ export function createGame(ctx) {
   function placePiece() {
     if (!plan || !planOk?.ok) { if (planOk) UI.toast(planOk.why); return; }
     const def = PIECES.find(d => d.id === plan.id);
+    if (plan.id === 'sapling') {
+      const x = +plan.x.toFixed(2), z = +plan.z.toFixed(2), q = { i: 't' + Math.random().toString(36).slice(2, 10), k: weighted(SAPLINGS[world.biomeAt(x, z)] || SAPLINGS[0]), x, z, a: +(st.day + st.t).toFixed(3), s: +rand(.85, 1.25).toFixed(2), r: +rand(0, 6.28).toFixed(2) };
+      take(def.cost); plantTree(q); if (NW.role) NW.send({ t: 'plant', q }); burst(new V3(x, plan.y + .2, z), 0x6a4e30, 8, 2); AU.sfx('place', { pitch: 1.3 }); return;
+    }
     take(def.cost); const was = shapeGround(plan.edits);
     if (was && P.pos.y < world.groundY(P.pos.x, P.pos.z)) P.pos.y = world.groundY(P.pos.x, P.pos.z);
     const dig = () => { const e = builder.buried(); return e.length ? [...shapeGround(e), ...(was || [])] : was; }; // no floor stays under the ground; undo puts it back
@@ -2689,7 +2710,7 @@ export function createGame(ctx) {
       } else if (c.order === 'gather') {
         if (!c.tgtRes || !c.tgtRes.alive) {
           c.tgtRes = null; let rb = 25;
-          for (const r of world.query(P.pos.x, P.pos.z, 25, [])) { const R = RES[r.kind]; if (!(R.tree || R.pickup || (R.rock && !R.tier) || (R.bush && r.full))) continue; const rd = Math.hypot(r.x - c.pos.x, r.z - c.pos.z); if (rd < rb && !comps.some(o => o !== c && o.tgtRes === r)) { rb = rd; c.tgtRes = r; } }
+          for (const r of world.query(P.pos.x, P.pos.z, 25, [])) { const R = RES[r.kind]; if (r.young || !(R.tree || R.pickup || (R.rock && !R.tier) || (R.bush && r.full))) continue; const rd = Math.hypot(r.x - c.pos.x, r.z - c.pos.z); if (rd < rb && !comps.some(o => o !== c && o.tgtRes === r)) { rb = rd; c.tgtRes = r; } }
         }
         const r = c.tgtRes;
         if (r) {
@@ -3031,7 +3052,7 @@ export function createGame(ctx) {
     tSlow -= dt;
     if (tSlow <= 0) {
       tSlow = .5; safe('raids', raidTick, .5); for (const k of ['healCd', 'anti', 'warm']) if (st.status[k] > 0) st.status[k] = Math.max(0, st.status[k] - .5);
-      safe('challenges', challengeTick, .5); safe('seasons', seasonTick, .5);
+      safe('challenges', challengeTick, .5); safe('seasons', seasonTick, .5); safe('trees', growTick, .5);
       const b = D ? P.biome : world.biomeAt(P.pos.x, P.pos.z);
       safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); safe('islands', updateIslands);
       if (b !== P.biome || P.lastBiome < 0) {
@@ -3294,7 +3315,7 @@ export function createGame(ctx) {
       boats: boats.map(boatSnap), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,
       rested: st.status.rested, foodlessT: st.foodlessT, spawn: st.spawn, graves: st.graves, skills: st.skills, hero: st.hero, talents: st.talents, tips: [...st.tips], explored: packBits(st.explored), discovered: [...st.discovered], victory: st.victory,
-      ground: [...ground], removed: [...removed], builds: builder.serialize(),
+      planted: plantList(), ground: [...ground], removed: [...removed].filter(i => typeof i === 'number'), builds: builder.serialize(),
     });
   }
   function saveGame(auto) {
