@@ -260,6 +260,7 @@ export const BMAT = {
   straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
 OVEN.clay = detail(PM(0xc9bda6, { roughness: .95 }), 'stone', { box: true, bump: .012, s: 1.4 });
+const RUG = [0x8a2a22, 0xd8a640, 0x2a3a6a].map(c => PM(c, { roughness: 1 }));
 const PM_SAIL = detail(PM(0xe8dcc0, { roughness: 1 }), 'cloth', { box: true, s: 1, bump: .004 });
 for (const [k, t, o] of [['wood', 'wood', { bump: .03 }], ['wood2', 'wood', { bump: .03 }], ['post', 'wood', { bump: .03, swap: true }], ['stone', 'stone', { bump: .05 }], ['stone2', 'stone', { bump: .05 }], ['slate', 'stone', { bump: .04, s: .8, season: 1 }],
   ['straw', 'straw', { bump: .03, s: .55, season: 1 }], ['cloth', 'cloth', { bump: .004, s: 1.2 }], ['iron', 'leather', { bump: .003, s: .8, amt: .6 }], ['gold', 'skin', { bump: .001, s: 1 }], ['coal', 'rock', { bump: .05, s: 1.5 }]]) detail(BMAT[k], t, { box: true, ...o });
@@ -469,8 +470,8 @@ export function makePieceMesh(id, ghost) {
       if (!ghost) { bx(g, 1.1, .15, 2, BMAT.cloth, 0, .42, .05); bx(g, .8, .14, .4, BMAT.straw, 0, .5, -.75); bx(g, 1.25, .8, .12, BMAT.post, 0, .4, -1.1); }
       break;
     case 'rug': {
-      bx(g, 1.8, .03, 1.3, ghost || PM(0x8a2a22, { roughness: 1 }), 0, .02, 0);
-      if (!ghost) { bx(g, 1.5, .032, 1, PM(0xd8a640, { roughness: 1 }), 0, .022, 0); bx(g, 1.2, .034, .7, PM(0x2a3a6a, { roughness: 1 }), 0, .024, 0); }
+      bx(g, 1.8, .03, 1.3, ghost || RUG[0], 0, .02, 0);
+      if (!ghost) { bx(g, 1.5, .032, 1, RUG[1], 0, .022, 0); bx(g, 1.2, .034, .7, RUG[2], 0, .024, 0); }
       break;
     }
     case 'banner': {
@@ -787,7 +788,31 @@ export function createBuilder(ctx) {
   // Same-looking parts of the whole base are drawn together (one draw call per part and 48 m square), so big bases stay fast.
   // The single meshes stay in the scene, hidden: aiming and the camera still use them.
   const batches = new THREE.Group(); scene.add(batches); let batchDirty = true;
+  // Neighbouring rugs that make a rectangle become one big rug: every piece shows its part of the common pattern.
+  let rugDirty = false;
+  function weaveRugs() {
+    rugDirty = false; const rugs = pieces.filter(p => p.id === 'rug'), at = (x, y, z) => rugs.find(p => Math.abs(p.x - x) < .1 && Math.abs(p.z - z) < .1 && Math.abs(p.y - y) < .08);
+    const wall = (a, b) => pieces.some(q => (WALLS.has(q.id) || q.id === 'halfwall') && Math.abs(q.x - (a.x + b.x) / 2) < .2 && Math.abs(q.z - (a.z + b.z) / 2) < .2 && q.y < a.y + .5 && q.top > a.y + .3);
+    const left = new Set(rugs), rect = (p, n, m) => { // n x m rugs from the corner p, or null
+      const out = []; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const q = at(p.x + i * 2, p.y, p.z + j * 2); if (!q || !left.has(q) || i && wall(q, out[out.length - 1]) || j && wall(q, out[out.length - n])) return null; out.push(q); } return out; };
+    while (left.size) { // the largest rectangle first
+      let best = null, bn = 1, bm = 1;
+      for (const p of left) for (let n = 1; n <= 8 && rect(p, n, 1); n++) for (let m = 1; m <= 8; m++) { const c = rect(p, n, m); if (!c) break; if (!best || c.length > best.length) { best = c; bn = n; bm = m; } }
+      best.forEach((p, k) => { left.delete(p); const key = best.length < 2 ? '' : [bn, bm, k].join(); if ((p.rug || '') !== key) { p.rug = key; rugMesh(p, bn, bm, k % bn, Math.floor(k / bn)); } });
+    }
+  }
+  function rugMesh(p, n, m, i, j) {
+    const g = p.g; g.clear();
+    if (n * m < 2) for (const o of [...makePieceMesh('rug').children]) g.add(o);
+    else {
+      const own = new THREE.Group(); own.rotation.y = -p.rot; g.add(own); const part = (inset, k, len) => { const a = Math.max(-1, inset - 1 - k * 2), b = Math.min(1, len * 2 - inset - 1 - k * 2); return b - a > .01 ? [a, b] : null; };
+      const lines = [[.1, 0], [.26, 1], [.4, 2], ...(Math.min(n, m) > 1 ? [[.95, 1], [1.05, 0], [1.6, 2]] : [])]; // distance from the edge, colour
+      lines.forEach(([d, c], l) => { const x = part(d, i, n), z = part(d, j, m); if (x && z) bx(own, x[1] - x[0], .03 + l * .003, z[1] - z[0], RUG[c], (x[0] + x[1]) / 2, .02 + l * .002, (z[0] + z[1]) / 2); });
+    }
+    g.traverse(o => { if (o.isMesh) o.userData.base = o.material; }); g.updateMatrixWorld(true); computeBox(p); stabilityDirty = true; if (showIntegrity) applyTint();
+  }
   function batch() {
+    if (rugDirty) weaveRugs();
     if (!batchDirty) return; batchDirty = false;
     for (const b of batches.children) b.dispose(); batches.clear();
     const by = new Map();
@@ -819,21 +844,21 @@ export function createBuilder(ctx) {
     g.traverse(o => { if (o.isMesh) o.userData.base = o.material; });
     const k = STRETCH.has(id) || id === 'chimney' ? extra.k || 1 : 1; g.scale.y = k;
     group.add(g); g.updateMatrixWorld(true);
-    const p = { id, g, x, y, z, rot, open: false, ...extra, k };
+    const p = { id, g, x, y, z, rot, open: false, ...extra, k, rug: '' };
     p.uid ||= Math.random().toString(36).slice(2, 10); // stable id for co-op sync
     p.top = y + TOP[id] * k;
     p.maxHp = PIECES.find(d => d.id === id)?.hp || PIECE_HP[PIECES.find(d => d.id === id)?.mat] || 60; if (p.hp == null) p.hp = p.maxHp;
     g.userData.piece = p;
     colliders(p); computeBox(p); drapePiece(p);
     if (p.open) setDoor(p, true);
-    pieces.push(p); batchDirty = true;
+    pieces.push(p); batchDirty = true; if (id === 'rug' || WALLS.has(id)) rugDirty = true;
     stabilityDirty = true;
     if (CUTS.has(id) && y - world.groundY(x, z) < 1.2) { p.cut = true; world.clearGrass(x, z, 1.15); }
     return p;
   }
   function remove(p) {
     const i = pieces.indexOf(p); if (i < 0) return;
-    pieces.splice(i, 1); group.remove(p.g); stabilityDirty = batchDirty = true;
+    pieces.splice(i, 1); group.remove(p.g); stabilityDirty = batchDirty = true; if (p.id === 'rug' || WALLS.has(p.id)) rugDirty = true;
     if (p.cut) world.clearGrass(p.x, p.z, 1.15, -1);
   }
   function setDoor(p, open) {
