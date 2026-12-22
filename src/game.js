@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { RAGE, wtype, gearOf, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { RAGE, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -12,7 +12,7 @@ import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
-import { STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
+import { RARE, rarePrice, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 import { Track } from './net.js';
@@ -139,12 +139,12 @@ export function createGame(ctx) {
     return better ? `У тебе вже є кращий предмет: ${EQUIP[better].n}` : null;
   }
   function gainGear(key) {
-    const { id, L, def } = gearOf(key); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id];
-    normalizeLines(); dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}`, 'gold');
+    const { id, L, fx, def } = gearOf(key); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id]; setRune(id, fx);
+    normalizeLines(); dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}${fx ? ' ' + RUNES[fx].i : ''}`, 'gold');
   }
   function loseGear(id) {
     const def = EQUIP[id]; st.owned.delete(id);
-    for (const x of lineOf(id)?.line.ids || [id]) delete st.upg[x];
+    for (const x of lineOf(id)?.line.ids || [id]) { delete st.upg[x]; setRune(x, null); }
     if (st.equip[def.slot] === id) st.equip[def.slot] = def.slot === 'weapon' ? 'fists' : null;
     if (st.equip.weapon === 'fists' && def.slot === 'weapon') st.equip.weapon = hotbar()[0] || 'fists';
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
@@ -477,7 +477,9 @@ export function createGame(ctx) {
   }
   const costStr = cost => Object.entries(cost).map(([k, v]) => `${ITEMS[k].i}${v}`).join(' ');
   const lvlOf = id => st.upg[id] || 0;
-  const weapon = () => { const b = EQUIP[st.equip.weapon] || EQUIP.fists, L = lvlOf(st.equip.weapon); return L ? { ...b, dmg: Math.round(b.dmg * (1 + .18 * L)), chop: b.chop > 1 ? b.chop + L * .5 : b.chop } : b; };
+  const runeOf = id => st.flags.runes?.[id] || null;
+  function setRune(id, fx) { if (fx) (st.flags.runes ||= {})[id] = fx; else if (st.flags.runes) delete st.flags.runes[id]; }
+  const weapon = () => { const id = st.equip.weapon, b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: Math.round(b.dmg * (1 + .18 * L)), chop: b.chop > 1 ? b.chop + L * .5 : b.chop } : b; };
   const armorOf = () => (st.equip.armor ? EQUIP[st.equip.armor].armor + .04 * lvlOf(st.equip.armor) : 0) + (EQUIP[st.equip.cloak]?.armor || 0);
   const blockOf = () => st.equip.shield && !st.equip.light ? Math.min(.95, EQUIP[st.equip.shield].block + .05 * lvlOf(st.equip.shield)) : .3;
   // gear lines: one item per line, re-forged to the next tier; keep only the best of each line
@@ -485,7 +487,7 @@ export function createGame(ctx) {
     for (const k in LINES) {
       const ids = LINES[k].ids, top = ids.reduce((b, id, i) => st.owned.has(id) ? i : b, -1); if (top < 0) continue;
       const best = ids[top];
-      for (let i = 0; i < top; i++) { const id = ids[i]; if (!st.owned.has(id)) continue; st.owned.delete(id); st.upg[best] = Math.max(st.upg[best] || 0, st.upg[id] || 0); for (const sl in st.equip) if (st.equip[sl] === id) st.equip[sl] = best; }
+      for (let i = 0; i < top; i++) { const id = ids[i]; if (!st.owned.has(id)) continue; st.owned.delete(id); st.upg[best] = Math.max(st.upg[best] || 0, st.upg[id] || 0); if (runeOf(id) && !runeOf(best)) setRune(best, runeOf(id)); setRune(id, null); for (const sl in st.equip) if (st.equip[sl] === id) st.equip[sl] = best; }
     }
   }
   // info for the inventory card: this tier, and what the next one needs
@@ -1916,10 +1918,10 @@ export function createGame(ctx) {
          pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
       capacity: { slots: CHEST_SLOTS, stack: CHEST_STACK },
-      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), on: st.equip[EQUIP[id].slot] === id })) : null,
+      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), fx: runeOf(id), on: st.equip[EQUIP[id].slot] === id })) : null,
       putGear: id => {
         if (!st.owned.has(id) || id === 'fists') return;
-        const L = lvlOf(id), key = L ? `${id}+${L}` : id;
+        const L = lvlOf(id), key = gearKey(id, L, runeOf(id));
         if (!chestRoom(items, key)) return UI.toast('Скриня заповнена: забери предмети або звільни комірку');
         items[key] = (items[key] || 0) + 1; loseGear(id); pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 });
         UI.toast(`У скрині: ${EQUIP[id].i} ${EQUIP[id].n}${L ? ' +' + L : ''}`);
@@ -2339,13 +2341,55 @@ export function createGame(ctx) {
   const repairPrice = list => Math.max(3, Math.ceil(list.reduce((a, p) => a + Math.min(200, p.maxHp - p.hp), 0) / 70));
   const talentsSpent = () => Object.values(st.talents).reduce((a, b) => a + b, 0);
   function goodsLeft() { // every player has a shelf of their own
-    const S = st.flags.stock ||= { at: Date.now(), sold: {} }, now = Date.now(); if (now - S.at >= RESTOCK || S.at > now) { S.at = now; S.sold = {}; } return S;
+    const S = st.flags.stock ||= { at: Date.now(), sold: {} }, now = Date.now(); if (now - S.at >= RESTOCK || S.at > now) { S.at = now; S.sold = {}; S.rare = null; }
+    S.rare ||= rollRare(); return S;
+  }
+  // is this piece better than what is in the bag already?
+  function rareGain({ id, L, fx }) {
+    const l = lineOf(id); if (l && l.line.ids.slice(l.tier + 1).some(x => st.owned.has(x))) return false;
+    return !st.owned.has(id) || L > lvlOf(id) || !!fx && !runeOf(id);
+  }
+  function rollRare() { // four pieces of gear and a rune; the strength follows the bosses you have beaten
+    const n = Math.min(4, st.bosses.size), out = [], pick = a => a[Math.floor(Math.random() * a.length)], fxs = Object.keys(RUNES).filter(k => RUNES[k].need <= st.bosses.size);
+    const isW = id => EQUIP[id].slot === 'weapon', roll = (t, ids) => {
+      const id = pick(ids), L = t > st.bosses.size ? 0 : pick([1, 1, 2, 2, 3]), fx = runeable(id) && t <= st.bosses.size && Math.random() < .65 ? pick(fxs) : null;
+      return { k: gearKey(id, L, fx), price: rarePrice(t, L, fx) };
+    };
+    for (const want of [isW, isW, id => !isW(id), () => true]) for (let i = 0; i < 40; i++) {
+      const t = !n && Math.random() < .4 ? 1 : n && i > 20 ? n - 1 : n; // nothing new to offer: look one step lower
+      const ids = RARE[t].ids.filter(id => want(id) && !out.some(o => gearOf(o.k).id === id)); if (!ids.length) continue;
+      const o = roll(t, ids); if (rareGain(gearOf(o.k))) { out.push(o); break; }
+    }
+    out.push({ k: 'rune:' + pick(fxs), price: runePrice(n) }); return out;
+  }
+  function rareCards(shelf) {
+    return shelf.rare.map((o, i) => {
+      const id = 'r' + i, gone = o.sold ? 'Продано' : '';
+      if (o.k.startsWith('rune:')) {
+        const r = RUNES[o.k.slice(5)], w = st.equip.weapon, okW = runeable(w);
+        return { id, i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Назавжди ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Замінить: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву або сокиру без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
+      }
+      const g = gearOf(o.k), e = g.def, cur = st.equip[e.slot], own = cur && cur !== 'fists' && EQUIP[cur];
+      const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : Math.round((q.block ? Math.min(.95, q.block + .05 * L) : (q.armor || 0) + .04 * L) * 100);
+      const v = val(e, g.L), dv = own ? v - val(own, lvlOf(cur)) : 0, u = e.dmg != null ? 'шкоди' : e.block ? '%блок' : '%захист';
+      return { id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (rareGain(g) ? '' : 'У тебе вже є не гірше') };
+    });
+  }
+  function buyRare(i) {
+    const o = goodsLeft().rare[i]; if (!o || o.sold) return; o.sold = true;
+    if (o.k.startsWith('rune:')) { const fx = o.k.slice(5), w = st.equip.weapon; setRune(w, fx); UI.toast(`${RUNES[fx].i} ${RUNES[fx].n}: ${EQUIP[w].n}`, 'gold'); }
+    else {
+      const g = gearOf(o.k), e = g.def; gainGear(gearKey(g.id, Math.max(g.L, lvlOf(g.id)), g.fx || runeOf(g.id)));
+      st.equip[e.slot] = g.id; if (e.slot === 'shield') st.equip.light = null; dressPlayer(P.obj, st.equip, EQUIP);
+    }
+    AU.sfx('craft');
   }
   function shopTabs() {
     const shelf = goodsLeft(), wait = Math.max(1, Math.ceil((shelf.at + RESTOCK - Date.now()) / 60000));
     const dmgd = D ? [] : damagedNear(), rd = raid ? (raid.first ? raid.tier : 0) : raidG?.left > 0 ? raidG.tier : 0;
     const respec = 30 + 5 * talentsSpent();
     return [
+      { k: 'rare', n: '⚔️ Рідкісне', hint: `По одній штуці. Нова зброя й спорядження за ${wait} хв. Що більше босів переможено, то сильніші речі.`, cards: rareCards(shelf) },
       { k: 'goods', n: '🧺 Товари', hint: `Кожен товар можна купити ${STOCK} разів. Новий завіз за ${wait} хв.`, cards: GOODS.map(([id, q, price, need]) => { const left = STOCK - (shelf.sold[id] || 0); return { id, item: id, n: `${ITEMS[id].n} ×${q}`, price, d: '', left: `${left}/${STOCK}`, lock: st.bosses.size < need ? `🔒 босів переможено: ${st.bosses.size}/${need}` : left <= 0 ? `Розкуплено · ще ${wait} хв` : '' }; }) },
       { k: 'train', n: '💪 Вишкіл', hint: 'Назавжди. Не залежить від талантів і не робить ворогів сильнішими.', cards: Object.entries(TRAIN).map(([id, t]) => { const L = trainL(id); return { id, i: t.i, n: t.n, d: `${t.d} за крок`, pips: [L, TRAIN_COST.length], price: TRAIN_COST[L], lock: L >= TRAIN_COST.length ? '✔ Найвищий рівень' : '' }; }) },
       { k: 'bless', n: '✨ Благословення', hint: 'Діє 10 хвилин гри. Можна взяти кілька одразу, а повторна купівля знову дає повні 10 хвилин.', cards: Object.entries(BLESS).map(([id, b]) => ({ id, i: b.i, n: b.n, d: b.d + (blessed(id) ? ` · ще ${Math.ceil(st.flags.bless[id] / 60)} хв` : ''), price: b.price, on: blessed(id) })) },
@@ -2365,6 +2409,7 @@ export function createGame(ctx) {
       st.inv.coin -= c.price; const sold = goodsLeft().sold; sold[id] = (sold[id] || 0) + 1;
       if (id === 'treasure_map') useTreasureMap(); else if (id !== 'rumor') { const q = GOODS.find(o => o[0] === id)[1]; give(id, q, true); UI.toast(`+${q} ${ITEMS[id].i} ${ITEMS[id].n}`); } // quiet: bought things do not count for the daily tasks
     } else st.inv.coin -= c.price;
+    if (tab === 'rare') buyRare(+id.slice(1));
     if (tab === 'train') { (st.flags.train ||= {})[id] = trainL(id) + 1; UI.toast(`${TRAIN[id].i} ${TRAIN[id].n}: рівень ${trainL(id)}`, 'gold'); AU.sfx('craft'); }
     if (tab === 'bless') { (st.flags.bless ||= {})[id] = BLESS_T; UI.toast(`${BLESS[id].i} ${BLESS[id].d}: 10 хвилин`, 'gold'); AU.sfx('craft'); }
     if (id === 'repair') { const l = damagedNear(); for (const p of l) p.hp = p.maxHp; builder.retint(); UI.toast(`🔧 Полагоджено: ${l.length} дет.`, 'gold'); AU.sfx('place'); }
@@ -3290,7 +3335,7 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    spawnEnemy, heroPower, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, comfortAt, tribe, tribeState, tribeMood, spawnScouts, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    spawnEnemy, heroPower, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, runeOf, comfortAt, tribe, tribeState, tribeMood, spawnScouts, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,

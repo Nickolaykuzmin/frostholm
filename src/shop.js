@@ -18,3 +18,14 @@ export const BLESS = {
   war: { n: 'Благословення меча', i: '🗡️', d: '+15% шкоди', price: 25 }, guard: { n: 'Благословення щита', i: '🛡️', d: '−15% отриманої шкоди', price: 25 },
   wind: { n: 'Благословення вітру', i: '💨', d: '+12% швидкості', price: 20 }, gold: { n: 'Благословення скарбу', i: '✨', d: 'Вдвічі більше монет із ворогів', price: 15 },
 };
+
+// Rare gear: a few random pieces, new ones with every delivery. RARE[n] is on sale once n bosses are beaten.
+export const RARE = [
+  { price: 45, ids: ['club_stone', 'spear', 'shield_wood', 'armor_lea'] },
+  { price: 90, ids: ['sword_cu', 'spear_cu', 'axe_cu', 'club_stone', 'shield_cu', 'armor_cu'] },
+  { price: 160, ids: ['sword_fe', 'spear_fe', 'club_fe', 'axe_fe', 'shield_fe', 'armor_fe', 'bow_spirit'] },
+  { price: 260, ids: ['sword_ag', 'spear_ag', 'club_ag', 'armor_ag', 'shield_moss'] },
+  { price: 400, ids: ['sword_ob', 'spear_ob', 'club_ob', 'axe_drowned', 'armor_ag', 'shield_moss'] },
+];
+export const rarePrice = (t, L, fx) => Math.round((RARE[t].price * (1 + .25 * L) + (fx ? 30 + 30 * t : 0)) / 5) * 5;
+export const runePrice = n => 60 + 40 * n;

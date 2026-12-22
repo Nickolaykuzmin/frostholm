@@ -167,8 +167,15 @@ export const EQUIP = {
   lamp: { n: 'Ручний ліхтар', i: '🏮', slot: 'light', light: true }, // held in the left hand: the shield is put away while it burns
 };
 
-// gear inside a chest: "sword_fe" or, when it was improved, "sword_fe+2"
-export const gearOf = key => { const [id, l] = String(key).split('+'); return EQUIP[id] && !ITEMS[id] ? { id, L: +l || 0, def: EQUIP[id] } : null; };
+// runes: a lasting effect on a melee weapon. need: bosses beaten before the trader sells it
+export const RUNES = {
+  bleed: { n: 'Руна крові', i: '🩸', d: 'Кровотеча', need: 0 }, frost: { n: 'Руна морозу', i: '❄️', d: 'Сповільнює', need: 1 },
+  poison: { n: 'Руна отрути', i: '☠️', d: 'Отрута', need: 2 }, fire: { n: 'Руна вогню', i: '🔥', d: 'Підпалює', need: 3 },
+};
+// gear inside a chest: "sword_fe", improved "sword_fe+2", with a rune "sword_fe+2~fire"
+export const gearOf = key => { const [a, r] = String(key).split('~'), [id, l] = a.split('+'); return EQUIP[id] && !ITEMS[id] ? { id, L: Math.max(0, Math.min(3, +l || 0)), fx: RUNES[r] ? r : null, def: EQUIP[id] } : null; };
+export const gearKey = (id, L, fx) => id + (L ? '+' + L : '') + (fx ? '~' + fx : '');
+export const runeable = id => { const e = EQUIP[id]; return !!e && e.slot === 'weapon' && !e.fx && !e.ranged && !e.fishing && ['sword', 'axe', 'club', 'spear'].includes(e.model); };
 
 export const RECIPES = [
   { id: 'club', station: null, cost: { wood: 5 } },

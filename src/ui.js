@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { RUNES, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon } from './icons.js';
 
@@ -341,7 +341,7 @@ export function renderInv(force) {
   const extra = id => { const e = EQUIP[id], li = G.lineInfo(id); return e.light ? 'Світло в руці (L)' : e.fishing ? 'Риболовля' : e.mine ? `Добуває: ${li?.what || 'камінь'}` : e.chop > 1 ? `Рубка ${e.chop}` : e.cold ? 'Захищає від холоду' : e.dmg != null ? (e.ranged ? 'Здалеку' : wtype(e).s) : ''; };
   const owned = [...st.owned].filter(id => EQUIP[id] && id !== 'fists');
   const GEAR = [['Зброя', id => EQUIP[id].slot === 'weapon' && ['melee', 'spear', 'club', 'bow'].includes(wcat(EQUIP[id]))], ['Знаряддя', id => EQUIP[id].slot === 'light' || EQUIP[id].slot === 'weapon' && ['axe', 'pick', 'rod'].includes(wcat(EQUIP[id]))], ['Захист', id => ['shield', 'armor', 'cloak'].includes(EQUIP[id].slot)]];
-  const tile = id => { const e = EQUIP[id], m = main(id), on = st.equip[e.slot] === id; return `<div class="gt${on ? ' on' : ''}" data-eq="${id}"><span class="gti">${e.i}</span><div><b>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</b><small>${extra(id)}</small></div>${m ? `<div class="gtv"><b>${m.v}${m.p || ''}</b><small>${m.u}</small></div>` : ''}</div>`; };
+  const tile = id => { const e = EQUIP[id], m = main(id), on = st.equip[e.slot] === id; return `<div class="gt${on ? ' on' : ''}" data-eq="${id}"><span class="gti">${e.i}</span><div><b>${e.n}${lv(id) ? ` +${lv(id)}` : ''}${G.runeOf(id) ? ' ' + RUNES[G.runeOf(id)].i : ''}</b><small>${extra(id)}</small></div>${m ? `<div class="gtv"><b>${m.v}${m.p || ''}</b><small>${m.u}</small></div>` : ''}</div>`; };
   const gearH = GEAR.map(([n, f]) => { const l = owned.filter(f).sort((x, y) => (main(y)?.v || 0) - (main(x)?.v || 0)); return l.length ? `<h4>${n}</h4>${l.map(tile).join('')}` : ''; }).join('');
   let html = `<div class="col gearc"><h3>Спорядження <small>клацни, щоб узяти</small></h3>${gearH || '<div class="emptyt">Зброї ще немає. Зроби дубину праворуч.</div>'}</div>
     <div class="col bag"><h3>Сумка <small>їжу й зілля можна клацнути</small></h3>${bag || '<div class="emptyt">Порожньо. Збирай гілки й камінці (E).</div>'}</div>`;
@@ -349,7 +349,7 @@ export function renderInv(force) {
     if (kind === 'item') return itemInfo(id); const e = EQUIP[id], m = main(id), on = st.equip[e.slot] === id, row = (n, v) => `<div class="tr"><span>${n}</span><b>${v}</b></div>`;
     let h = `<div class="iihead"><span style="font-size:26px">${e.i}</span><b>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</b></div>`;
     if (e.dmg != null && !e.fishing) { const q = G.strike(id); h += row(e.ranged ? 'Постріл із повним натягом' : 'Звичайний удар', q.hit) + (q.heavy ? row('Важкий удар (R)', q.heavy) : '') + row('Шкода за секунду', q.dps) + (q.reach ? row('Дальність', q.reach + ' м') : '') + (e.ranged ? '' : `<div class="dim">${wtype(e).d}</div>`); } else if (m) h += row(e.block ? 'Блокує шкоди' : 'Менше шкоди', m.v + '%');
-    const fx = { bleed: 'Кровотеча', poison: 'Отрута', frost: 'Сповільнює', fire: 'Підпалює' }[e.fx]; if (fx) h += row('Ефект', fx); if (extra(id) && (e.mine || e.chop > 1 || e.cold || e.light)) h += `<div>${extra(id)}</div>`;
+    const fx = RUNES[e.fx || G.runeOf(id)]?.d; if (fx) h += row('Ефект', fx); if (extra(id) && (e.mine || e.chop > 1 || e.cold || e.light)) h += `<div>${extra(id)}</div>`;
     return h + (st.owned.has(id) ? `<div class="dim">${on ? 'Зараз використовується' : 'Клацни, щоб узяти'}</div>` : '');
   };
   // ---- column 3: crafting (gear lines show only the next step) ----
@@ -408,7 +408,7 @@ export function chest(ctx) { CH = ctx; renderChest(); }
 export function chestChanged(items) { if (CH?.items === items && $('#chest').style.display === 'flex' && document.activeElement?.id !== 'chLabel') renderChest(); }
 export function renderChest() {
   if (!CH) return;
-  const name = k => { const q = !ITEMS[k] && gearOf(k); return ITEMS[k] || (q ? { n: q.def.n + (q.L ? ` +${q.L}` : ''), i: q.def.i } : { n: k, i: '?' }); };
+  const name = k => { const q = !ITEMS[k] && gearOf(k); return ITEMS[k] || (q ? { n: q.def.n + (q.L ? ` +${q.L}` : '') + (q.fx ? ' ' + RUNES[q.fx].i : ''), i: q.def.i } : { n: k, i: '?' }); };
   const cell = (k, n, side) => `<div class="cell click" data-${side}="${k}" title="${name(k).n}">${ITEMS[k] ? icon(k, 30) : `<span>${name(k).i}</span>`}<b>${n}</b><em>${name(k).n}</em></div>`;
   const ci = Object.entries(CH.items).filter(([, n]) => n > 0), ii = Object.entries(CH.inv).filter(([, n]) => n > 0);
   const slots = CH.capacity?.slots || 20, stack = CH.capacity?.stack || 99, used = ci.length, pct = used / slots * 100;
@@ -416,7 +416,7 @@ export function renderChest() {
     <div class="col"><h3>📦 ${CH.title}<small class="chcapnum">${used}/${slots} типів</small></h3><div class="chcap"><i style="width:${pct}%"></i></div><div class="hint chhint">${used >= slots ? 'Скриня заповнена' : `Вільно комірок: ${slots - used}`} · до ${stack} шт. одного типу</div><div class="grid">${ci.map(([k, n]) => cell(k, n, 'take')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
       <button class="primary" data-all="take" ${ci.length ? '' : 'disabled'}>Забрати все</button></div>
     <div class="col"><h3>🎒 Інвентар</h3><div class="grid">${ii.map(([k, n]) => cell(k, n, 'put')).join('') || '<div class="emptyt">Порожньо</div>'}</div>
-      ${CH.gear ? `<h3>⚔️ Спорядження <small>поклади, щоб передати другові</small></h3><div class="grid">${CH.gear().map(g => `<div class="cell click" data-gear="${g.id}" title="${EQUIP[g.id].n}${g.on ? ' · зараз одягнено' : ''}"><span>${EQUIP[g.id].i}</span><b>${g.on ? '✔' : ''}${g.L ? '+' + g.L : ''}</b><em>${EQUIP[g.id].n}</em></div>`).join('') || '<div class="emptyt">Немає</div>'}</div>` : ''}
+      ${CH.gear ? `<h3>⚔️ Спорядження <small>поклади, щоб передати другові</small></h3><div class="grid">${CH.gear().map(g => `<div class="cell click" data-gear="${g.id}" title="${EQUIP[g.id].n}${g.on ? ' · зараз одягнено' : ''}"><span>${EQUIP[g.id].i}</span><b>${g.on ? '✔' : ''}${g.L ? '+' + g.L : ''}${g.fx ? RUNES[g.fx].i : ''}</b><em>${EQUIP[g.id].n}</em></div>`).join('') || '<div class="emptyt">Немає</div>'}</div>` : ''}
       <button data-all="put" ${ii.length ? '' : 'disabled'}>Покласти все</button> ${CH.stack ? '<button data-all="stack">Скласти схоже</button>' : ''}</div>
     ${CH.piece ? `<div class="chname">Назва скрині: <input type="text" id="chLabel" maxlength="20" value="${(CH.piece.label || '').replace(/"/g, '')}" placeholder="напр. Руда"> <button data-all="sort">Сортувати</button></div>` : ''}
     <div class="hint" style="flex-basis:100%">Клацни по предмету, щоб перекласти його. E або Esc — закрити.</div>`;
@@ -478,11 +478,11 @@ export function bindMap() {
 // ---------- trader ----------
 let TR = null;
 export function trade(ctx) { TR = ctx; renderTrade(); }
-let shopTab = 'goods';
+let shopTab = 'rare';
 export function renderTrade() {
   if (!TR) return;
   const coins = TR.coins(), tabs = TR.tabs(), t = tabs.find(x => x.k === shopTab) || tabs[0], inner = $('#trade .inner'), top = inner.scrollTop;
-  const card = c => { const ok = !c.lock && coins >= c.price; return `<div class="bp${ok ? ' can' : ''}${c.lock ? ' locked' : ''}" ${ok ? `data-buy="${c.id}"` : ''}><div class="bpi">${c.item ? icon(c.item, 40) : c.i}</div><b>${c.n}</b>${c.left ? `<small class="cleft">Лишилось ${c.left}</small>` : ''}${c.pips ? pips(...c.pips) : ''}<div class="bpd">${c.item ? (ITEM_INFO[c.item] || ['', ''])[1] : c.d}</div><div class="bpc2">${c.lock || `<span class="chip ${ok ? 'got' : 'nope'}">${icon('coin', 16)} ${c.price}</span>`}</div></div>`; };
+  const card = c => { const ok = !c.lock && coins >= c.price; return `<div class="bp${ok ? ' can' : ''}${c.lock ? ' locked' : ''}" ${ok ? `data-buy="${c.id}"` : ''}><div class="bpi">${c.item ? icon(c.item, 40) : c.i}</div><b>${c.n}</b>${c.left ? `<small class="cleft">Лишилось ${c.left}</small>` : ''}${c.stat ? `<div class="cstat">${c.stat}</div>` : ''}${c.pips ? pips(...c.pips) : ''}<div class="bpd">${c.item ? (ITEM_INFO[c.item] || ['', ''])[1] : c.d}</div><div class="bpc2">${c.lock || `<span class="chip ${ok ? 'got' : 'nope'}">${icon('coin', 16)} ${c.price}</span>`}</div></div>`; };
   inner.innerHTML = `<button class="close">✕</button><h2>${TR.title}</h2><div class="hint">У тебе: ${icon('coin', 18)} <b>${coins}</b>. Монети дають вороги, скрині, набіги, сага й завдання дня.</div>
     <div class="btabs">${tabs.map(x => `<button data-st="${x.k}" class="${x === t ? 'sel' : ''}">${x.n}</button>`).join('')}</div>${t.hint ? `<div class="hint">${t.hint}</div>` : ''}<div class="bpgrid">${t.cards.map(card).join('')}</div>`;
   inner.scrollTop = top;
