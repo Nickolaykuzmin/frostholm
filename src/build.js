@@ -805,7 +805,7 @@ export function createBuilder(ctx) {
     const g = makePieceMesh(id);
     g.position.set(x, y, z); g.rotation.y = rot;
     g.traverse(o => { if (o.isMesh) o.userData.base = o.material; });
-    const k = STRETCH.has(id) ? extra.k || 1 : 1; g.scale.y = k;
+    const k = STRETCH.has(id) || id === 'chimney' ? extra.k || 1 : 1; g.scale.y = k;
     group.add(g); g.updateMatrixWorld(true);
     const p = { id, g, x, y, z, rot, open: false, ...extra, k };
     p.uid ||= Math.random().toString(36).slice(2, 10); // stable id for co-op sync
@@ -1005,7 +1005,11 @@ export function createBuilder(ctx) {
     let px = a.point.x, pz = a.point.z;
     if (id === 'chimney') { // always goes on the stove or on the flue below it, wherever along the stack you look
       let c = null, bd = 1.3; for (const p of pieces) if (p.id === 'oven' || p.id === 'chimney') { const d = a.piece === p ? 0 : Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; c = p; } }
-      if (c) return { id, x: c.x, y: flueTop(c).top, z: c.z, onTop: true, rot: 0 };
+      if (c) { // a gap between two parts of the flue is closed first (a shorter section if need be), through any floor; then it grows up
+        const col = pieces.filter(p => (p.id === 'oven' || p.id === 'chimney') && Math.abs(p.x - c.x) < .1 && Math.abs(p.z - c.z) < .1).sort((p, q) => p.y - q.y); let y = col[0].top, k = 1;
+        for (const q of col.slice(1)) { const gap = q.y - y; if (gap > .1) { if (gap < 2.3) k = gap / 2; break; } y = Math.max(y, q.top); }
+        return { id, x: c.x, y, z: c.z, k, onTop: true, rot: 0 };
+      }
     }
     if (id === 'trophy' && a.piece && Math.abs(a.normal.y) < .5) { // hangs flat on the wall face, looking away from it
       const q = Math.round(Math.atan2(a.normal.x, a.normal.z) / (Math.PI / 2)) & 3, sd = [[0, 1], [1, 0], [0, -1], [-1, 0]][q];
