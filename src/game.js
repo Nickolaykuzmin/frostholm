@@ -441,7 +441,7 @@ export function createGame(ctx) {
   world.keepOff.push(...sites.map(q => ({ x: q.x, z: q.z, r: 15 })));
   if (ground.size) world.setGround([...ground]);
   function shapeGround(edits, fromNet) {
-    if (!edits?.length) return null; const old = world.setGround(edits); for (const [i, h] of edits) ground.set(i, h);
+    if (!edits?.length) return null; const old = world.setGround(edits); for (const [i, h] of edits) ground.set(i, h); builder.drapeAll();
     if (!fromNet && NW.role && !NW.applying) NW.send({ t: 'gnd', e: edits }); return old;
   }
   if (slot.builds) builder.load(slot.builds);

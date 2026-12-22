@@ -365,13 +365,15 @@ export function createWorld(seed) {
   // Finds that reward exploring: rich veins, thickets of berries and mushrooms, driftwood and hidden caches.
   // Their ids are given out later (addFinds, after the islands), so older saves keep all their ids.
   const finds = [];
+  const GONE = new Set(['log', 'stump', 'boulder']); // gave nothing, only stood in the way: no longer in the world, but they keep their ids for older saves
   {
     const er = mulberry(seed ^ 0x7E57ED);
     const add = (kind, x, z, s0) => {
       if (Math.abs(x) > HALF * .94 || Math.abs(z) > HALF * .94 || tooClose(x, z)) return;
       const def = RES[kind], h = groundY(x, z); if (h < (kind === 'branch' || kind === 'reed' ? .35 : 1) || slopeAt(x, z) > (def.rock ? 1.4 : .9)) return;
       const s = s0 * (.9 + er() * .35), res = { id: 1e6 + finds.length, kind, x, y: h - (def.rock ? s * .25 : 0), z, s, sy: def.rock ? s * (.6 + er() * .4) : s, rot: er() * 6.28, hp: def.hp || 1, alive: true, r: (def.r || 0) * s, full: true };
-      finds.push(res); const cx = Math.min(NC - 1, Math.max(0, Math.floor((x + HALF) / CH))), cz = Math.min(NC - 1, Math.max(0, Math.floor((z + HALF) / CH)));
+      finds.push(res); if (GONE.has(kind)) { res.alive = false; return; }
+      const cx = Math.min(NC - 1, Math.max(0, Math.floor((x + HALF) / CH))), cz = Math.min(NC - 1, Math.max(0, Math.floor((z + HALF) / CH)));
       res.chunk = cz * NC + cx; if (!chunkLists.has(res.chunk)) chunkLists.set(res.chunk, {});
       const kl = chunkLists.get(res.chunk); (kl[kind] ||= []).push(res); if (kind === 'bush') (kl.bush_empty ||= []).push(res);
     };

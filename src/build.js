@@ -532,7 +532,7 @@ export function makePieceMesh(id, ghost) {
       if (!ghost) { for (const s of [-1, 1]) bx(g, .22, 1.04, .24, BMAT.post, s * .95, .52, 0); bx(g, 2, .06, .26, BMAT.post, 0, 1.02, 0); }
       break;
     case 'spikes':
-      bx(g, 2, .12, .3, m('post'), 0, .25, 0);
+      for (const x of [-2 / 3, 0, 2 / 3]) bx(g, .7, .12, .3, m('post'), x, .25, 0); // three short bars and separate stakes, so the row can follow the ground (drape)
       for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(.07, 1.1, 6), ghost || BMAT.wood); c.position.set(-.85 + i * .34, .55, (i % 2 ? .12 : -.12)); c.rotation.x = i % 2 ? .45 : -.45; c.castShadow = true; g.add(c); }
       break;
     case 'bell': {
@@ -620,6 +620,18 @@ export function createBuilder(ctx) {
   let showIntegrity = false;
   let stabilityDirty = true;
 
+  // Rows of stakes lie on the ground: every stake stands at its own height and the bars tilt with the slope. Only on bare ground, not on floors.
+  function drape(id, g, x, y, z, rot) {
+    if (id !== 'spikes') return null;
+    const c = Math.cos(rot), s = Math.sin(rot), gy = lx => world.groundY(x + lx * c, z - lx * s) - .1 - y;
+    const bare = Math.abs(gy(0)) < 1.6 && !pieces.some(p => FLOORS.has(p.id) && Math.abs(p.x - x) < 1.3 && Math.abs(p.z - z) < 1.3 && Math.abs(p.top - y) < .3); let lo = 0, hi = 0;
+    for (const o of g.children) {
+      const u = o.userData; u.y0 ??= o.position.y; const lx = o.position.x, d = bare ? gy(lx) : 0; o.position.y = u.y0 + d; lo = Math.min(lo, d); hi = Math.max(hi, d);
+      if (o.geometry.type === 'BoxGeometry') o.rotation.z = bare ? Math.atan2(gy(lx + 1 / 3) - gy(lx - 1 / 3), 2 / 3) : 0;
+    }
+    g.updateMatrixWorld(true); return [lo, hi];
+  }
+  function drapePiece(p) { const r = drape(p.id, p.g, p.x, p.y, p.z, p.rot); if (!r) return; for (const o of p.solids) { o.y0 = p.y + r[0]; o.y1 = p.y + .9 + r[1]; } computeBox(p); batchDirty = true; }
   function colliders(p) {
     const c = Math.cos(p.rot), s = Math.sin(p.rot), sol = [], walk = [];
     const add = (arr, o) => arr.push(Object.assign({ cx: p.x + o.lx * c + o.lz * s, cz: p.z - o.lx * s + o.lz * c, rot: p.rot }, o));
@@ -812,7 +824,7 @@ export function createBuilder(ctx) {
     p.top = y + TOP[id] * k;
     p.maxHp = PIECES.find(d => d.id === id)?.hp || PIECE_HP[PIECES.find(d => d.id === id)?.mat] || 60; if (p.hp == null) p.hp = p.maxHp;
     g.userData.piece = p;
-    colliders(p); computeBox(p);
+    colliders(p); computeBox(p); drapePiece(p);
     if (p.open) setDoor(p, true);
     pieces.push(p); batchDirty = true;
     stabilityDirty = true;
@@ -1092,7 +1104,7 @@ export function createBuilder(ctx) {
     if (world.groundY(pl.x, pl.z) < -.6 && pl.y < .3) return { ok: false, why: 'Не можна будувати у воді' };
     // integrity test with a temporary piece
     const tmp = { id: pl.id, g: makePieceMesh(pl.id, ghostOk), x: pl.x, y: pl.y, z: pl.z, rot: pl.rot };
-    tmp.g.position.set(pl.x, pl.y, pl.z); tmp.g.rotation.y = pl.rot; tmp.g.scale.y = pl.k || 1; tmp.g.updateMatrixWorld(true);
+    tmp.g.position.set(pl.x, pl.y, pl.z); tmp.g.rotation.y = pl.rot; tmp.g.scale.y = pl.k || 1; tmp.g.updateMatrixWorld(true); drape(pl.id, tmp.g, pl.x, pl.y, pl.z, pl.rot);
     computeBox(tmp);
     if (stabilityDirty) solveStability(pieces);
     tmp.ground = grounded(tmp) || !!pl.edits; tmp.support = tmp.ground ? 1 : 0; tmp.nb = [];
@@ -1120,7 +1132,7 @@ export function createBuilder(ctx) {
     frame.visible = !!pl?.moves?.length;
     if (frame.visible) { const [a, b, c, d, lo, hi] = pl.box; frame.position.set((a + b) / 2, (lo + hi) / 2, (c + d) / 2); frame.scale.set(b - a + .3, hi - lo, d - c + .3); frame.material = ok ? thinOk : thinBad; }
     if (!pl || pl.parts || pl.moves) { lastGhost = null; return; }
-    const g = getGhost(pl.id, ok); g.position.set(pl.x, pl.y, pl.z); g.rotation.y = pl.rot; g.scale.y = pl.k || 1; g.visible = true; lastGhost = g;
+    const g = getGhost(pl.id, ok); g.position.set(pl.x, pl.y, pl.z); g.rotation.y = pl.rot; g.scale.y = pl.k || 1; g.visible = true; lastGhost = g; drape(pl.id, g, pl.x, pl.y, pl.z, pl.rot);
   }
   // every piece connected to p (touching boxes) — a whole building
   function structureOf(p) { solveStability(pieces); const seen = new Set([p]), q = [p]; while (q.length) for (const n of q.pop().nb) if (!seen.has(n)) { seen.add(n); q.push(n); } return [...seen]; }
@@ -1140,6 +1152,6 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  const api = { applyMoves, movesBack, group, held, flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
   return api; // the game wraps add and remove, so moved pieces reach friends too
 }
