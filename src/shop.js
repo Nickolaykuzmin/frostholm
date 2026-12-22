@@ -4,6 +4,8 @@ export const GOODS = [
   ['carrot_seeds', 3, 5, 0], ['barley_seeds', 3, 5, 0], ['treasure_map', 1, 20, 0], ['rumor', 1, 12, 0],
   ['copper', 5, 15, 0], ['tusk', 1, 12, 0], ['iron', 4, 24, 1], ['gland', 1, 18, 1], ['slime', 1, 24, 2], ['silver', 4, 40, 3], ['crystal', 1, 35, 3], ['iceheart', 1, 40, 3], ['obsidian', 3, 60, 4], ['totem', 1, 60, 4],
 ];
+// how many times each of the goods can be bought before the hourly delivery (a real hour)
+export const STOCK = 5, RESTOCK = 3600e3;
 // lasting training, five steps each
 export const TRAIN_COST = [40, 80, 150, 250, 400];
 export const TRAIN = {

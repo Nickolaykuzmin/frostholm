@@ -242,6 +242,7 @@ export const PIECES = [
   { id: 'forge', n: 'Кузня', cat: 'Ремесло', cost: { stone: 12, wood: 6, copper: 4 }, mat: 'prop', req: 'b1' },
   { id: 'floor', n: 'Підлога', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
   { id: 'autoroof', n: 'Дах на всю хату', cat: 'Дерево', cost: {}, mat: 'wood', d: 'Наведи на стіну: дах із фронтонами стане на всю хату одразу, старі схили замінить' },
+  { id: 'raise', n: 'Вищий поверх', cat: 'Дерево', cost: {}, mat: 'prop', d: 'Наведи на стіну: увесь поверх стане вищим, а все над ним підніметься' },
   { id: 'level', n: 'Рівна земля', cat: 'Дерево', cost: {}, mat: 'prop', noBench: true, size: '4×4 м', d: 'Робить землю рівною на висоті твоїх ніг. Під підлогою й готовими хатами земля рівняється сама' },
   { id: 'wall', n: 'Стіна', cat: 'Дерево', cost: { wood: 2 }, mat: 'wood' },
   { id: 'halfwall', n: 'Низька стіна', cat: 'Дерево', cost: { wood: 1 }, mat: 'wood' },

@@ -403,6 +403,7 @@ export function makePieceMesh(id, ghost) {
       const mat = m('straw'); bx(g, 1.7, .12, 3, mat, -.55, 1.1, 0).rotation.z = Math.PI / 4; bx(g, 1.7, .12, 3, mat, .55, 1.1, 0).rotation.z = -Math.PI / 4;
       bx(g, 2, 1, 2.6, m('wood2'), 0, 0, 0); break;
     }
+    case 'raise': { bx(g, 2, 1.3, .18, m('wood2'), 0, .65, 0); bx(g, 2, .1, .3, m('straw'), 0, 1.75, 0); for (const x of [-.5, .5]) { bx(g, .12, .5, .12, m('straw'), x, 1.5, 0); } break; } // a picture for the menu
     case 'level': { // only a picture and a ghost: the tool itself leaves no piece
       const mat = ghost || new THREE.MeshStandardMaterial({ color: 0x6a8a3a, roughness: 1 }); bx(g, 4, .06, 4, mat, 0, .05, 0);
       if (!ghost) { bx(g, 4, .5, 4, new THREE.MeshStandardMaterial({ color: 0x6a4e30, roughness: 1 }), 0, -.24, 0); bx(g, 2.6, .1, .3, BMAT.straw, 0, .14, 0); }
@@ -582,9 +583,11 @@ export function makePieceMesh(id, ghost) {
   return g;
 }
 
-const SNAP = { autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
-const TOP = { autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
+const SNAP = { raise: 'cell', autoroof: 'cell', level: 'vertex', beacon: 'cell', stakewall: 'edge', gate: 'edge', archer: 'free', firepit: 'cell', ward: 'free', sbase: 'cell', gable: 'edge', swindow: 'edge', merlon: 'edge', spire: 'vertex', dragon: 'free', sails: 'free', tent: 'cell', halfwall: 'edge', spikes: 'edge', bell: 'cell', ballista: 'cell', rug: 'cell', banner: 'free', barrel: 'free', shelf: 'free', lantern: 'free', brazier: 'free', trophy: 'free', portal: 'cell', garden: 'cell', fence: 'edge', table: 'cell', stool: 'free', chest: 'free', floor: 'cell', sfloor: 'cell', roof: 'cell', stairs: 'cell', bench: 'cell', bed: 'cell', forge: 'cell', wall: 'edge', swall: 'edge', window: 'edge', door: 'edge', beam: 'edge', pillar: 'vertex', spillar: 'vertex', fire: 'free', torch: 'free' };
+const TOP = { raise: 2, autoroof: 2, level: .1, beacon: 5.8, stakewall: 2.4, gate: 2.05, archer: 1.9, firepit: .15, ward: 2.1, sbase: 2, gable: 2, swindow: 2, merlon: .92, spire: 3.1, dragon: 1.6, sails: 5, tent: 1.6, halfwall: 1.04, spikes: .9, bell: 2.3, ballista: 1.3, rug: .04, banner: 2.4, barrel: .9, shelf: 1.25, lantern: 1.9, brazier: 1.1, trophy: 2, portal: 3.3, garden: .15, fence: 1.2, table: .9, stool: .54, chest: .8, floor: .2, sfloor: .3, wall: 2, swall: 2, window: 2, door: 2.05, pillar: 2, spillar: 2, beam: .24, roof: 2, stairs: 2, fire: .3, torch: 1.8, bench: .92, bed: .5, forge: .95 };
 
+// Walls and everything as tall as a wall can be stretched: k = height factor. New houses get TALL rooms; pieces of older saves have k = 1.
+export const STRETCH = new Set(['wall', 'window', 'door', 'swall', 'swindow', 'pillar', 'spillar', 'stairs']), TALL = 1.35;
 export function createBuilder(ctx) {
   const { scene, world } = ctx;
   const group = new THREE.Group(); scene.add(group);
@@ -638,6 +641,7 @@ export function createBuilder(ctx) {
       case 'chest': add(sol, { lx: 0, lz: 0, hx: .58, hz: .38, y0: y, y1: y + .8 }); break;
       case 'fire': add(sol, { lx: 0, lz: 0, hx: .55, hz: .55, y0: y, y1: y + .3, low: true }); break;
     }
+    if (p.k && p.k !== 1) { const up = v => y + (v - y) * p.k; for (const o of sol) { o.y0 = up(o.y0); o.y1 = up(o.y1); } for (const w of walk) if (w.ramp) { w.ya = up(w.ya); w.yb = up(w.yb); } else w.y = up(w.y); }
     p.solids = sol; p.walks = walk;
   }
   const local = (o, x, z) => { const dx = x - o.cx, dz = z - o.cz, c = Math.cos(o.rot), s = Math.sin(o.rot); return [dx * c - dz * s, dx * s + dz * c]; };
@@ -780,10 +784,11 @@ export function createBuilder(ctx) {
     const g = makePieceMesh(id);
     g.position.set(x, y, z); g.rotation.y = rot;
     g.traverse(o => { if (o.isMesh) o.userData.base = o.material; });
+    const k = STRETCH.has(id) ? extra.k || 1 : 1; g.scale.y = k;
     group.add(g); g.updateMatrixWorld(true);
-    const p = { id, g, x, y, z, rot, open: false, ...extra };
+    const p = { id, g, x, y, z, rot, open: false, ...extra, k };
     p.uid ||= Math.random().toString(36).slice(2, 10); // stable id for co-op sync
-    p.top = y + TOP[id];
+    p.top = y + TOP[id] * k;
     p.maxHp = PIECES.find(d => d.id === id)?.hp || PIECE_HP[PIECES.find(d => d.id === id)?.mat] || 60; if (p.hp == null) p.hp = p.maxHp;
     g.userData.piece = p;
     colliders(p); computeBox(p);
@@ -916,7 +921,37 @@ export function createBuilder(ctx) {
     const pl = { id: 'autoroof', x: cx, y, z: cz, rot: 0, parts: same ? [] : parts, drop, cost, why: same ? 'Дах уже стоїть' : null };
     roofMemo = { w0, n: pieces.length, t: performance.now(), pl }; return pl;
   }
+  // the height of the walls next to a new piece on the same storey, or tall rooms when it starts a new house
+  function heightFor(pl) {
+    let k = TALL, bd = 7;
+    for (const p of pieces) if (STRETCH.has(p.id) && Math.abs(p.y - pl.y) < 1) { const d = Math.hypot(p.x - pl.x, p.z - pl.z); if (d < bd) { bd = d; k = p.k; } }
+    return k;
+  }
+  // Make a finished storey taller (or low again): its walls, windows, doors and stairs stretch, everything above moves.
+  function raisePlan(a) {
+    const no = why => ({ id: 'raise', x: a.point.x, y: a.point.y, z: a.point.z, rot: 0, moves: [], cost: {}, why });
+    let w = a.piece && WALLS.has(a.piece.id) ? a.piece : null, bd = 5; if (!w) for (const p of pieces) if (WALLS.has(p.id)) { const d = Math.hypot(p.x - a.point.x, p.y + 1 - a.point.y, p.z - a.point.z); if (d < bd) { bd = d; w = p; } }
+    if (!w) return no('Наведи на стіну поверху');
+    if (raiseMemo && raiseMemo.w === w && raiseMemo.n === pieces.length && performance.now() - raiseMemo.t < 500) return raiseMemo.pl;
+    const all = structureOf(w).filter(p => p.box), k = w.k > 1.1 ? 1 : TALL, up = 2 * (k - w.k); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    const st = all.filter(p => STRETCH.has(p.id) && Math.abs(p.y - w.y) < .8); for (const p of st) { x0 = Math.min(x0, p.box.min.x); x1 = Math.max(x1, p.box.max.x); z0 = Math.min(z0, p.box.min.z); z1 = Math.max(z1, p.box.max.z); }
+    const inside = p => p.x > x0 - 2.2 && p.x < x1 + 2.2 && p.z > z0 - 2.2 && p.z < z1 + 2.2, tops = st.filter(p => WALLS.has(p.id)).map(p => p.top), low = Math.min(...tops), known = new Set(all), moves = [];
+    for (const p of pieces) if (st.includes(p)) moves.push([p, p.y, k]); else if ((known.has(p) || inside(p) && PIECES.find(d => d.id === p.id).mat === 'prop') && inside(p) && p.y > low - .35) moves.push([p, p.y + up, p.k]);
+    const pl = { id: 'raise', x: (x0 + x1) / 2, y: w.y, z: (z0 + z1) / 2, rot: 0, moves, cost: k > 1 ? { wood: Math.ceil(st.length / 2) } : {}, up: k > 1, box: [x0, x1, z0, z1, w.y, low + up] };
+    raiseMemo = { w, n: pieces.length, t: performance.now(), pl }; return pl;
+  }
+  let raiseMemo = null;
+  function applyMoves(moves) { // the pieces are placed anew with everything they hold; returns the way back
+    const back = moves.map(([p]) => [p.uid, p.y, p.k]), next = moves.map(([p, y, k]) => { const { id, x, y: oldY, z, rot, g, box, solids, walks, nb, top, ground, support, cut, _nk, _ci, _stg, ...rest } = p; return [p, id, x, y, z, rot, { ...rest, k }]; });
+    for (const [p] of next) api.remove(p); for (const [, id, x, y, z, rot, ex] of next) api.add(id, x, y, z, rot, ex);
+    return back;
+  }
+  const movesBack = back => back.map(([u, y, k]) => [pieces.find(p => p.uid === u), y, k]).filter(m => m[0]);
   function plan(id, rotIdx, camera, player, auto = true) {
+    if (id === 'raise') return raisePlan(aim(camera, player, 18, true));
+    const pl = plan0(id, rotIdx, camera, player, auto); if (pl && STRETCH.has(id)) pl.k = heightFor(pl); return pl;
+  }
+  function plan0(id, rotIdx, camera, player, auto = true) {
     if (id === 'autoroof') return roofPlan(aim(camera, player, 18, true));
     if (id === 'level') { // flat ground at the height of your feet
       const a = aim(camera, player, 14, true), x = gl(a.point.x), z = gl(a.point.z), y = +world.groundY(player.pos.x, player.pos.z).toFixed(2);
@@ -992,10 +1027,11 @@ export function createBuilder(ctx) {
     if (!pl) return { ok: false, why: 'Наведи на землю або будову' };
     const def = PIECES.find(d => d.id === pl.id);
     if (pl.tool) return !pl.edits ? { ok: false, why: 'Тут не вирівняти: надто високо, вода або руїни' } : pl.edits.length ? { ok: true } : { ok: false, why: 'Тут уже рівно' };
+    if (pl.moves && !pl.moves.length) return { ok: false, why: pl.why };
     if (pl.parts && !pl.parts.length) return { ok: false, why: pl.why };
     if (!canPay(def.cost)) return { ok: false, why: 'Бракує ресурсів' };
     if (!def.noBench && !hasBench(pl.x, pl.z)) return { ok: false, why: 'Спершу постав верстак поруч' };
-    if (pl.parts) return { ok: true };
+    if (pl.parts || pl.moves) return { ok: true };
     if (def.prefab) {
       const ri = Math.round(pl.rot / (Math.PI / 2)) & 3, pf = PREFABS[pl.id], hw = (ri % 2 ? pf.l : pf.w) + .9, hl = (ri % 2 ? pf.w : pf.l) + .9;
       const hs = footprint(pl.id, ri).map(([u, v]) => world.groundY(pl.x + u, pl.z + v));
@@ -1010,7 +1046,7 @@ export function createBuilder(ctx) {
     if (world.groundY(pl.x, pl.z) < -.6 && pl.y < .3) return { ok: false, why: 'Не можна будувати у воді' };
     // integrity test with a temporary piece
     const tmp = { id: pl.id, g: makePieceMesh(pl.id, ghostOk), x: pl.x, y: pl.y, z: pl.z, rot: pl.rot };
-    tmp.g.position.set(pl.x, pl.y, pl.z); tmp.g.rotation.y = pl.rot; tmp.g.updateMatrixWorld(true);
+    tmp.g.position.set(pl.x, pl.y, pl.z); tmp.g.rotation.y = pl.rot; tmp.g.scale.y = pl.k || 1; tmp.g.updateMatrixWorld(true);
     computeBox(tmp);
     if (stabilityDirty) solveStability(pieces);
     tmp.ground = grounded(tmp) || !!pl.edits; tmp.support = tmp.ground ? 1 : 0; tmp.nb = [];
@@ -1025,6 +1061,7 @@ export function createBuilder(ctx) {
     return { ok: true, sup };
   }
   const thinOk = ghostOk.clone(), thinBad = ghostBad.clone(); thinOk.opacity = thinBad.opacity = .16; // you often stand under it: the room must stay visible
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), thinOk); frame.visible = false; scene.add(frame); // how tall the storey will be
   const many = new THREE.Group(); scene.add(many); let manyKey = '';
   function showGhost(pl, ok) {
     if (lastGhost) lastGhost.visible = false;
@@ -1034,15 +1071,17 @@ export function createBuilder(ctx) {
       if (key !== manyKey) { manyKey = key; many.clear(); for (const q of pl.parts) { const g = makePieceMesh(q.id, ok ? thinOk : thinBad); g.position.set(q.x, q.y, q.z); g.rotation.y = q.rot; many.add(g); } }
       lastGhost = null; return;
     }
-    if (!pl || pl.parts) { lastGhost = null; return; }
-    const g = getGhost(pl.id, ok); g.position.set(pl.x, pl.y, pl.z); g.rotation.y = pl.rot; g.visible = true; lastGhost = g;
+    frame.visible = !!pl?.moves?.length;
+    if (frame.visible) { const [a, b, c, d, lo, hi] = pl.box; frame.position.set((a + b) / 2, (lo + hi) / 2, (c + d) / 2); frame.scale.set(b - a + .3, hi - lo, d - c + .3); frame.material = ok ? thinOk : thinBad; }
+    if (!pl || pl.parts || pl.moves) { lastGhost = null; return; }
+    const g = getGhost(pl.id, ok); g.position.set(pl.x, pl.y, pl.z); g.rotation.y = pl.rot; g.scale.y = pl.k || 1; g.visible = true; lastGhost = g;
   }
   // every piece connected to p (touching boxes) — a whole building
   function structureOf(p) { solveStability(pieces); const seen = new Set([p]), q = [p]; while (q.length) for (const n of q.pop().nb) if (!seen.has(n)) { seen.add(n); q.push(n); } return [...seen]; }
   function footprint(id, ri) { const pf = PREFABS[id], hw = ri % 2 ? pf.l : pf.w, hl = ri % 2 ? pf.w : pf.l, out = []; for (let u = -hw; u <= hw + .01; u += Math.max(1, hw / 2)) for (let v = -hl; v <= hl + .01; v += Math.max(1, hl / 2)) out.push([u, v]); return out; }
   function pieceAt(camera, player) { const a = aim(camera, player); return a?.piece || null; }
 
-  function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
+  function serialize() { return pieces.map(p => ({ id: p.id, x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.rot / (Math.PI / 2)) & 3, o: p.open ? 1 : 0, ...(p.k !== 1 ? { k: p.k } : {}), ...(p.items ? { c: p.items } : {}), ...(p.hp < p.maxHp ? { h: Math.round(p.hp) } : {}), ...(p.crop ? { cr: p.crop } : {}), ...(p.label ? { lb: p.label } : {}), u: p.uid })); }
   // castles built before the towers were redone had two of the four roof slopes on every tower turned the wrong way
   function fixOldRoofs(list) {
     const near = (a, b) => Math.abs(a - b) < .05, roofs = list.filter(b => b.id === 'roof');
@@ -1053,7 +1092,8 @@ export function createBuilder(ctx) {
       if (q2 && q3 && q4) { q2.r = (1 + R) & 3; q3.r = (3 + R) & 3; break; }
     }
   }
-  function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
+  function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  return { group, held, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applyMoves, movesBack, group, held, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  return api; // the game wraps add and remove, so moved pieces reach friends too
 }

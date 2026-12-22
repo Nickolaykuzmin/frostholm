@@ -12,7 +12,7 @@ import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
-import { GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
+import { STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 import { Track } from './net.js';
@@ -241,7 +241,7 @@ export function createGame(ctx) {
     if (e.raid && raid && !e.champion) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) raidWon(); }
   }
   // ---- world changes: wrap the world/builder so every change is broadcast ----
-  const pieceSnap = p => ({ id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot, o: p.open ? 1 : 0, c: p.items || null, h: p.hp, cr: p.crop || null, lb: p.label || null, u: p.uid });
+  const pieceSnap = p => ({ k: p.k, id: p.id, x: p.x, y: p.y, z: p.z, rot: p.rot, o: p.open ? 1 : 0, c: p.items || null, h: p.hp, cr: p.crop || null, lb: p.label || null, u: p.uid });
   const pieceByUid = u => builder.pieces.find(p => p.uid === u);
   const keyOf = p => JSON.stringify([Math.round(p.hp), p.crop || null, p.label || null]);
   // Chests travel as changes (+3 wood, −5 stone), not as whole contents: two friends using one chest never wipe each other's items.
@@ -297,8 +297,8 @@ export function createGame(ctx) {
       const keep = new Map((w.builds || []).map(b => [b.u, b]));
       for (const p of builder.pieces.slice()) if (!keep.has(p.uid)) NW.B.remove(p);
       for (const [u, b] of keep) {
-        const p = pieceByUid(u);
-        if (!p) { NW.B.add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { uid: u, open: !!b.o, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}) }); continue; }
+        let p = pieceByUid(u); if (p && (p.k !== (b.k || 1) || Math.abs(p.y - b.y) > .02)) { NW.B.remove(p); p = null; } // its storey was raised while we were away
+        if (!p) { NW.B.add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { uid: u, open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}) }); continue; }
         if (b.c || p.items) p.items = setItems(p.items || {}, b.c);
         p.hp = b.h ?? p.maxHp; p.crop = b.cr || null; p._stg = undefined; p.label = b.lb || undefined; if (!!p.open !== !!b.o) NW.B.setDoor(p, !!b.o);
       }
@@ -326,7 +326,7 @@ export function createGame(ctx) {
         case 'res': { const r = world.resources[m.id]; if (r?.alive) { world.hideRes(r); if (m.f && !D) treeFalls(r, new V3(m.f[0], 0, m.f[1])); } else if (r && NW.role === 'host') claimed.add(from + 'r' + m.id); removed.add(m.id); break; }
         case 'gnd': shapeGround(m.e, true); NW.needSolve = true; break;
         case 'bush': { const r = world.resources[m.id]; if (!r) break; if (!m.full && !r.full && NW.role === 'host') claimed.add(from + 'b' + m.id); world.setBush(r, m.full); if (!m.full) { r.regrow = 240; emptyBushes.add(r); } else emptyBushes.delete(r); break; }
-        case 'pc+': { const q = m.p; if (pieceByUid(q.u)) break; const ex = { uid: q.u, open: !!q.o }; if (q.c) ex.items = q.c; if (q.h != null) ex.hp = q.h; if (q.cr) ex.crop = q.cr; if (q.lb) ex.label = q.lb; const p = NW.B.add(q.id, q.x, q.y, q.z, q.rot, ex); prime(p); NW.needSolve = true; break; }
+        case 'pc+': { const q = m.p; if (pieceByUid(q.u)) break; const ex = { uid: q.u, open: !!q.o, k: +q.k || 1 }; if (q.c) ex.items = q.c; if (q.h != null) ex.hp = q.h; if (q.cr) ex.crop = q.cr; if (q.lb) ex.label = q.lb; const p = NW.B.add(q.id, q.x, q.y, q.z, q.rot, ex); prime(p); NW.needSolve = true; break; }
         case 'pc-': { for (const u of m.us) { const p = pieceByUid(u); if (p) NW.B.remove(p); } NW.needSolve = true; break; }
         case 'door': { const p = pieceByUid(m.u); if (p) { NW.B.setDoor(p, m.open); snd('door', p); } break; }
         case 'pcu': { const p = pieceByUid(m.u); if (!p) break; if (m.h != null) p.hp = m.h; p.crop = m.cr || null; p._stg = undefined; p.label = m.lb || undefined; p._nk = keyOf(p); NW.needTint = true; UI.markDirty(); break; }
@@ -1365,7 +1365,7 @@ export function createGame(ctx) {
     const def = st.blueprint ? PIECES.find(p => p.id === st.blueprint) : list[st.pieceIdx];
     if (lastPiece !== def.id) { lastPiece = def.id; st.rotSet = false; }
     plan = builder.plan(def.id, st.rotIdx, camera, P, !st.rotSet);
-    if (plan?.parts) def.cost = plan.cost; // a roof costs what it is made of
+    if (plan?.parts || plan?.moves) def.cost = plan.cost; // a roof costs what it is made of
     planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 40));
     builder.showGhost(plan, planOk.ok);
     const weak = !def.prefab && planOk.sup != null && planOk.sup < .35; // colours show only when strength is the problem
@@ -1379,6 +1379,7 @@ export function createGame(ctx) {
     if (left.some(p => Object.keys(p.items || {}).length)) { undo.push(u); return UI.toast('У скрині лежать речі: спершу забери їх'); }
     if (left.length) for (const p of left) builder.remove(p);
     if (left.length === u.ps.length) for (const k in u.cost) give(k, u.cost[k], true); // broken meanwhile: nothing to give back
+    if (u.back) { builder.applyMoves(builder.movesBack(u.back)); }
     if (u.was) shapeGround(u.was); // the ground goes back too
     builder.collapse(); builder.solve(); AU.sfx('place', { pitch: .7 }); UI.toast(`↩ Скасовано: ${u.n}`, 'dim');
   }
@@ -1389,12 +1390,17 @@ export function createGame(ctx) {
     take(def.cost); const was = shapeGround(plan.edits);
     if (was && P.pos.y < world.groundY(P.pos.x, P.pos.z)) P.pos.y = world.groundY(P.pos.x, P.pos.z);
     if (plan.tool) { undo.push({ ps: [], cost: {}, n: def.n, was }); if (undo.length > 30) undo.shift(); builder.solve(); AU.sfx('mine', { pitch: .6, vol: .6 }); burst(new V3(plan.x, plan.y + .3, plan.z), 0x6a4e30, 16, 4); return; }
+    if (plan.moves) {
+      const fl = builder.supportY(P.pos.x, P.pos.z, P.pos.y + .3, .2), high = plan.moves.some(([p, y]) => y !== p.y && Math.abs(p.top - fl) < .05), by = plan.moves.reduce((m, [p, y]) => Math.max(m, Math.abs(y - p.y)), 0) * (plan.up ? 1 : -1);
+      const back = builder.applyMoves(plan.moves); if (high) P.pos.y += by + .05; // whoever stands upstairs goes up with the floor
+      undo.push({ ps: [], cost: def.cost, n: def.n, back }); if (undo.length > 30) undo.shift(); builder.solve(); updateLights(); AU.sfx('place', { pitch: .6 }); UI.toast(plan.up ? '⬆ Поверх став вищим' : '⬇ Поверх знову звичайний', 'gold'); return;
+    }
     for (const p of plan.drop || []) builder.remove(p);
     const n0 = builder.pieces.length;
     if (def.prefab) { const pf = PREFABS[plan.id], odd = Math.round(plan.rot / (Math.PI / 2)) & 1, hx = (odd ? pf.l : pf.w) + 1, hz = (odd ? pf.w : pf.l) + 1; for (const r of world.query(plan.x, plan.z, Math.max(8, Math.hypot(hx, hz)), [])) { const dx = Math.abs(r.x - plan.x), dz = Math.abs(r.z - plan.z), d = Math.hypot(dx, dz); if (d < 7.5 || d < 8 && (RES[r.kind].deco || RES[r.kind].pickup) || dx < hx && dz < hz) { world.hideRes(r); removed.add(r.id); } } } // clear trees/rocks under the blueprint
     if (def.prefab) { for (const q of prefabParts(plan.id, plan.x, plan.y, plan.z, Math.round(plan.rot / (Math.PI / 2)) & 3, (x, z) => world.groundY(x, z))) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast(`${def.icon || '🏠'} ${def.n}: готово!`, 'gold'); st.blueprint = null; }
     else if (plan.parts) { for (const q of plan.parts) builder.add(q.id, q.x, q.y, q.z, q.rot); UI.toast('🏠 Дах готовий!', 'gold'); }
-    else builder.add(plan.id, plan.x, plan.y, plan.z, plan.rot);
+    else builder.add(plan.id, plan.x, plan.y, plan.z, plan.rot, plan.k ? { k: plan.k } : {});
     AU.sfx(plan.id === 'fire' || plan.id === 'torch' || plan.id === 'forge' ? 'fireup' : 'place', { pitch: def.mat === 'stone' ? .7 : 1 });
     const bk = 1 + (sk('build') - 1) / 100; for (const q of builder.pieces.slice(n0)) { q.maxHp = Math.round(q.maxHp * bk); q.hp = q.maxHp; }
     undo.push({ ps: builder.pieces.slice(n0), cost: def.cost, n: def.n, was }); if (undo.length > 30) undo.shift();
@@ -1583,7 +1589,7 @@ export function createGame(ctx) {
   // ---------- build menu groups ----------
   const HOUSE = ['floor', 'wall', 'door', 'window', 'autoroof', 'roof', 'stairs', 'pillar', 'beam', 'level']; // in the order a house is built; keys 1-9 and 0
   const houseOrd = p => { const i = HOUSE.indexOf(p.id); return i < 0 ? 99 : i; };
-  const RGROUP = { gable: 'Дім', ...Object.fromEntries(HOUSE.map(k => [k, 'Дім'])), spire: 'Декор', halfwall: 'Оборона', fence: 'Оборона', table: 'Декор', stool: 'Декор', garden: 'Декор' };
+  const RGROUP = { gable: 'Дім', raise: 'Дім', ...Object.fromEntries(HOUSE.map(k => [k, 'Дім'])), spire: 'Декор', halfwall: 'Оборона', fence: 'Оборона', table: 'Декор', stool: 'Декор', garden: 'Декор' };
   const rgroup = p => RGROUP[p.id] || (p.cat === 'Ремесло' ? 'Побут' : p.cat), GROUPS = ['Дім', 'Побут', 'Оборона', 'Декор', 'Камінь'];
   // ---------- radial build menu: groups on the inner ring, their pieces and ready houses on the outer one ----------
   const YARDS = new Set(['greathall', 'tower', 'barn', 'palisade', 'mill', 'church', 'fort', 'jarl', 'keep', 'castle']); // two groups, so no ring is crowded
@@ -1700,7 +1706,8 @@ export function createGame(ctx) {
     const wx = st.wx?.type || 'clear', WX = WEATHER[wx];
     const wtype = D ? null : WX.p;
     const wu = weather.uniforms;
-    wu.uAlpha.value = lerp(wu.uAlpha.value, wtype ? WX.a : 0, Math.min(1, dt * .5));
+    const roofed = !D && builder.sheltered(camera.position.x, camera.position.y - .6, camera.position.z); // no rain or snow falling through the room
+    wu.uAlpha.value = lerp(wu.uAlpha.value, wtype && !roofed ? WX.a : 0, Math.min(1, dt * (roofed ? 8 : .5)));
     if (wtype === 'rain') { wu.uSpeed.value = wx === 'storm' ? 30 : 22; wu.uSize.value = 5; wu.uStreak.value = 1; wu.uColor.value.setRGB(.7, .75, .85); }
     if (wtype === 'snow') { wu.uSpeed.value = wx === 'blizzard' ? 7 : 2.5; wu.uSize.value = wx === 'blizzard' ? 3 : 2.2; wu.uStreak.value = 0; wu.uColor.value.setRGB(1, 1, 1); }
     if (wtype === 'ash') { wu.uSpeed.value = 1.4; wu.uSize.value = 1.8; wu.uStreak.value = 0; wu.uColor.value.setRGB(1, .5, .2).multiplyScalar(2); }
@@ -2331,11 +2338,15 @@ export function createGame(ctx) {
   const damagedNear = () => builder.pieces.filter(p => p.hp < p.maxHp && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 60);
   const repairPrice = list => Math.max(3, Math.ceil(list.reduce((a, p) => a + Math.min(200, p.maxHp - p.hp), 0) / 70));
   const talentsSpent = () => Object.values(st.talents).reduce((a, b) => a + b, 0);
+  function goodsLeft() { // every player has a shelf of their own
+    const S = st.flags.stock ||= { at: Date.now(), sold: {} }, now = Date.now(); if (now - S.at >= RESTOCK || S.at > now) { S.at = now; S.sold = {}; } return S;
+  }
   function shopTabs() {
+    const shelf = goodsLeft(), wait = Math.max(1, Math.ceil((shelf.at + RESTOCK - Date.now()) / 60000));
     const dmgd = D ? [] : damagedNear(), rd = raid ? (raid.first ? raid.tier : 0) : raidG?.left > 0 ? raidG.tier : 0;
     const respec = 30 + 5 * talentsSpent();
     return [
-      { k: 'goods', n: '🧺 Товари', cards: GOODS.map(([id, q, price, need]) => ({ id, item: id, n: `${ITEMS[id].n} ×${q}`, price, d: '', lock: st.bosses.size < need ? `🔒 босів переможено: ${st.bosses.size}/${need}` : '' })) },
+      { k: 'goods', n: '🧺 Товари', hint: `Кожен товар можна купити ${STOCK} разів. Новий завіз за ${wait} хв.`, cards: GOODS.map(([id, q, price, need]) => { const left = STOCK - (shelf.sold[id] || 0); return { id, item: id, n: `${ITEMS[id].n} ×${q}`, price, d: '', left: `${left}/${STOCK}`, lock: st.bosses.size < need ? `🔒 босів переможено: ${st.bosses.size}/${need}` : left <= 0 ? `Розкуплено · ще ${wait} хв` : '' }; }) },
       { k: 'train', n: '💪 Вишкіл', hint: 'Назавжди. Не залежить від талантів і не робить ворогів сильнішими.', cards: Object.entries(TRAIN).map(([id, t]) => { const L = trainL(id); return { id, i: t.i, n: t.n, d: `${t.d} за крок`, pips: [L, TRAIN_COST.length], price: TRAIN_COST[L], lock: L >= TRAIN_COST.length ? '✔ Найвищий рівень' : '' }; }) },
       { k: 'bless', n: '✨ Благословення', hint: 'Діє 10 хвилин гри. Можна взяти кілька одразу, а повторна купівля знову дає повні 10 хвилин.', cards: Object.entries(BLESS).map(([id, b]) => ({ id, i: b.i, n: b.n, d: b.d + (blessed(id) ? ` · ще ${Math.ceil(st.flags.bless[id] / 60)} хв` : ''), price: b.price, on: blessed(id) })) },
       { k: 'help', n: '🛠️ Послуги', cards: [
@@ -2351,7 +2362,7 @@ export function createGame(ctx) {
     if (coins() < c.price) return UI.toast('Бракує монет 🪙');
     if (tab === 'goods') {
       if (id === 'rumor' && !addRumor(true)) return UI.toast('Торговець не знає нових чуток');
-      st.inv.coin -= c.price;
+      st.inv.coin -= c.price; const sold = goodsLeft().sold; sold[id] = (sold[id] || 0) + 1;
       if (id === 'treasure_map') useTreasureMap(); else if (id !== 'rumor') { const q = GOODS.find(o => o[0] === id)[1]; give(id, q, true); UI.toast(`+${q} ${ITEMS[id].i} ${ITEMS[id].n}`); } // quiet: bought things do not count for the daily tasks
     } else st.inv.coin -= c.price;
     if (tab === 'train') { (st.flags.train ||= {})[id] = trainL(id) + 1; UI.toast(`${TRAIN[id].i} ${TRAIN[id].n}: рівень ${trainL(id)}`, 'gold'); AU.sfx('craft'); }

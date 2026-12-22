@@ -482,7 +482,7 @@ let shopTab = 'goods';
 export function renderTrade() {
   if (!TR) return;
   const coins = TR.coins(), tabs = TR.tabs(), t = tabs.find(x => x.k === shopTab) || tabs[0], inner = $('#trade .inner'), top = inner.scrollTop;
-  const card = c => { const ok = !c.lock && coins >= c.price; return `<div class="bp${ok ? ' can' : ''}${c.lock ? ' locked' : ''}" ${ok ? `data-buy="${c.id}"` : ''}><div class="bpi">${c.item ? icon(c.item, 40) : c.i}</div><b>${c.n}</b>${c.pips ? pips(...c.pips) : ''}<div class="bpd">${c.item ? (ITEM_INFO[c.item] || ['', ''])[1] : c.d}</div><div class="bpc2">${c.lock || `<span class="chip ${ok ? 'got' : 'nope'}">${icon('coin', 16)} ${c.price}</span>`}</div></div>`; };
+  const card = c => { const ok = !c.lock && coins >= c.price; return `<div class="bp${ok ? ' can' : ''}${c.lock ? ' locked' : ''}" ${ok ? `data-buy="${c.id}"` : ''}><div class="bpi">${c.item ? icon(c.item, 40) : c.i}</div><b>${c.n}</b>${c.left ? `<small class="cleft">Лишилось ${c.left}</small>` : ''}${c.pips ? pips(...c.pips) : ''}<div class="bpd">${c.item ? (ITEM_INFO[c.item] || ['', ''])[1] : c.d}</div><div class="bpc2">${c.lock || `<span class="chip ${ok ? 'got' : 'nope'}">${icon('coin', 16)} ${c.price}</span>`}</div></div>`; };
   inner.innerHTML = `<button class="close">✕</button><h2>${TR.title}</h2><div class="hint">У тебе: ${icon('coin', 18)} <b>${coins}</b>. Монети дають вороги, скрині, набіги, сага й завдання дня.</div>
     <div class="btabs">${tabs.map(x => `<button data-st="${x.k}" class="${x === t ? 'sel' : ''}">${x.n}</button>`).join('')}</div>${t.hint ? `<div class="hint">${t.hint}</div>` : ''}<div class="bpgrid">${t.cards.map(card).join('')}</div>`;
   inner.scrollTop = top;
