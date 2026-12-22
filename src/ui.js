@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { RUNES, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon } from './icons.js';
 
@@ -321,7 +321,7 @@ function itemInfo(k) {
   return `<div class="iihead">${icon(k, 34)}<b>${ITEMS[k].n}</b></div>${f ? `<div>🍽️ +${f.hp} ❤ здоров'я, +${f.st} ⚡ витривалості, ${Math.round(f.dur / 60)} хв</div>` : ''}${inf ? `<div><span class="dim">Де взяти:</span> ${inf[0]}</div><div><span class="dim">Для чого:</span> ${inf[1]}</div>` : ''}`;
 }
 // item groups for the inventory grid
-const ITEM_GROUP = k => FOODS[k] || ITEMS[k].use || /seeds$/.test(k) ? 'food' : /^t\d$/.test(k) || ['tusk', 'gland', 'slime', 'iceheart', 'totem', 'treasure_map'].includes(k) ? 'boss' : ['coin', 'bomb', 'arrow_poison', 'arrow_frost', 'arrow', 'raft', 'drakkar'].includes(k) ? 'misc' : 'res';
+const ITEM_GROUP = k => FOODS[k] || ITEMS[k].use || /seeds$/.test(k) ? 'food' : /^t\d$/.test(k) || ['tusk', 'gland', 'slime', 'iceheart', 'totem', 'treasure_map'].includes(k) ? 'boss' : ['coin', 'bomb', 'arrow_poison', 'arrow_frost', 'arrow_fire', 'arrow', 'raft', 'drakkar'].includes(k) ? 'misc' : 'res';
 const GROUP_N = { res: 'Ресурси', food: 'Їжа, зілля й насіння', boss: 'Трофеї та підношення', misc: 'Різне' };
 const pips = (n, of) => `<span class="pips">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 let tipHtml = () => '';
@@ -348,7 +348,7 @@ export function renderInv(force) {
   tipHtml = (kind, id) => {
     if (kind === 'item') return itemInfo(id); const e = EQUIP[id], m = main(id), on = st.equip[e.slot] === id, row = (n, v) => `<div class="tr"><span>${n}</span><b>${v}</b></div>`;
     let h = `<div class="iihead"><span style="font-size:26px">${e.i}</span><b>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</b></div>`;
-    if (e.dmg != null && !e.fishing) { const q = G.strike(id); h += row(e.ranged ? 'Постріл із повним натягом' : 'Звичайний удар', q.hit) + (q.heavy ? row('Важкий удар (R)', q.heavy) : '') + row('Шкода за секунду', q.dps) + (q.reach ? row('Дальність', q.reach + ' м') : '') + (e.ranged ? '' : `<div class="dim">${wtype(e).d}</div>`); } else if (m) h += row(e.block ? 'Блокує шкоди' : 'Менше шкоди', m.v + '%');
+    if (e.dmg != null && !e.fishing) { const q = G.strike(id); h += row(e.ranged ? 'Постріл із повним натягом' : 'Звичайний удар', q.hit) + (q.heavy ? row('Важкий удар (R)', q.heavy) : '') + row('Шкода за секунду', q.dps) + (q.reach ? row('Дальність', q.reach + ' м') : '') + row('Вид шкоди', DTYPE[dtypeOf(e)].i + ' ' + DTYPE[dtypeOf(e)].n) + (e.ranged ? '' : `<div class="dim">${wtype(e).d}</div>`); } else if (m) h += row(e.block ? 'Блокує шкоди' : 'Менше шкоди', m.v + '%');
     const fx = RUNES[e.fx || G.runeOf(id)]?.d; if (fx) h += row('Ефект', fx); if (extra(id) && (e.mine || e.chop > 1 || e.cold || e.light)) h += `<div>${extra(id)}</div>`;
     return h + (st.owned.has(id) ? `<div class="dim">${on ? 'Зараз використовується' : 'Клацни, щоб узяти'}</div>` : '');
   };

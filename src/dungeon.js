@@ -3,27 +3,25 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './noise.js';
 import { detail } from './detail.js';
-import { RUNES, runeable, gearKey } from './config.js';
-import { RARE } from './shop.js';
+import { RUNES } from './config.js';
 
 // ---------- loot ----------
 // Few things, but each worth the walk: coins and one to three prizes, never plain wood, stone or berries.
 // q: 0 = a small chest, 1 = ruins, 2 = a big or rich chest, 3 = a legendary one.
 const PRIZES = { // [item, from, to, weight]
-  1: [['potion_heal', 1, 2, 3], ['bomb', 2, 3, 3], ['tusk', 1, 2, 3], ['treasure_map', 1, 1, 2], ['copper', 4, 6, 2], ['mead', 2, 2, 1]],
-  2: [['potion_heal', 2, 2, 3], ['arrow_poison', 12, 18, 3], ['bomb', 3, 4, 2], ['gland', 1, 2, 3], ['web_ragout', 1, 2, 2], ['treasure_map', 1, 1, 2], ['iron', 3, 5, 1]],
-  3: [['potion_anti', 1, 2, 3], ['potion_heal', 2, 3, 3], ['bomb', 4, 6, 3], ['slime', 1, 2, 3], ['bog_soup', 1, 2, 2], ['treasure_map', 1, 1, 2], ['silver', 2, 4, 1]],
-  4: [['arrow_frost', 15, 22, 3], ['potion_warm', 1, 2, 2], ['potion_heal', 2, 3, 3], ['crystal', 2, 3, 3], ['iceheart', 1, 1, 3], ['peak_roast', 1, 2, 2], ['obsidian', 2, 3, 1]],
-  5: [['totem', 1, 1, 3], ['obsidian', 3, 5, 3], ['ash_feast', 1, 2, 3], ['potion_heal', 3, 4, 3], ['arrow_frost', 20, 30, 2], ['iceheart', 1, 2, 2]],
+  1: [['potion_heal', 1, 2, 3], ['bomb', 2, 3, 3], ['tusk', 1, 2, 3], ['treasure_map', 1, 1, 2], ['leather', 3, 5, 2], ['mead', 2, 2, 1]],
+  2: [['potion_heal', 2, 2, 3], ['arrow_poison', 12, 18, 3], ['bomb', 3, 4, 2], ['gland', 1, 2, 3], ['web_ragout', 1, 2, 2], ['treasure_map', 1, 1, 2], ['copper', 4, 6, 2]],
+  3: [['potion_anti', 1, 2, 3], ['potion_heal', 2, 3, 3], ['bomb', 4, 6, 3], ['slime', 1, 2, 3], ['bog_soup', 1, 2, 2], ['treasure_map', 1, 1, 2], ['iron', 3, 5, 2]],
+  4: [['arrow_frost', 15, 22, 3], ['potion_warm', 1, 2, 2], ['potion_heal', 2, 3, 3], ['crystal', 2, 3, 3], ['iceheart', 1, 1, 3], ['peak_roast', 1, 2, 2], ['silver', 3, 4, 2]],
+  5: [['totem', 1, 1, 3], ['obsidian', 2, 4, 3], ['ash_feast', 1, 2, 3], ['potion_heal', 3, 4, 3], ['arrow_frost', 20, 30, 2], ['iceheart', 1, 2, 2]],
 };
-const GEAR_CH = [.12, .35, .8, 1];
-export function rollLoot(tier, rng, quality = 0) {
-  const T = Math.max(1, Math.min(5, tier)), Q = quality === true ? 2 : +quality || 0, out = {}, int = (a, b) => a + Math.floor(rng() * (b - a + 1)), of = a => a[Math.floor(rng() * a.length)];
+const RUNE_CH = [.03, .12, .4, 1];
+// `cap`: the highest tier the heroes have earned (main bosses beaten + 1). A rich land gives nothing above it.
+// Finished weapons and armour are never found: they are forged. A chest gives what they are made of.
+export function rollLoot(tier, rng, quality = 0, cap = 5) {
+  const T = Math.max(1, Math.min(5, tier, cap)), Q = quality === true ? 2 : +quality || 0, out = {}, int = (a, b) => a + Math.floor(rng() * (b - a + 1)), of = a => a[Math.floor(rng() * a.length)];
   out.coin = Math.round(int(5, 9) * (1 + .8 * (T - 1)) * [1, 1.7, 3, 6][Q]);
-  if (rng() < GEAR_CH[Q]) { // gear of this land, better and more often with a rune in the better chests
-    const id = of(RARE[T - 1].ids), L = [int(0, 1), int(0, 1), int(1, 2), int(2, 3)][Q], fxs = Object.keys(RUNES).filter(k => RUNES[k].need < T);
-    out[gearKey(id, L, runeable(id) && rng() < [.15, .3, .6, 1][Q] ? of(fxs) : null)] = 1;
-  }
+  if (rng() < RUNE_CH[Q]) out['rune_' + of(Object.keys(RUNES).filter(k => RUNES[k].need < T))] = 1;
   const pool = PRIZES[T].slice(); for (let n = [1, 1, 2, 3][Q]; n > 0; n--) {
     let r = rng() * pool.reduce((a, p) => a + p[3], 0), k = 0; while (k < pool.length - 1 && (r -= pool[k][3]) > 0) k++;
     const [id, a, b] = pool.splice(k, 1)[0]; out[id] = int(a, b);

@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { RAGE, TUNE, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, TRICK_TIP, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -154,7 +154,7 @@ export function createGame(ctx) {
     if (st.equip.weapon === 'fists' && def.slot === 'weapon') st.equip.weapon = hotbar()[0] || 'fists';
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
   }
-  const LOCAL = { local: true, get pos() { return P.pos; }, get vel() { return P.vel; }, get blocking() { return P.blocking; }, get dead() { return st.dead; } };
+  const LOCAL = { local: true, get pos() { return P.pos; }, get vel() { return P.vel; }, get blocking() { return P.blocking; }, get dead() { return st.dead; }, get roll() { return P.rollT > 0; } };
   function targets() { if (NW.role !== 'host') return [LOCAL]; const sp = mySpace(); return [LOCAL, ...NW.players().filter(r => r.space === sp)]; }
   function pickTarget(e) {
     if (e.tame || e.trader || NW.role !== 'host') return LOCAL;
@@ -171,7 +171,7 @@ export function createGame(ctx) {
   const replicas = new Map();
   function makeReplica(type, x, z, stars, size) {
     const bdef = ALL_BOSSES.find(b => b.id === type);
-    if (bdef) { const g = makeCreature(bdef, bdef.size, { boss: true, crown: bdef.crown }); g.position.set(x, gY(x, z), z); scene.add(g); const e = { type, def: bdef, bossDef: bdef, g, size: bdef.size, hp: bdef.hp, maxHp: bdef.hp, stars: 0, remote: true, trail: [], stun: 0, kb: new V3(), flash: 0, hitT: 0, atk: null }; enemies.push(e); return e; }
+    if (bdef) { const g = makeCreature(bdef, bdef.size, { boss: true, crown: bdef.crown }); g.position.set(x, gY(x, z), z); scene.add(g); const e = { type, def: bdef, bossDef: bdef, g, size: bdef.size, hp: bdef.hp, maxHp: bdef.hp, stars: 0, remote: true, trail: [], stun: 0, kb: new V3(), flash: 0, hitT: 0, atk: null }; enemies.push(e); UI.guide(TRICK_TIP[TRICK[bdef.id]]); return e; }
     if (!ENEMIES[type]) return null;
     const e = spawnEnemy(type, x, z, { stars, size: size / (1 + stars * .1), replica: true }); e.remote = true; e.aggro = false; return e;
   }
@@ -183,18 +183,18 @@ export function createGame(ctx) {
       let e = replicas.get(nid);
       if (!e) { e = makeReplica(type, x, z, stars, size); if (!e) continue; e.nid = nid; replicas.set(nid, e); e.g.position.set(x, y, z); e.g.rotation.y = ry; e.track = new Track(150); }
       e.track.push(m.ts, x, y, z, ry); e.stun = fl & 8 ? .5 : 0; e.hp = hpf * e.maxHp; e.ratk = atk; e.rclip = CLIPS[clip]; e.rsp = spd;
-      e.aggro = !!(fl & 1); e.tame = !!(fl & 2); e.trader = !!(fl & 4); e.mini = fl & 16 ? 1 : 0; e.stairsGuard = !!(fl & 32); e.guardian = !!(fl & 64); e.ruinGuard = !!(fl & 128); e.hitT = e.aggro ? 1 : 0;
+      e.aggro = !!(fl & 1); e.tame = !!(fl & 2); e.trader = !!(fl & 4); e.mini = fl & 16 ? 1 : 0; e.stairsGuard = !!(fl & 32); e.guardian = !!(fl & 64); e.ruinGuard = !!(fl & 128); e.shell = fl & 256 ? 1 : 0; e.hot = fl & 512 ? 1 : 0; e.hitT = e.aggro ? 1 : 0;
       if (name && e.def.n !== name) e.def = { ...e.def, n: name }; if (pet) e.petName = pet;
     }
     for (const nid of [...replicas.keys()]) if (!seen.has(nid)) dropReplica(nid, false);
   }
   function replicaStep(e, dt) {
     const p = e.g.position; e.track?.sample(p, e.g);
-    e.flash -= dt; for (const m of e.g.userData.mats || []) if (m.emissive) m.emissive.setHex(e.flash > 0 ? 0x662222 : 0);
+    e.flash -= dt; for (const m of e.g.userData.mats || []) if (m.emissive) m.emissive.setHex(glowOf(e));
     const ra = e.ratk || 0; e.vatk = ra > 0 ? Math.abs(ra - (e.vatk || 0)) < .9 ? (e.vatk || 0) + (ra - (e.vatk || 0)) * Math.min(1, dt * 16) : ra : 0; // ten updates a second, smoothed
     e.g.userData.stun = e.stun > 0; animateCreature(e.g, dt, e.rsp || 0, e.vatk, clock, e.rclip); pose(e, dt);
     if (e.def.shape === 'serpent') { e.trail.unshift(p.clone()); if (e.trail.length > 70) e.trail.pop(); updateSerpentTrail(e.g, e.trail); }
-    if (e.bossDef) UI.bossBar(e.def.n, e.hp / e.maxHp);
+    if (e.bossDef) UI.bossBar(e.def.n + ' ' + weakOf(e) + bossState(e), e.hp / e.maxHp);
   }
   // ---- friends' pets: every guest runs their own pets and shows them to everybody (the host's pets travel with the enemies) ----
   const petGhosts = new Map();
@@ -366,7 +366,7 @@ export function createGame(ctx) {
         case 'loot': { giveLoot(m.items); heroXp(m.xp); skillXp('combat', 2); dailyEvent('crowd', m.kill, 1); if (m.el) dailyEvent('elite', m.kill, 1); st.stats.kills++; break; }
         case 'bossdown': { const def = ALL_BOSSES.find(b => b.id === m.id); if (def) bossDefeated({ heat: +m.h || 0, bossDef: def, g: { position: new V3(m.x, 0, m.z) } }); break; }
         // guest -> host
-        case 'hit': { const e = enemies.find(x => x.nid === m.nid); if (e && !e.tame && !e.trader) damageEnemy(e, m.dmg, { x: m.x, z: m.z }, { player: m.player, heavy: m.heavy, poise: m.ps, kb: m.kb, by: from }); break; }
+        case 'hit': { const e = enemies.find(x => x.nid === m.nid); if (e && !e.tame && !e.trader) damageEnemy(e, m.dmg, { x: m.x, z: m.z }, { player: m.player, heavy: m.heavy, poise: m.ps, kb: m.kb, big: m.big, ty: Object.hasOwn(DTYPE, m.ty) ? m.ty : null, fx: Object.hasOwn(DTYPE, m.fx) ? m.fx : null, by: from }); break; }
         case 'fx': { const e = enemies.find(x => x.nid === m.nid); if (e) applyFx(e, { fx: m.fx }, m.dmg); break; }
         case 'sleep': if (raidSoon()) tell('raidsoon'); else skipNight(); break;
         case 'raidoff': if (NW.role === 'host') { const c = clamp(Math.round(+m.c) || 0, 0, 200); if (!raidOff()) NW.to(from, { t: 'gift', items: { coin: c }, why: 'raid' }); } break;
@@ -416,7 +416,7 @@ export function createGame(ctx) {
         const l = [];
         for (const e of enemies) {
           const p = e.g.position; if (!near.some(r => Math.hypot(r.pos.x - p.x, r.pos.z - p.z) < 140)) continue;
-          l.push([e.nid, e.bossDef ? e.bossDef.id : e.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), e.stars || 0, +(e.netAtk || 0).toFixed(2), +(e.netSp || 0).toFixed(1), (e.aggro ? 1 : 0) | (e.tame ? 2 : 0) | (e.trader ? 4 : 0) | (e.stun > 0 ? 8 : 0) | (e.mini ? 16 : 0) | (e.stairsGuard ? 32 : 0) | (e.guardian ? 64 : 0) | (e.ruinGuard ? 128 : 0), +e.size.toFixed(2), e.def.n, e.tame ? e.petName : 0, Math.max(0, CLIPS.indexOf(e.clip))]);
+          l.push([e.nid, e.bossDef ? e.bossDef.id : e.type, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +e.g.rotation.y.toFixed(2), +(Math.max(0, e.hp) / e.maxHp).toFixed(3), e.stars || 0, +(e.netAtk || 0).toFixed(2), +(e.netSp || 0).toFixed(1), (e.aggro ? 1 : 0) | (e.tame ? 2 : 0) | (e.trader ? 4 : 0) | (e.stun > 0 ? 8 : 0) | (e.mini ? 16 : 0) | (e.stairsGuard ? 32 : 0) | (e.guardian ? 64 : 0) | (e.ruinGuard ? 128 : 0) | (e.shell > 0 ? 256 : 0) | (e.hot > 0 ? 512 : 0), +e.size.toFixed(2), e.def.n, e.tame ? e.petName : 0, Math.max(0, CLIPS.indexOf(e.clip))]);
         }
         NW.guests({ t: 'en', ts: Math.round(performance.now()), sp, l });
       }
@@ -664,22 +664,11 @@ export function createGame(ctx) {
   function threat(x, z) {
     return .07 * (BIOMES[world.biomeAt(x, z)].tier - 1) + .4 * clamp((Math.hypot(x, z) - 150) / 550, 0, 1);
   }
-  // How well equipped a fighter is, on the same 0..5 scale as the biome tiers: best weapon, best armour, hero level.
-  const steps = (v, pts) => { let i = 0; while (i < pts.length - 1 && v > pts[i + 1][0]) i++; const [a, x] = pts[i], [b, y] = pts[i + 1] || pts[i]; return b > a ? x + (y - x) * clamp((v - a) / (b - a), 0, 1) : x; };
-  const gearPower = (ids, upg = {}, lvl = null) => {
-    let w = 0, ar = 0; for (const id of ids) { const q = EQUIP[id]; if (!q) continue; const L = upg[id] || 0; if (q.dmg) w = Math.max(w, q.dmg * (1 + .18 * L)); if (q.slot === 'armor') ar = Math.max(ar, q.armor + .04 * L); }
-    const wT = steps(w, [[6, 0], [11, .6], [22, 2], [34, 3], [48, 4], [66, 5]]), aT = steps(ar, [[0, 0], [.12, 1], [.22, 2], [.34, 3], [.45, 4], [.56, 5]]);
-    return lvl == null ? .62 * wT + .38 * aT : .5 * wT + .3 * aT + .2 * Math.min(5, lvl / 8);
-  };
-  function heroPower() { // everything owned counts, so taking armour off does not weaken the foes; in co-op it is the group's average
-    const all = [gearPower(st.owned, st.upg, st.hero.lvl)]; if (NW.role === 'host') for (const r of NW.players()) all.push(gearPower(Object.values(r.eq || {})));
-    return all.reduce((a, b) => a + b, 0) / all.length;
-  }
-  // Extra strength of hostile foes. Gentle lands (tiers 1-2) follow the heroes a little, so they stay fun later on.
-  // Harsh lands (3-5) are set by the biome; the heroes add only a small part, so neither side runs away. Never above +95% HP / +43% damage.
+  // How much stronger ordinary foes are than their base: [health, damage]. Fixed by the land, the distance and how far the heroes have come (each main boss beyond
+  // the land's own wakes it a little more), never by what they wear: better gear always helps.
   function foeStrength(x, z, tier) {
-    const T = tier || BIOMES[world.biomeAt(x, z)].tier, over = Math.max(0, heroPower() - T);
-    return Math.min(.95, threat(x, z) + (T <= 2 ? Math.min(.45, .14 * over) : .04 * (T - 1) + Math.min(.25, .08 * over)));
+    const T = tier || BIOMES[world.biomeAt(x, z)].tier, place = (D ? 0 : threat(x, z)) + .04 * (T - 1), woken = .15 * Math.max(0, mainBosses() + 1 - T), tough = T > 1 ? [1.45, 1.15] : [1.1, 1];
+    return [tough[0] * (1 + place + woken), tough[1] * (1 + (place + woken) * .45)];
   }
   function spawnEnemy(type, x, z, o = {}) {
     const def = ENEMIES[type];
@@ -688,11 +677,11 @@ export function createGame(ctx) {
     const g = makeCreature(def, size);
     g.position.set(x, gY(x, z), z); g.rotation.y = Math.random() * 6.28; scene.add(g);
     // Barrows have their own tier and floor scaling.
-    const hostileK = def.beh === 'hostile' && !o.dungeon ? 1 + foeStrength(x, z, o.tier) : 1;
+    const [fH, fD] = def.beh !== 'passive' && !o.replica ? foeStrength(x, z, o.dungeon ? D?.site.tier : o.tier) : [1, 1];
     const partyK = NW.role === 'host' && def.beh !== 'passive' ? 1 + .35 * (targets().length - 1) : 1;  // co-op: +35% HP per extra player
     const [tH, tD] = !o.hpK && !o.dmgK && !o.raid && TUNE[type] || [1, 1];
-    const hm = tH * diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * hostileK * partyK;
-    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, tune: tH, dmg: def.dmg * tD * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * (1 + (hostileK - 1) * .45), stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.6, 1.6), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
+    const hm = tH * diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * fH * partyK;
+    const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, tune: tH * fH, dmg: def.dmg * tD * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * fD, stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.25, .9), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
     if (stars > 0 && !o.dungeon && !o.replica && def.beh === 'hostile' && Math.random() < .6) {
       e.affix = pick(['swift', 'tough', 'vampire', 'burning']);
       if (e.affix === 'tough') { e.hp *= 1.6; e.maxHp *= 1.6; } if (e.affix === 'burning') e.dmg *= 1.35;
@@ -705,6 +694,7 @@ export function createGame(ctx) {
   const dying = []; let hitStop = 0;
   function killEnemy(e) {
     const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1);
+    if (e.minion && boss && TRICK[boss.def.id] === 'brood' && !brood(boss)) stagger(boss, 2.4, '💫 Лишився сам! Бий!');
     if (e.ruinGuard && !enemies.some(x => x.ruinGuard && x.ruinId === e.ruinId)) {
       st.flags.ruinGuards ||= {}; st.flags.ruinGuards[e.ruinId] = true;
       UI.banner('✔ Скарб звільнено', 'Охорону руїн переможено', '#7fe08a');
@@ -721,7 +711,7 @@ export function createGame(ctx) {
     if (e.mini) minibossLoot(e);
     if (e.champion) championDown(e);
     if (e.guardian && D) guardianDown();
-    if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(rollLoot(D.site.tier, Math.random, true)); }
+    if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(rollLoot(D.site.tier, Math.random, true, earned())); }
     if (Math.random() < .55) give('coin', Math.ceil(rand(1, 3) * BIOMES[Math.min(4, P.biome)].tier * (e.stars + 1) * (blessed('gold') ? 2 : 1)));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) give(it, Math.round(rand(a, b + .99) - .49) * mult * (lucky() ? 2 : 1));
@@ -729,12 +719,23 @@ export function createGame(ctx) {
     if (e.def.split && !e.small) for (let k = 0; k < 2; k++) { const s = spawnEnemy(e.type, e.g.position.x + rand(-1, 1), e.g.position.z + rand(-1, 1), { stars: 0, size: .6, small: true, hpK: .35 }); s.aggro = true; }
     if (e.raid && raid && !e.champion) { raid.left--; if (raid.left <= 0 && raid.waves <= 0) raidWon(); }
   }
+  // ---------- kinds of damage: what suits this foe and what does not ----------
+  const resOf = (e, ty) => (RESIST[e.bossDef ? e.bossDef.id : e.type] || {})[ty] ?? 1;
+  const weakOf = e => Object.entries(RESIST[e.bossDef ? e.bossDef.id : e.type] || {}).filter(([, k]) => k >= 1.5).map(([t]) => DTYPE[t].i).join('');
+  const soaked = e => !D && (WEATHER[st.wx?.type || 'clear'].p === 'rain' || gY(e.g.position.x, e.g.position.z) < WATER + .25); // rain or water: fire is weaker, frost stronger
+  function typeMul(e, o) { // o.ty: kind of the weapon, o.fx: element on it. Says it aloud now and then, so the player learns
+    let k = o.ty ? resOf(e, o.ty) : 1; const el = o.fx ? resOf(e, o.fx) : 1, now = performance.now(), weak = weakOf(e), say = (t, c) => { if (now > (e.tyT || 0)) { e.tyT = now + 1600; UI.floatText(e.g.position.clone().add(new V3(0, e.size * 2 + 1.1, 0)), t, c); } };
+    if (k < 1 && !st.tips.has('types')) { st.tips.add('types'); UI.guide('Не всяка зброя годиться для кожного ворога. Біля його імені видно, чого він боїться: 🔨 булава, 🗡️ меч чи сокира, 🔱 спис і стріли, 🔥❄️ руни й особливі стріли.'); }
+    if (k <= .25) say(`Ледь дряпає!${weak ? ' Спробуй ' + weak : ''}`, '#9fb4c8'); else if (o.fx && el === 0) say(`${DTYPE[o.fx].i} не діє`, '#9fb4c8'); else if (k < 1) say(`Опір${weak ? ' · слабкість ' + weak : ''}`, '#9fb4c8'); else if (k >= 1.5 || el >= 1.5) say(`${DTYPE[k >= 1.5 ? o.ty : o.fx].i} Слабке місце!`, '#ffd27a');
+    return k + (o.fx && el >= 1.5 ? .2 : 0); // the right element adds to the blow at once, besides its burning or slowing
+  }
   // o.player: hit by the player's melee; o.heavy: charged attack (breaks guards, staggers harder)
   function damageEnemy(e, dmg, from, o = {}) {
     if (e.remote) { // co-op guest: the host owns this foe
-      NW.host({ t: 'hit', nid: e.nid, dmg, heavy: !!o.heavy, player: !!o.player, ps: o.poise, kb: o.kb, fx: o.fx || null, x: from.x, z: from.z });
+      const seen = dmg * typeMul(e, o);
+      NW.host({ t: 'hit', nid: e.nid, dmg, heavy: !!o.heavy, player: !!o.player, ps: o.poise, kb: o.kb, big: !!o.big, ty: o.ty || null, fx: o.fx || null, x: from.x, z: from.z });
       e.flash = .14; recoil(e, from, o.heavy); snd('hit', e.g.position, { pitch: 1.2 / Math.sqrt(e.size) }); burst(e.g.position.clone().add(new V3(0, e.size * .8, 0)), e.def.c2 ?? e.def.c1, 6, 4);
-      UI.floatText(e.g.position.clone().add(new V3(0, e.size * 1.8 + .5, 0)), Math.round(dmg), '#ffe08a'); return;
+      UI.floatText(e.g.position.clone().add(new V3(0, e.size * 1.8 + .5, 0)), Math.round(seen), '#ffe08a'); return;
     }
     if (o.player || o.by || o.mine) (e.hitBy ||= new Set()).add(o.by || 'me');
     const ep = e.g.position, tag = (t, c) => UI.floatText(ep.clone().add(new V3(0, e.size * 2.2 + .8, 0)), t, c);
@@ -748,6 +749,9 @@ export function createGame(ctx) {
         }
       }
     }
+    if (o.ty || o.fx) dmg *= typeMul(e, o);
+    if (e.slowT > 0 && (o.heavy || o.ty === 'blunt') && !(e.shatT > performance.now())) { dmg *= 1.35; e.slowT = 0; e.shatT = performance.now() + 4000; tag('❄💥 Розкол ×1.35', '#bfefff'); burst(ep.clone().add(new V3(0, e.size, 0)), 0xbfefff, 14, 6, .7, true); } // frozen things break: one freezes, the other smashes
+    if (o.player && e.aggro && e.stun <= 0) { const bx = ep.x - from.x, bz = ep.z - from.z, bl = Math.hypot(bx, bz) || 1; if ((Math.sin(e.g.rotation.y) * bx + Math.cos(e.g.rotation.y) * bz) / bl > .55) { dmg *= 1.3; if (!(e.backT > performance.now())) { e.backT = performance.now() + 1500; tag('🗡 У спину ×1.3', '#ffd27a'); } } }
     if (o.player && e.stun > 0 && !o.noCrit) { dmg *= 1.5; tag('✦ Крит ×1.5', '#ffe08a'); }
     // poise: enough damage in a short time staggers the foe
     if (o.player || o.pet) {
@@ -756,11 +760,12 @@ export function createGame(ctx) {
       const th = e.maxHp * (e.bossDef ? .16 : .38);
       if (e.poise > th && e.stun <= 0) { e.poise = 0; e.stun = e.bossDef ? .9 : 1.4; e.atk = null; tag('😵 Оглушено!', '#ffd27a'); }
     }
+    if (e.bossDef) dmg = bossHurt(e, dmg, o);
     e.hp -= dmg; e.flash = .14; recoil(e, from, o.heavy); e.aggro = true; e.hitT = 4; snd('hit', e.g.position, { pitch: 1.2 / Math.sqrt(e.size) });
     const d = new V3(e.g.position.x - from.x, 0, e.g.position.z - from.z).normalize();
     if (!e.bossDef) e.kb.addScaledVector(d, Math.max(2, 8 - e.size * 2) * (o.heavy ? 2 : 1) * (o.kb || 1));
     burst(e.g.position.clone().add(new V3(0, e.size * .8, 0)), e.def.c2 ?? e.def.c1, 6, 4);
-    UI.floatText(e.g.position.clone().add(new V3(0, e.size * 1.8 + .5, 0)), Math.round(dmg), o.heavy || o.big ? '#ffb35a' : '#ffe08a', o.heavy || o.big);
+    UI.floatText(e.g.position.clone().add(new V3(0, e.size * 1.8 + .5, 0)), Math.round(dmg) || '❄', o.heavy || o.big ? '#ffb35a' : '#ffe08a', o.heavy || o.big);
     if (e.hp <= 0) killEnemy(e);
   }
 
@@ -827,8 +832,9 @@ export function createGame(ctx) {
       const g = makeCreature(def, def.size, { boss: true, crown: def.crown });
       g.position.set(alt.x, gY(alt.x, alt.z), alt.z); scene.add(g);
       AU.sfx('roar');
-      const hp = def.hp * diff.hp * (1 + .6 * (targets().length - 1)) * (1 + .5 * heat); // +60% for every friend, +50% for every ★
-      boss = { nid: ++NW.eid, type: def.id, def, bossDef: def, g, size: def.size, hp, maxHp: hp, dmg: def.dmg * diff.dmg * (1 + .2 * heat), heat, stars: 0, aggro: true, cd: 2, atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, alt, next: 0, aIdx: 0, trail: [], hitT: 99 };
+      const friends = targets().length - 1, hp = def.hp * diff.hp * (1 + .8 * friends) * (1 + .5 * heat); // +80% for every friend, +50% for every ★
+      setTimeout(() => UI.guide(TRICK_TIP[TRICK[def.id]]), 1500);
+      boss = { nid: ++NW.eid, type: def.id, def, bossDef: def, g, size: def.size, hp, maxHp: hp, shells: 3, dmg: def.dmg * (1 + .1 * friends) * diff.dmg * (1 + .2 * heat), heat, stars: 0, aggro: true, cd: 2, atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, alt, next: 0, aIdx: 0, trail: [], hitT: 99 };
       enemies.push(boss);
       burst(g.position.clone().add(new V3(0, 2, 0)), def.glow, 40, 10, 1.2, true);
     }, 2600);
@@ -857,8 +863,27 @@ export function createGame(ctx) {
     if (def.id === 'b5') st.victory = true;
     saveGame(true);
   }
+  const bossTag = (e, t, c) => UI.floatText(e.g.position.clone().add(new V3(0, e.size * 2.2 + 1.2, 0)), t, c, true);
+  const stagger = (e, t, txt) => { e.stun = t; e.atk = null; e.hop = 0; bossTag(e, txt, '#ffd27a'); };
+  const brood = e => TRICK[e.bossDef?.id] === 'brood' && enemies.some(q => q.minion && q.hp > 0);
+  const bossState = e => e.shell > 0 ? ' · ❄ панцир: важкі удари (R)' : e.hot > 0 ? ' · 🔥 перегрівся' : e.stun > 0 ? ' · 💫 оглушений' : brood(e) ? ' · 🛡 під захистом помічників' : '';
+  // what a blow really does to a boss
+  function bossHurt(e, dmg, o) {
+    const k = TRICK[e.bossDef.id], now = performance.now(), say = (t, c) => { if (now > (e.sayT || 0)) { e.sayT = now + 1800; bossTag(e, t, c); } }; e.quiet = 0;
+    if (k === 'brood' && brood(e)) { say('🛡 Спершу вбий помічників', '#9fd8ff'); return dmg * .3; }
+    if (e.hot > 0) return dmg * 1.6;
+    if (k === 'shell') {
+      if (e.shell > 0) { const hard = o.heavy || o.big || (o.poise || 1) > 2; e.shell -= dmg * (hard ? 2.5 : .5); if (!hard) say('❄ Бий важким (R)', '#9fd8ff'); if (e.shell <= 0) { burst(e.g.position.clone().add(new V3(0, e.size, 0)), 0xbfefff, 40, 9, 1, true); snd('parry', e.g.position, { range: 80 }); stagger(e, 2.4, '💥 Панцир розбито!'); } return 0; }
+      if (e.shells > 0 && e.hp - dmg < e.maxHp * e.shells / 4) { const left = Math.max(0, e.hp - e.maxHp * e.shells / 4); e.shells--; e.shell = e.maxHp * .07; say('❄ Крижаний панцир!', '#bfefff'); snd('roar', e.g.position, { vol: .5, range: 80 }); return left; }
+    }
+    return dmg;
+  }
+  function bossTrick(e, dt) {
+    if (e.hot > 0) e.hot -= dt; e.quiet = (e.quiet || 0) + dt;
+    if (TRICK[e.bossDef.id] === 'regen' && e.quiet > 6 && e.hp < e.maxHp) { e.hp = Math.min(e.maxHp, e.hp + e.maxHp * .012 * dt); if ((e.healT = (e.healT || 0) - dt) <= 0) { e.healT = 1.5; bossTag(e, '💚 Лікується', '#8fe39a'); burst(e.g.position.clone().add(new V3(0, e.size, 0)), 0x7fe08a, 6, 3, .8, true); } }
+  }
   function bossAttack(e, dt, d, toP, T) {
-    const def = e.bossDef, s = e.size, rg = RAGE[def.id];
+    const def = e.bossDef, s = e.size, rg = RAGE[def.id]; 
     if (!e.rage && rg && e.hp < e.maxHp * (e.heat >= 3 ? 1 : .5) && !e.atk) { // second phase
       e.rage = true; e.last = null; e.next = 0; NOTES.rage(def.id); tell('rage', def.id); P.shake = .6;
       e.atk = { k: 'nova', r: 8, wind: 1.3 }; e.atkT = 0; telegraph(e.g.position.x, e.g.position.z, 8, 1.3, def.glow); return true;
@@ -869,7 +894,8 @@ export function createGame(ctx) {
       switch (a.k) {
         case 'charge':
           if (e.atkT < .4) a.dir.copy(toP); // aims while it paws the ground, then runs straight
-          if (e.atkT > .6 && e.atkT < 1.9) { e.g.position.addScaledVector(a.dir, def.speed * 2.6 * dt); if (!a.hit && T.pos.distanceTo(e.g.position) < s * .8 + 1) { a.hit = true; hurtT(T, e.dmg * 1.2, e.g.position, { melee: true, enemy: e }); } }
+          if (e.atkT > .6 && e.atkT < 1.9) { e.g.position.addScaledVector(a.dir, def.speed * 2.6 * dt); if (!a.hit && T.pos.distanceTo(e.g.position) < s * .8 + 1) { a.hit = !T.roll; if (a.hit || !a.past) hurtT(T, e.dmg * 1.2, e.g.position, { melee: true, enemy: e }); a.past = true; } }
+          if (e.atkT > 1.9 && !a.hit && TRICK[def.id] === 'ram') { e.atk = null; stagger(e, 2.2, '💫 Промахнувся! Бий!'); P.shake = .35; snd('boom', e.g.position, { range: 80 }); break; }
           if (e.atkT > 2.1) e.atk = null; break;
         case 'stomp': case 'sweep': case 'nova':
           if (!a.done && e.atkT > a.wind) { a.done = true; P.shake = .5; snd('boom', e.g.position, { range: 80 }); burst(e.g.position.clone().add(new V3(0, .3, 0)), def.glow, 30, 9, .8, true); inArea(e.g.position.x, e.g.position.z, a.r, T => hurtT(T, e.dmg * (a.k === 'nova' ? .8 : 1), e.g.position, { slow: a.k === 'nova', melee: a.k === 'sweep', enemy: e })); }
@@ -921,14 +947,14 @@ export function createGame(ctx) {
             const toPl = new V3(T.pos.x - e.g.position.x, 0, T.pos.z - e.g.position.z); const dd = toPl.length();
             if (a.tick <= 0 && dd < 14 + s && toPl.normalize().dot(fwd) > .8) { a.tick = .25; hurtT(T, e.dmg * .22, e.g.position, { fire: true }); }
           }
-          if (e.atkT > 2.8) e.atk = null; break;
+          if (e.atkT > 2.8) { e.atk = null; if (TRICK[def.id] === 'heat') { e.hot = 3.5; e.next = Math.max(e.next, 2.4); bossTag(e, '🔥 Перегрівся! Бий!', '#ffb35a'); } } break;
       }
       return true;
     }
     e.next -= dt;
     if (e.next <= 0) {
-      const all = [...new Set([...def.attacks, ...(e.rage ? rg.add : [])])], pool = all.filter(q => q !== e.last), k = pick(pool.length ? pool : all); // never the same twice in a row
-      e.last = k; e.atk = { k }; e.atkT = 0; e.next = rand(2.2, 3.6) / (e.rage ? 1.35 : 1);
+      const all = [...new Set([...def.attacks, ...(e.rage ? rg.add : [])])], pool = all.filter(q => q !== e.last && !(q === 'summon' && brood(e))), k = pick(pool.length ? pool : all); // never the same twice in a row, and no second brood while the first one lives
+      e.last = k; e.atk = { k }; e.atkT = 0; e.next = rand(2.2, 3.6) / (e.rage ? 1.35 : 1) / (e.hp < e.maxHp * .2 ? 1.25 : 1); // desperate at the end
       if (k === 'leap') { const L = Math.min(1, 22 / (d || 1)); Object.assign(e.atk, { x0: e.g.position.x, z0: e.g.position.z, x: e.g.position.x + (T.pos.x - e.g.position.x) * L, z: e.g.position.z + (T.pos.z - e.g.position.z) * L }); telegraph(e.atk.x, e.atk.z, 5, 1.1, def.glow); snd('roar', e.g.position, { vol: .5, range: 80 }); }
       if (k === 'zones') { e.atk.marks = []; for (let i = 0; i < 5; i++) { const x = T.pos.x + (i ? rand(-11, 11) : 0), z = T.pos.z + (i ? rand(-11, 11) : 0); e.atk.marks.push({ x, z }); telegraph(x, z, 3, 1.1, def.glow); } }
       if (k === 'ring') { e.atk.n = 0; telegraph(e.g.position.x, e.g.position.z, s * 1.4, .9, def.glow); }
@@ -946,6 +972,7 @@ export function createGame(ctx) {
     return false;
   }
 
+  const glowOf = e => e.flash > 0 ? 0x662222 : e.shell > 0 ? 0x2a7ab0 : e.hot > 0 ? 0x8a3a00 : 0, slamR = e => Math.max(2.6, 3.2 * e.size / 2);
   // How long each boss attack winds up, holds and recovers, and the movement that shows it. Must follow the timing in bossAttack.
   const BOSS_BLOW = { charge: ['charge', .6, 1.3, .2], stomp: ['slam', 1, .1, .3], sweep: ['sweep', .8, .1, .3], nova: ['roar', 1.2, .1, .3], bolts: ['cast', 1.1, .9, .6], meteor: ['cast', 1.1, .9, .6], leap: ['leap', .35, .75, .5], zones: ['cast', 1.1, .1, .3],
     ring: ['roar', .9, .8, .8], bite: ['over', .8, .1, .45], melee: ['over', .8, .1, .45], web: ['shot', .6, .1, .35], spit: ['shot', .6, .1, .35], shards: ['cast', .6, .1, .35], summon: ['roar', .8, .15, .35], breath: ['breath', .5, 2.1, .2] };
@@ -1011,11 +1038,12 @@ export function createGame(ctx) {
       const toP = new V3(T.pos.x - p.x, 0, T.pos.z - p.z), d = toP.length() || .001; toP.divideScalar(d);
       if (!e.bossDef && !e.tame && !e.trader && d > 150) { drop(e.g); enemies.splice(i, 1); continue; }
       if (d > 80 && !e.aggro && !e.bossDef && !e.tame && !e.raid && !e.champion && e.flash <= 0) continue; // optimisation: idle foes far away don't think
-      if (e.dot) { e.dot.t -= dt; e.hp -= e.dot.dps * dt; e.dot.tick -= dt; if (e.dot.tick <= 0) { e.dot.tick = .5; burst(p.clone().add(new V3(0, e.size, 0)), e.dot.c, 3, 2, .4, true); } if (e.hp <= 0) { killEnemy(e); continue; } if (e.dot.t <= 0) e.dot = null; }
+      if (e.dot) { e.dot.t -= dt; if (!(e.shell > 0) && !(e.bossDef && brood(e))) e.hp -= e.dot.dps * dt; e.dot.tick -= dt; if (e.dot.tick <= 0) { e.dot.tick = .5; burst(p.clone().add(new V3(0, e.size, 0)), e.dot.c, 3, 2, .4, true); } if (e.hp <= 0) { killEnemy(e); continue; } if (e.dot.t <= 0) e.dot = null; }
       if (e.slowT > 0) e.slowT -= dt; if (e.shyT > 0) e.shyT -= dt;
       if (e.bossDef && d > 220) { UI.toast(def.n + ' повернувся до вівтаря'); drop(e.g); enemies.splice(i, 1); boss = null; UI.bossBar(null); for (const k in def.offer) give(k, def.offer[k], true); continue; }
       e.flash -= dt; e.hitT -= dt;
-      for (const m of e.g.userData.mats) if (m.emissive) m.emissive.setHex(e.flash > 0 ? 0x662222 : 0);
+      for (const m of e.g.userData.mats) if (m.emissive) m.emissive.setHex(glowOf(e));
+      if (e.bossDef) bossTrick(e, dt); else if (!e.fury && (e.mini || e.champion || e.captain) && e.hp < e.maxHp / 2) { e.fury = true; e.def = { ...e.def, speed: e.def.speed * 1.2 }; bossTag(e, '😡 Лють!', '#ff7a5e'); snd('roar', p, { vol: .5 }); } // half dead: faster and angrier
       let sp = 0, dir = null, atkK = 0;
       if (e.tame || e.trader) { const r = petAI(e, dt, d, toP); dir = r.dir; sp = r.sp; atkK = r.atkK || 0; }
       else if (e.stun > 0) { e.stun -= dt; }
@@ -1023,7 +1051,7 @@ export function createGame(ctx) {
         const busy = bossAttack(e, dt, d, toP, T);
         if (!busy && d > e.size * 1.2 + 1.5) { dir = toP; sp = def.speed; }
         if (e.atk) { const a = e.atk, c = BOSS_BLOW[a.k]; atkK = beat(e.atkT, a.wind || c[1], c[2], c[3]); e.clip = c[0]; }
-        UI.bossBar(def.n, e.hp / e.maxHp);
+        UI.bossBar(def.n + ' ' + weakOf(e) + bossState(e), e.hp / e.maxHp);
       } else {
         if (def.night && !night) { e.fade += dt; dir = toP.clone().negate(); sp = def.speed * 1.2; if (e.fade > 6) { burst(p.clone().add(new V3(0, 1, 0)), 0x222428, 12, 4); drop(e.g); enemies.splice(i, 1); continue; } }
         else if (def.beh === 'passive') { if (d < 16 || e.hitT > 0) { dir = toP.clone().negate(); sp = def.speed; } }
@@ -1060,15 +1088,16 @@ export function createGame(ctx) {
               else if (!e.atk.done && e.atkT >= e.atk.wind) {
                 e.atk.done = true;
                 if (e.atk.k === 'melee' && d < 2 + e.size * .7 && level(e, T) && facing(e, toP, .4)) hurtT(T, e.dmg * (e.atk.dmgK || 1), p, { melee: true, enemy: e, poison: def.poison });
-                if (e.atk?.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, 3.2 * e.size / 2, T => level(e, T) && hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
+                if (e.atk?.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, slamR(e), T => level(e, T) && hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
                 if (e.atk?.k === 'ranged') shoot(p.clone().add(new V3(0, 1.2 * e.size, 0)).addScaledVector(toP, .8), T.pos.clone().add(new V3(0, 1, 0)).addScaledVector(T.vel, .3), { ...def.proj, dmg: e.dmg, arc: def.shape === 'golem', aoe: def.shape === 'golem' ? 2.2 : 0 });
               }
-              if (e.atk && e.atk.k !== 'charge' && e.atk.k !== 'leap' && e.atkT > e.atk.wind + .35) { e.atk = null; e.cd = def.atk === 'slam' ? 2.6 : def.atk === 'ranged' ? rand(2, 3) : rand(1, 1.7); }
+              if (e.atk && e.atk.k !== 'charge' && e.atk.k !== 'leap' && e.atkT > e.atk.wind + .35) { e.atk = null; e.cd = (def.atk === 'slam' ? 2.6 : def.atk === 'ranged' ? rand(2, 3) : rand(1, 1.7)) * (e.fury ? .55 : 1); }
             } else {
               e.cd -= dt;
               const reach = 1.7 + e.size * .6;
-              if (def.atk === 'ranged') {
-                if (d < 7) { dir = toP.clone().negate(); sp = def.speed; } else if (d > 15) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z, 0, toP.x); sp = def.speed * .4; }
+              if (def.shape === 'golem' && d < reach + 1.2) { if (e.cd <= 0) { e.atk = { k: 'slam', wind: .9 }; e.atkT = 0; telegraph(p.x, p.z, slamR(e), .9); } } // a golem does not run away: up close it pounds the ground
+              else if (def.atk === 'ranged') {
+                if (d < 7) { dir = def.shape === 'golem' ? toP : toP.clone().negate(); sp = def.speed; } else if (d > 15) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z, 0, toP.x); sp = def.speed * .4; }
                 if (e.cd <= 0 && d < 20) e.atk = { k: 'ranged', wind: .7, clip: def.shape === 'golem' ? 'over' : def.shape !== 'biped' || /лучник/i.test(def.n) ? 'shot' : 'cast' }, e.atkT = 0;
               } else if (d < 5 && !level(e, T)) { // out of reach: prowl around for a moment, then give up and leave
                 e.lostT = (e.lostT || 0) + dt; const side = e.nid % 2 ? 1 : -1; if (e.lostT < 2.5) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z * side - toP.x * .4, 0, toP.x * side - toP.z * .4).normalize(); sp = def.speed * .6; } // first it tries to get up there
@@ -1077,7 +1106,7 @@ export function createGame(ctx) {
               else if (def.atk === 'leap' && d > 3.2 && d < 10 && e.cd <= 0) { e.atk = { k: 'leap', wind: .5, dir: toP.clone(), dist: d - 1 }; e.atkT = 0; telegraph(T.pos.x, T.pos.z, 1.8, .95); snd('growl', p, { pitch: 1.5 / e.size, vol: .5 }); }
               else if (d > reach) { dir = toP; sp = def.speed; }
               else if (e.cd <= 0 && strikers(T, e) >= 2) { const side = e.nid % 2 ? 1 : -1; dir = new V3(-toP.z * side, 0, toP.x * side); sp = def.speed * .4; } // two strike at once, the others circle
-              else if (e.cd <= 0) { e.atk = def.atk === 'slam' ? { k: 'slam', wind: .9 } : Math.random() < .35 ? { k: 'melee', wind: .95, dmgK: 1.25, clip: def.shape === 'biped' ? 'over' : 'slam' } : { k: 'melee', wind: .62, clip: def.shape === 'biped' ? 'sweep' : 'over' }; e.atkT = 0; if (def.atk === 'slam') telegraph(p.x, p.z, 3.2 * e.size / 2, .9); }
+              else if (e.cd <= 0) { const el = e.mini || e.champion || e.captain, sl = el && (e.blows = (e.blows || 0) + 1) % 3 === 0; e.atk = def.atk === 'slam' || sl ? { k: 'slam', wind: .9 } : Math.random() < .35 ? { k: 'melee', wind: .95, dmgK: 1.25, clip: def.shape === 'biped' ? 'over' : 'slam' } : { k: 'melee', wind: .62, clip: def.shape === 'biped' ? 'sweep' : 'over' }; e.atkT = 0; if (e.atk.k === 'slam') telegraph(p.x, p.z, slamR(e), .9); }
             }
           } else {
             if (e.returning) { const hx = e.home.x - p.x, hz = e.home.z - p.z, hd = Math.hypot(hx, hz); if (hd < 4) e.returning = false; else { dir = new V3(hx / hd, 0, hz / hd); sp = def.speed * .7; } }
@@ -1173,14 +1202,18 @@ export function createGame(ctx) {
   }
   function doHit() {
     const w = weapon(), wt = wtype(w), fw = new V3(Math.sin(P.facing), 0, Math.cos(P.facing));
-    let any = false;
+    let any = false; const ty = dtypeOf(w), struck = [];
     for (const e of enemies.slice()) {
       const p = e.g.position, dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz);
       if (e.tame || e.trader) continue;
       const big = P.heavy || P.finisher;
-      if (d < wt.reach + e.size * .7 + (big ? .6 : 0) && ((dx * fw.x + dz * fw.z) / (d || 1) > wt.arc - (big ? .35 : 0) || d < 1.2 + e.size * .5 && dx * fw.x + dz * fw.z > 0) && Math.abs(p.y - P.pos.y) < 1.1 + e.size * .6 + (w.model === 'spear' ? .7 : 0)) { // the same rule for the hero; a spear reaches a little further down
-        const dmg = w.dmg * wt.dmg * dmgMul() * (powerOn('p5') ? 1.5 : 1) * (.9 + Math.random() * .2) * (P.heavy ? 2.2 : P.finisher ? 1.5 : 1);
-        damageEnemy(e, dmg, P.pos, { player: true, heavy: P.heavy, big: P.finisher, poise: wt.poise, kb: wt.kb }); any = true; skillXp('combat', P.heavy ? 1.5 : 1); applyFx(e, w, dmg); hitStop = P.heavy ? .12 : P.finisher ? .08 : .055; P.shake = Math.max(P.shake, P.heavy ? .18 : .07);
+      if (d < wt.reach + e.size * .7 + (big ? .6 : 0) && ((dx * fw.x + dz * fw.z) / (d || 1) > wt.arc - (big ? .35 : 0) || d < 1.2 + e.size * .5 && dx * fw.x + dz * fw.z > 0) && Math.abs(p.y - P.pos.y) < 1.1 + e.size * .6 + (w.model === 'spear' ? .7 : 0)) struck.push(e); // the same rule for the hero; a spear reaches a little further down
+    }
+    const share = struck.length < 2 ? 1 : struck.length ** (w.model === 'axe' ? -.35 : -.65); // one swing is shared between those it hits; an axe loses less
+    for (const e of struck) {
+      {
+        const dmg = (e.bossDef ? 1 : share) * w.dmg * wt.dmg * dmgMul() * (powerOn('p5') ? 1.5 : 1) * (.9 + Math.random() * .2) * (P.heavy ? 2.2 : P.finisher ? 1.5 : 1);
+        damageEnemy(e, dmg, P.pos, { player: true, heavy: P.heavy, big: P.finisher, poise: wt.poise, kb: wt.kb, ty, fx: w.fx }); any = true; skillXp('combat', P.heavy ? 1.5 : 1); applyFx(e, w, dmg); hitStop = P.heavy ? .12 : P.finisher ? .08 : .055; P.shake = Math.max(P.shake, P.heavy ? .18 : .07);
       }
     }
     if (any) return;
@@ -1541,7 +1574,7 @@ export function createGame(ctx) {
       if (p.id === 'firepit' && owner) for (const e of hostile) {
         if (e.remote || Math.hypot(e.g.position.x - p.x, e.g.position.z - p.z) > 1.3 + e.size * .3 || Math.abs(e.g.position.y - p.y) > 1.5) continue;
         e.slowT = Math.max(e.slowT || 0, .8); e.pitCd = (e.pitCd || 0) - .25; if (e.pitCd > 0) continue; e.pitCd = .5;
-        damageEnemy(e, 6 + st.bosses.size * 3, { x: p.x, z: p.z });
+        damageEnemy(e, 6 + st.bosses.size * 3, { x: p.x, z: p.z }, { ty: 'fire' });
       }
       const gun = SHOOTERS[p.id];
       if (gun && owner) {
@@ -1935,6 +1968,7 @@ export function createGame(ctx) {
     UI.banner('🗣️ Чутка', `Кажуть, вівтар «${alt.def.n}» десь тут — коло на карті (M)`, '#c9a4ff'); AU.sfx('ui');
     return true;
   }
+  const mainBosses = () => BOSSES.filter(b => st.bosses.has(b.id)).length, earned = () => Math.min(5, mainBosses() + 1); // the tier of loot the heroes have earned
   const RUIN_NAME = ['Скарб у руїнах', 'Багатий скарб', 'Легендарний скарб'];
   // big: false / true in the barrows, 1-3 (quality) in the ruins
   function openWorldChest(id, tier, big, title, obj) {
@@ -1944,7 +1978,7 @@ export function createGame(ctx) {
       st.flags.ruinGuards ||= {}; st.flags.ruinGuards[id] = true;
     }
     if (!st.chests[id] && (id[0] === 'r' ? !st.flags.ruin || Math.random() < .5 : big)) addRumor(!st.flags.ruin);
-    if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
+    if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big, earned()); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
     openChestUI(title, st.chests[id], obj, () => {
       if (id[0] === 'r') { st.flags.ruin = true; if (!Object.keys(st.chests[id]).length && !st.cleared.has(id)) { st.cleared.add(id); UI.toast('✔ Руїни зачищено', 'gold'); } }
       else st.flags.dchest = true;
@@ -2153,16 +2187,16 @@ export function createGame(ctx) {
   // ---- weapon effects ----
   function applyFx(e, w, dmg) {
     if (e.remote) { if (w.fx) NW.host({ t: 'fx', nid: e.nid, fx: w.fx, dmg }); return; }
-    if (!w.fx || !enemies.includes(e)) return;
+    if (!w.fx || !enemies.includes(e)) return; const k = resOf(e, w.fx); if (!k) return; const wet = soaked(e); dmg *= k;
     if (w.fx === 'poison') e.dot = { dps: dmg * .14, t: 5, tick: 0, c: 0x7cff3a };
-    if (w.fx === 'fire') e.dot = { dps: dmg * .2, t: 4, tick: 0, c: 0xff6a1a };
+    if (w.fx === 'fire') e.dot = { dps: dmg * (wet ? .1 : .2), t: 4, tick: 0, c: 0xff6a1a };
     if (w.fx === 'bleed') e.dot = { dps: dmg * .1, t: 6, tick: 0, c: 0xc22a2a };
-    if (w.fx === 'frost') { e.slowT = 3.5; burst(e.g.position.clone().add(new V3(0, e.size, 0)), 0xbfefff, 8, 3, .6, true); }
+    if (w.fx === 'frost') { e.slowT = 3.5 * k * (wet ? 1.5 : 1); burst(e.g.position.clone().add(new V3(0, e.size, 0)), 0xbfefff, 8, 3, .6, true); }
   }
   // ---- bow & arrows ----
   const arrows = [], arrowGeo = new THREE.CylinderGeometry(.02, .02, .8, 5).rotateX(Math.PI / 2), arrowMat = new THREE.MeshStandardMaterial({ color: 0x8a6a42 });
   // The bow draws by itself: a snap shot does under half of the damage and drops early, a full draw (DRAW seconds) does it all.
-  const DRAW = .95, ARROWS = ['arrow', 'arrow_poison', 'arrow_frost'], ARROW_FX = { arrow_poison: 'poison', arrow_frost: 'frost' };
+  const DRAW = .95, ARROWS = ['arrow', 'arrow_fire', 'arrow_poison', 'arrow_frost'], ARROW_FX = { arrow_fire: 'fire', arrow_poison: 'poison', arrow_frost: 'frost' };
   const arrowKind = () => has(st.arrowT) && ARROWS.includes(st.arrowT) ? st.arrowT : ARROWS.find(k => has(k)) || 'arrow';
   function nextArrow() { const l = ARROWS.filter(k => has(k)); if (l.length < 2) return; st.arrowT = l[(l.indexOf(arrowKind()) + 1) % l.length]; UI.toast(`🏹 ${ITEMS[st.arrowT].n}: ${st.inv[st.arrowT]}`); }
   function launch(m, speed, up) {
@@ -2197,6 +2231,8 @@ export function createGame(ctx) {
     if (id === 'potion_heal') {
       if (S.healCd > 0) return UI.toast(`🧪 Ще ${Math.ceil(S.healCd)} с`); if (P.hp >= maxHp() - 1) return UI.toast('Здоров\'я повне');
       P.hp = Math.min(maxHp(), P.hp + 45); S.healCd = 45;
+    } else if (id.startsWith('rune_')) {
+      const fx = id.slice(5), w = st.equip.weapon; if (!runeable(w)) return UI.toast('Візьми в руки меч, спис, булаву або сокиру без власного ефекту'); if (runeOf(w) === fx) return UI.toast('Ця руна вже на зброї'); setRune(w, fx); UI.toast(`${EQUIP[w].i} ${EQUIP[w].n}: ${RUNES[fx].d}`, 'gold');
     } else if (id === 'potion_anti') { S.poison = 0; S.anti = 240; } else if (id === 'potion_warm') S.warm = 360;
     st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}`); burst(P.pos.clone().add(new V3(0, 1.2, 0)), id === 'potion_warm' ? 0xffa040 : 0x7fe08a, 14, 3, .7, true); UI.markDirty();
   }
@@ -2208,7 +2244,7 @@ export function createGame(ctx) {
         for (const e of enemies) {
           if (e.tame || e.trader) continue;
           const c = e.g.position.clone(); c.y += e.size * .9;
-          if (c.distanceTo(a.m.position) < .45 + e.size * .55) { if (a.bomb) { explode(a); break; } if (a.fx) applyFx(e, a, a.dmg); damageEnemy(e, a.dmg * (.9 + Math.random() * .2), a.m.position.clone().addScaledVector(a.v, -.05), { mine: true }); skillXp('combat', 1); a.life = 0; break; }
+          if (c.distanceTo(a.m.position) < .45 + e.size * .55) { if (a.bomb) { explode(a); break; } if (a.fx) applyFx(e, a, a.dmg); damageEnemy(e, a.dmg * (.9 + Math.random() * .2), a.m.position.clone().addScaledVector(a.v, -.05), { mine: true, ty: 'pierce', fx: a.fx }); skillXp('combat', 1); a.life = 0; break; }
         }
         if (a.life > 0 && a.m.position.y < gY(a.m.position.x, a.m.position.z)) { if (a.bomb) explode(a); else a.stuck = true; a.life = Math.min(a.life, 6); }
       }
@@ -2381,7 +2417,7 @@ export function createGame(ctx) {
         e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
       }
       if (sv.rank) { // a captain, and for a legendary treasure somebody from the next land too
-        const boss1 = foes.filter(t => ENEMIES[t].atk !== 'ranged'), e = spawnEnemy(pick(boss1.length ? boss1 : foes), sv.x, sv.z + 3.5, { stars: sv.rank }); e.def = { ...e.def, n: sv.rank > 1 ? '👑 Хранитель легендарного скарбу' : '⚔️ Вартовий скарбу' }; e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
+        const boss1 = foes.filter(t => ENEMIES[t].atk !== 'ranged'), e = spawnEnemy(pick(boss1.length ? boss1 : foes), sv.x, sv.z + 3.5, { stars: sv.rank }); e.captain = true; e.def = { ...e.def, n: sv.rank > 1 ? '👑 Хранитель легендарного скарбу' : '⚔️ Вартовий скарбу' }; e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
         if (sv.rank > 1) { const x = spawnEnemy(pick(TIER_ENEMIES[Math.min(5, sv.tier + 1)].filter(t => t !== 'shade')), sv.x - 3.5, sv.z, { stars: 0 }); x.aggro = true; x.ruinGuard = true; x.ruinId = sv.id; }
       }
       UI.toast(['⚔️ Вороги охороняють скарб у руїнах', '⚔️ Багатий скарб ★: охорону веде сильний вартовий', '👑 Легендарний скарб ★★: охорона дуже небезпечна'][sv.rank || 0], 'gold');
@@ -2402,9 +2438,9 @@ export function createGame(ctx) {
     return !st.owned.has(id) || L > lvlOf(id) || !!fx && !runeOf(id);
   }
   function rollRare() { // four pieces of gear and a rune; the strength follows the bosses you have beaten
-    const n = Math.min(4, st.bosses.size), out = [], pick = a => a[Math.floor(Math.random() * a.length)], fxs = Object.keys(RUNES).filter(k => RUNES[k].need <= st.bosses.size);
+    const n = Math.min(4, mainBosses()), out = [], pick = a => a[Math.floor(Math.random() * a.length)], fxs = Object.keys(RUNES).filter(k => RUNES[k].need <= n);
     const isW = id => EQUIP[id].slot === 'weapon', roll = (t, ids) => {
-      const id = pick(ids), L = t > st.bosses.size ? 0 : pick([1, 1, 2, 2, 3]), fx = runeable(id) && t <= st.bosses.size && Math.random() < .65 ? pick(fxs) : null;
+      const id = pick(ids), L = t > n ? 0 : pick([0, 0, 1]), fx = runeable(id) && t <= n && Math.random() < .3 ? pick(fxs) : null;
       return { k: gearKey(id, L, fx), price: rarePrice(t, L, fx) };
     };
     for (const want of [isW, isW, id => !isW(id), () => true]) for (let i = 0; i < 40; i++) {
@@ -2566,7 +2602,7 @@ export function createGame(ctx) {
     if (ev.kind === 'camp' && !ev.done) {
       const left = enemies.filter(e => e.camp === ev.id).length;
       if (left) return NW.to(who, { t: 'gift', items: {}, why: 'guards', n: left });
-      ev.items ||= rollLoot(ev.tier + 1, Math.random, true); ev.done = true; openChestAnim(ev.chest);
+      ev.items ||= rollLoot(ev.tier + 1, Math.random, true, earned()); ev.done = true; openChestAnim(ev.chest);
       NW.to(who, { t: 'gift', items: { ...ev.items }, xp: 40, camp: 1 }); setItems(ev.items, {}); UI.chestChanged(ev.items);
     }
     if (ev.kind === 'meteor' && ev.landed && ev.rock) { scene.remove(ev.rock); ev.rock = null; events.splice(events.indexOf(ev), 1); NW.to(who, { t: 'gift', items: meteorLoot(ev), xp: 25 }); }
@@ -2585,7 +2621,7 @@ export function createGame(ctx) {
         if (dd < 2.6) res.push({ d: dd, text: 'відкрити скриню табору 👑', act: () => {
           const left = enemies.filter(e => e.camp === ev.id).length;
           if (left) return UI.toast(`Спершу переможи охорону табору (лишилось ${left})`);
-          ev.items ||= rollLoot(ev.tier + 1, Math.random, true);
+          ev.items ||= rollLoot(ev.tier + 1, Math.random, true, earned());
           openChestUI('Скарб табору', ev.items, ev.chest, () => { if (!Object.keys(ev.items).length && !ev.done) { ev.done = true; st.stats.camps++; heroXp(40); UI.banner('✔ Табір зачищено', 'Скарб твій!', '#7fe08a'); } });
         } });
       }
@@ -2637,7 +2673,7 @@ export function createGame(ctx) {
   }
   // ---- dungeon miniboss loot ----
   function minibossLoot(e) {
-    const uq = Object.keys(EQUIP).find(k => EQUIP[k].unique === e.mini);
+    const uq = Object.keys(EQUIP).find(k => EQUIP[k].unique === Math.min(e.mini, earned()));
     if (uq && !st.owned.has(uq)) { st.owned.add(uq); UI.banner('👑 Унікальна зброя!', `${EQUIP[uq].i} ${EQUIP[uq].n} — вибери в спорядженні (Tab)`, '#ffd27a'); AU.sfx('victory'); }
     else give('coin', 25 * e.mini);
     heroXp(40 * e.mini);
@@ -3139,7 +3175,7 @@ export function createGame(ctx) {
   // Who comes: in gentle lands it depends on the heroes (one tier above the land at most), in harsh lands on the land itself,
   // but never more than one tier above what the heroes can handle.
   function raidPlan(x, z) {
-    const T = BIOMES[world.biomeAt(x, z)].tier, H = heroPower();
+    const T = BIOMES[world.biomeAt(x, z)].tier, H = Math.min(5, mainBosses() + .6);
     const tier = T <= 2 ? clamp(Math.round(H), 1, T + 1) : clamp(Math.round(H) + 1, 1, T);
     return { tier, waves: H < 1.4 ? 1 : H < 3.2 ? 2 : 3, extra: Math.round(clamp(H - tier, 0, 2)) };
   }
@@ -3305,7 +3341,7 @@ export function createGame(ctx) {
     for (const e of enemies) {
       if (e.bossDef) continue;
       const d = e.g.position.distanceTo(P.pos);
-      if (d < 28 && (e.aggro || e.hitT > 0 || e.tame || e.trader || e.mini)) nearE.push({ pos: e.g.position.clone().add(new V3(0, e.size * 1.9 + .4, 0)), name: e.tame ? `❤ ${e.petName}` : e.wanderer ? '🧔 Мандрівний вікінг (E — найняти)' : e.trader ? '🧺 Торговець (E)' : e.mini ? `👑 ${e.def.n}` : e.def.n, stars: e.tame || e.trader ? 0 : e.stars, hp: e.trader ? 1 : e.hp / e.maxHp });
+      if (d < 28 && (e.aggro || e.hitT > 0 || e.tame || e.trader || e.mini)) nearE.push({ pos: e.g.position.clone().add(new V3(0, e.size * 1.9 + .4, 0)), name: e.tame ? `❤ ${e.petName}` : e.wanderer ? '🧔 Мандрівний вікінг (E — найняти)' : e.trader ? '🧺 Торговець (E)' : (e.mini ? `👑 ${e.def.n}` : e.def.n) + (weakOf(e) ? ' ' + weakOf(e) : ''), stars: e.tame || e.trader ? 0 : e.stars, hp: e.trader ? 1 : e.hp / e.maxHp });
     }
     for (const p of builder.pieces) if ((p.id === 'chest' && p.label) || p.id === 'portal') { const dd = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (dd < (p.id === 'portal' ? 18 : 9)) nearE.push({ pos: new V3(p.x, p.y + (p.id === 'portal' ? 3.8 : 1.3), p.z), name: (p.id === 'portal' ? '🌀 ' : '📦 ') + (p.label || 'Портал'), stars: 0, hp: null }); }
     for (const p of petGhosts.values()) if (p.g.visible && p.g.position.distanceTo(P.pos) < 28) nearE.push({ pos: p.g.position.clone().add(new V3(0, p.size * 1.9 + .4, 0)), name: `❤ ${p.name} · ${p.who}`, stars: 0, hp: p.hp, ally: true });
@@ -3349,7 +3385,7 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    spawnEnemy, heroPower, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, runeOf, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, runeOf, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, upgInfo, lineInfo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,

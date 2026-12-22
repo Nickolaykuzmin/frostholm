@@ -5,7 +5,7 @@ import { makePlayerModel, dressPlayer, animatePlayer, applyLook } from './actors
 import { EQUIP } from './config.js';
 
 const PREFIX = 'frostholm-v1-', CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX_GUESTS = 3, SEND_HZ = 15;
-const VER = 15;               // bump when messages change: both players must run the same version
+const VER = 16;               // bump when messages change: both players must run the same version
 const SILENCE = 12000;       // no data for this long = the connection is gone
 const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the world stands still meanwhile
 const LOADING = 90000;       // a friend who has just joined is still generating the world
@@ -252,7 +252,7 @@ export function sendHost(msg) { if (net.role !== 'guest') return; msg.rq = 1; se
 export function sendTo(id, msg) { const c = net.conns.get(id); if (c?.open) { msg.to = id; c.send(msg); } }
 export function sendGuests(msg) { if (net.role === 'host') { msg.to = '*'; send(msg); } }
 // players the host's enemies can target
-export function players() { return [...net.remotes.values()].filter(r => r.seen).map(r => ({ id: r.id, name: r.name, pos: r.target, vel: r.vel, space: r.space, blocking: r.p.blocking, dead: r.dead, model: r.model, light: !!r.eq?.light, eq: r.eq })); }
+export function players() { return [...net.remotes.values()].filter(r => r.seen).map(r => ({ id: r.id, name: r.name, pos: r.target, vel: r.vel, space: r.space, blocking: r.p.blocking, dead: r.dead, model: r.model, light: !!r.eq?.light, eq: r.eq, roll: r.p.rollT > 0 })); }
 export function hostSpace() { if (net.role !== 'guest') return null; const r = net.remotes.get(net.hostId); return r ? r.space : 'surface'; }
 // guest -> host: my character's progress, stored in the host's world save
 export function sendProgress(data) { if (net.role === 'guest') send({ t: 'prog', data }); }
