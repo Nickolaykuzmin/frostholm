@@ -201,7 +201,9 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #bigmap .mleg i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px 0 6px; vertical-align: middle; }
 #bigmap canvas { cursor: grab; touch-action: none; } #bigmap canvas:active { cursor: grabbing; }
 #bigmap .mzbar { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; padding: 8px; align-items: center; } #bigmap .mzbar button { width: 42px; height: 42px; padding: 0; font-size: 20px; } #mzoom { font: 700 12px Inter; color: var(--gold); }
-#bigmap .mhint { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: var(--dim); }
+#pinbar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; max-width: 96vw; } #pinbar button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 9px; background: none; border-color: transparent; } #pinbar span { font-size: 19px; } #pinbar small { font: 600 11px Inter; color: var(--dim); white-space: nowrap; } #pinbar .on { background: rgba(255, 210, 122, .16); border-color: var(--gold); } #pinbar .on small { color: #fff; }
+#pinedit { position: fixed; display: none; flex-direction: column; gap: 8px; padding: 10px; z-index: 5; } #pinedit .pr { display: flex; gap: 6px; align-items: center; } #pinedit .pi { font-size: 22px; } #pinedit input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .5); color: #fff; font: inherit; } #pinedit button { padding: 6px 10px; font-size: 13px; }
+.rec button.track { min-width: 0; padding: 5px 7px; background: none; border-color: transparent; opacity: .35; } .rec button.track:hover { opacity: 1; } .rec button.track.on { opacity: 1; background: rgba(255, 210, 122, .2); border-color: var(--gold); }
 #pause .glass, #settings .inner, #newWorld .glass { width: 440px; }
 #pause .glass { display: flex; flex-direction: column; gap: 10px; text-align: center; } #pause h2 { margin: 0 0 8px; font-size: 30px; }
 #settings label { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; font-weight: 500; }
@@ -336,7 +338,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 <div id="radial"></div>
 <div id="trade" class="panel"><div class="inner glass"></div></div>
 <div id="portals" class="panel"><div class="inner glass"></div></div>
-<div id="bigmap" class="panel"><canvas></canvas><div class="mzbar glass"><button data-mz="in" title="Наблизити">＋</button><span id="mzoom">1×</span><button data-mz="out" title="Віддалити">－</button><button data-mz="me" title="До мене">⌖</button><button data-mz="all" title="Весь світ">🌍</button><button data-mz="leg" title="Легенда">ℹ️</button></div><div class="mleg glass"><b>Легенда</b><div>🏠 дім · 🛏️ ліжко · 📦 скриня · 🔥 вогнище</div><div>◆ вівтар боса · ✦ руїни · ⛬ курган · ✔ зачищено</div><div>⚰️ твої речі · 📍 твоя мітка</div><div><i style="background:#e8935a"></i> мідь <i style="background:#9a6a4a"></i> залізо <i style="background:#eef2f7"></i> срібло <i style="background:#b07ae0"></i> обсидіан <i style="background:#9fe8ff"></i> кристали</div><div class="dim">Колесо миші або два пальці на трекпаді — наблизити/віддалити. Тягни карту, щоб рухати. Клацни — поставити мітку 📍 (ще раз поруч — зняти). Кнопка ⌖ — до тебе. На міні-карті: клавіші − та = змінюють масштаб.</div></div><div class="mhint">M / Esc — закрити</div></div>
+<div id="bigmap" class="panel"><canvas></canvas><div class="mzbar glass"><button data-mz="in" title="Наблизити">＋</button><span id="mzoom">1×</span><button data-mz="out" title="Віддалити">－</button><button data-mz="me" title="До мене">⌖</button><button data-mz="all" title="Весь світ">🌍</button><button data-mz="leg" title="Легенда">ℹ️</button></div><div class="mleg glass"><b>Легенда</b><div>🏠 дім · 🛏️ ліжко · 📦 скриня · 🔥 вогнище</div><div>◆ вівтар боса · ✦ руїни · ⛬ курган · ✔ зачищено</div><div>⚰️ твої речі · 📍 твоя мітка</div><div><i style="background:#e8935a"></i> мідь <i style="background:#9a6a4a"></i> залізо <i style="background:#eef2f7"></i> срібло <i style="background:#b07ae0"></i> обсидіан <i style="background:#9fe8ff"></i> кристали</div><div class="dim">Колесо миші або два пальці на трекпаді — наблизити/віддалити. Тягни карту, щоб рухати. Унизу вибери значок і клацни по карті. Клік по своїй мітці — назвати, викреслити або прибрати (правий клік прибирає одразу). Мітки спільні з друзями. Кнопка ⌖ — до тебе. На міні-карті: клавіші − та = змінюють масштаб.</div></div><div id="pinbar" class="glass"></div><div id="pinedit" class="glass"></div></div>
 <div id="pause" class="panel"><div class="glass">
   <h2>Пауза</h2>
   <button class="primary" data-a="resume">Продовжити</button>
@@ -361,10 +363,11 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
     <tr><td>Tab</td><td>сумка, ремесло, спорядження</td></tr>
     <tr><td>Q</td><td>будувати: тримай, наведи на деталь або готову хату, відпусти</td></tr>
     <tr><td>B</td><td>увійти в будівництво з останньою деталлю або вийти</td></tr>
-    <tr><td>у будівництві</td><td>1–9 деталь, 0 вирівняти землю, R поворот, Z скасувати, X прибрати, Shift+X знести все, T і Shift+T ремонт</td></tr>
+    <tr><td>у будівництві</td><td>1–9 деталь, 0 вирівняти землю, R поворот, Z скасувати, X прибрати, C взяти таку саму деталь, Shift+X знести все, T і Shift+T ремонт</td></tr>
     <tr><td>M / K</td><td>карта / герой, навички й виклики дня</td></tr>
     <tr><td>G / L</td><td>руна боса / ліхтар</td></tr>
     <tr><td>Z / N</td><td>скласти речі в скрині / далі в сазі</td></tr>
+    <tr><td>Y (або середня кнопка)</td><td>показати друзям місце чи ворога під прицілом 📣</td></tr>
     <tr><td>P / F5 / Esc</td><td>на весь екран / зберегти / пауза</td></tr>
   </table>
   <h3 style="color:var(--gold)">Як грати</h3>

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { armorAt, blockAt, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { PINS, armorAt, blockAt, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon } from './icons.js';
 
@@ -112,7 +112,7 @@ export function buildbar(d, aimInfo = '') {
   const card = (p, sel, key) => `<div class="bcard${sel ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`;
   const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, (i + 1) % 10 + '')).join('')}<div class="bcard more"><b>Q</b><span>Усе</span></div></div>
     <div class="binfo"><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
-    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>${cur.id === 'stonify' ? 'одна деталь' : 'поставити'}</span>${cur.id === 'stonify' ? '<span><b>Shift + клік</b>уся хата</span>' : ''}<span><b>R</b>повернути</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
+    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>${cur.id === 'stonify' ? 'одна деталь' : 'поставити'}</span>${cur.id === 'stonify' ? '<span><b>Shift + клік</b>уся хата</span>' : ''}<span><b>R</b>повернути</span><span><b>C</b>така сама</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = html; }
 }
 
@@ -225,6 +225,7 @@ function drawDungeonMap(ctx, size, d) {
   { const [x, y] = P(g.exit.x, g.exit.z); ctx.fillText('☀️', x, y); }
   if (g.down) { const [x, y] = P(g.down.x, g.down.z); ctx.fillText('⬇️', x, y); }
   for (const e of G.enemies) { if (!e.dungeon) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#ff5544'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); }
+  for (const m of d.marks) if (m.icon === '📣') { const [x, y] = P(m.x, m.z); ctx.fillText('📣', x, y); }
   drawFriends(ctx, P, size, size > 400);
   const [px, py] = P(d.pos.x, d.pos.z);
   ctx.save(); ctx.translate(px, py); ctx.rotate(-d.yaw); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 7); ctx.lineTo(0, 3); ctx.lineTo(-5, 7); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -274,6 +275,7 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
     if (m.target) { ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, fs * .9, 0, 7); ctx.stroke(); }
     ctx.font = `${fs}px system-ui`; ctx.fillStyle = m.color || '#fff'; ctx.fillText(m.icon, x, y);
     if (big && m.label) { ctx.font = '600 13px Inter, system-ui'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3; ctx.strokeText(m.label, x, y + fs * .9); ctx.fillText(m.label, x, y + fs * .9); }
+    if (m.off) { ctx.strokeStyle = '#ff6a5a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x - fs / 2, y - fs / 2); ctx.lineTo(x + fs / 2, y + fs / 2); ctx.moveTo(x + fs / 2, y - fs / 2); ctx.lineTo(x - fs / 2, y + fs / 2); ctx.stroke(); }
     ctx.globalAlpha = 1;
   }
   for (const a of d.altars) {
@@ -300,7 +302,7 @@ const fullSpan = () => G.islands?.length ? 3300 : SIZE;
 function drawBig() { const c = $('#bigmap canvas'); if (!lastHud) return; drawMap(c.getContext('2d'), c.width, BM.cx, BM.cz, BM.span, lastHud, true); $('#mzoom').textContent = `${Math.round(fullSpan() / BM.span * 10) / 10}×`; }
 export function toggleMap(on) {
   const m = $('#bigmap'); m.style.display = on ? 'flex' : 'none';
-  const wasOpen = BM.open; BM.open = !!on;
+  const wasOpen = BM.open; BM.open = !!on; closePin(); if (on) renderPinBar();
   if (on && !wasOpen && innerWidth < 1400) $('#bigmap .mleg').classList.add('hide');
   if (on) {
     const c = m.querySelector('canvas'); const s = Math.max(320, Math.min(innerWidth - 140, innerHeight) * .9); c.width = c.height = s * Math.min(2, devicePixelRatio); c.style.width = c.style.height = s + 'px';
@@ -318,7 +320,7 @@ const recCat = r => { if (r.item) return FOODS[r.id] || ITEMS[r.id].use ? 'food'
 function itemInfo(k) {
   if (!ITEMS[k]) return '';
   const inf = ITEM_INFO[k], f = FOODS[k];
-  return `<div class="iihead">${icon(k, 34)}<b>${ITEMS[k].n}</b></div>${f ? `<div>🍽️ +${f.hp} ❤ здоров'я, +${f.st} ⚡ витривалості, ${Math.round(f.dur / 60)} хв</div>` : ''}${inf ? `<div><span class="dim">Де взяти:</span> ${inf[0]}</div><div><span class="dim">Для чого:</span> ${inf[1]}</div>` : ''}`;
+  return `<div class="iihead">${icon(k, 34)}<b>${ITEMS[k].n}</b></div>${f ? `<div>🍽️ +${f.hp} ❤ здоров'я, +${f.st} ⚡ витривалості, ${Math.round(f.dur / 60)} хв</div>` : ''}${inf ? `<div><span class="dim">Де взяти:</span> ${inf[0]}</div><div><span class="dim">Для чого:</span> ${inf[1]}</div>` : ''}${G.stock(k) > (G.st.inv[k] || 0) ? `<div><span class="dim">У скринях поруч:</span> ${G.stock(k) - (G.st.inv[k] || 0)}</div>` : ''}`;
 }
 // item groups for the inventory grid
 const ITEM_GROUP = k => FOODS[k] || ITEMS[k].use || /seeds$/.test(k) ? 'food' : /^t\d$/.test(k) || ['tusk', 'gland', 'slime', 'iceheart', 'totem', 'treasure_map'].includes(k) ? 'boss' : ['coin', 'bomb', 'arrow_poison', 'arrow_frost', 'arrow_fire', 'arrow', 'raft', 'drakkar'].includes(k) ? 'misc' : 'res';
@@ -378,7 +380,7 @@ export function renderInv(force) {
     const L0 = up === true && lineOf(r.id), from = L0 && L0.line.ids[L0.tier - 1]; // re-forging: compared with the piece it is made from
     const cur = !m ? null : better ? main(r.id) : from ? main(from) : st.equip[def.slot] && st.equip[def.slot] !== 'fists' && !(def.mine || def.chop > 1) ? main(st.equip[def.slot]) : null, dv = m && cur ? m.v - cur.v : 0;
     const stat = m ? `<span class="rs">${m.i} <b>${better || from ? `${cur.v} → ${m.v}` : m.v}${m.p || ''}</b> ${m.u}${!better && !from && dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}</span>` : f ? `<span class="rs">❤️ <b>+${f.hp}</b> ⚡ <b>+${f.st}</b> · ${Math.round(f.dur / 60)} хв</span>` : `<span class="rs dim">${r.item ? (ITEM_INFO[r.id] || ['', ''])[1] : extra(r.id)}</span>`;
-    return `<div class="rec${can(x) ? ' can' : ''}" ${r.item ? `data-item="${r.id}"` : `data-tip="${r.id}"`}><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${from ? `${EQUIP[from].n}${lv(from) ? ' +' + lv(from) : ''} → ` : ''}${def.n}${r.qty ? ` ×${r.qty}` : ''}${better ? ` +${L}` : ''}</b>${stat}</div><div class="chips">${Object.entries(r.cost).map(([k, n]) => chipOf(k, G.stock(k), n)).join('')}</div>${x.reqOk ? `<button data-${better ? 'up' : 'craft'}="${r.id}" ${can(x) ? '' : 'disabled'}>${better ? 'Покращити' : up ? 'Перекувати' : 'Створити'}</button>` : `<span class="rneed">Потрібно:<br>${STATION_NAMES[r.station]}</span>`}</div>`;
+    return `<div class="rec${can(x) ? ' can' : ''}" ${r.item ? `data-item="${r.id}"` : `data-tip="${r.id}"`}><span class="ri">${r.item ? icon(r.id, 30) : def.i}</span><div class="rb"><b>${from ? `${EQUIP[from].n}${lv(from) ? ' +' + lv(from) : ''} → ` : ''}${def.n}${r.qty ? ` ×${r.qty}` : ''}${better ? ` +${L}` : ''}</b>${stat}</div><div class="chips">${Object.entries(r.cost).map(([k, n]) => chipOf(k, G.stock(k), n)).join('')}</div><button class="track${G.tracked(r.id, better) ? ' on' : ''}" data-track="${r.id}" data-tup="${better ? 1 : 0}" title="${G.tracked(r.id, better) ? 'Прибрати з екрана' : 'Тримати на екрані, що треба зібрати'}">📌</button>${x.reqOk ? `<button data-${better ? 'up' : 'craft'}="${r.id}" ${can(x) ? '' : 'disabled'}>${better ? 'Покращити' : up ? 'Перекувати' : 'Створити'}</button>` : `<span class="rneed">Потрібно:<br>${STATION_NAMES[r.station]}</span>`}</div>`;
   };
   const cats = REC_CATS.filter(([k]) => k === 'all' || list.some(x => cat(x) === k)); if (!cats.some(([k]) => k === recTab)) recTab = 'all';
   html += `<div class="col wide"><div class="rhead"><h3>Ремесло</h3><button class="close2" data-close>✕</button></div><div class="rcats">${cats.map(([k, n]) => { const c = list.filter(x => can(x) && (k === 'all' || cat(x) === k)).length; return `<button class="${k === recTab ? 'on' : ''}" data-rcat="${k}">${n}${c ? ` <i>${c}</i>` : ''}</button>`; }).join('')}</div><div class="recipes">`;
@@ -396,6 +398,7 @@ function putInv(p, html, tab) {
 export function bindInv() {
   $('#inv').addEventListener('click', e => {
     if (e.target.closest('[data-close]')) return G.closePanels();
+    const tr = e.target.closest('[data-track]'); if (tr) { G.track(tr.dataset.track, tr.dataset.tup === '1'); renderInv(true); return; }
     const rc = e.target.closest('[data-rcat]'); if (rc) { recTab = rc.dataset.rcat; return renderInv(true); }
     const sc = e.target.closest('[data-scrap]'); if (sc) { if (scrapSure(sc.dataset.scrap)) G.scrap(sc.dataset.scrap); renderInv(true); return; }
     const c = e.target.closest('[data-craft]'); if (c) { G.craft(c.dataset.craft); renderInv(true); return; }
@@ -432,7 +435,7 @@ export function renderChest() {
       ${CH.gear ? `<h3>⚔️ Спорядження <small>поклади, щоб передати другові</small></h3><div class="grid">${CH.gear().map(g => `<div class="cell click" data-gear="${g.id}" title="${EQUIP[g.id].n}${g.on ? ' · зараз одягнено' : ''}"><span>${EQUIP[g.id].i}</span><b>${g.on ? '✔' : ''}${g.L ? '+' + g.L : ''}${g.fx ? RUNES[g.fx].i : ''}</b><em>${EQUIP[g.id].n}</em></div>`).join('') || '<div class="emptyt">Немає</div>'}</div>` : ''}
       <button data-all="put" ${ii.length ? '' : 'disabled'}>Покласти все</button> ${CH.stack ? '<button data-all="stack">Скласти схоже</button>' : ''}</div>
     ${CH.piece ? `<div class="chname">Назва скрині: <input type="text" id="chLabel" maxlength="20" value="${(CH.piece.label || '').replace(/"/g, '')}" placeholder="напр. Руда"> <button data-all="sort">Сортувати</button></div>` : ''}
-    <div class="hint" style="flex-basis:100%">Клацни по предмету, щоб перекласти його. E або Esc — закрити.</div>`;
+    <div class="hint" style="flex-basis:100%">Клік — перекласти все, Shift + клік — половину, Alt (⌥) + клік — одну штуку. E або Esc — закрити.</div>`;
 }
 // the smelter uses the same window: what is inside on the left, what fits in on the right
 function renderSmelter() {
@@ -453,8 +456,9 @@ export function bindChest(close) {
     if (e.target.closest('.close')) return close();
     const sc = e.target.closest('[data-chscrap]'); if (sc) { if (scrapSure(sc.dataset.chscrap)) CH.scrap(sc.dataset.chscrap); renderChest(); return; }
     const t = e.target.closest('[data-take]'), p = e.target.closest('[data-put]'), a = e.target.closest('[data-all]');
-    if (t) CH.take(t.dataset.take);
-    if (p) CH.put(p.dataset.put);
+    const part = e.shiftKey ? 'half' : e.altKey ? 'one' : null;
+    if (t) CH.take(t.dataset.take, part);
+    if (p) CH.put(p.dataset.put, part);
     const gr = e.target.closest('[data-gear]'); if (gr) CH.putGear(gr.dataset.gear);
     if (a?.dataset.all === 'take') for (const k of Object.keys(CH.items)) CH.take(k);
     if (a?.dataset.all === 'put') for (const k of Object.keys(CH.inv)) if (CH.inv[k] > 0 && (!CH.accept || CH.accept(k))) CH.put(k);
@@ -488,13 +492,41 @@ export function bindChar(close) {
   });
 }
 
+// ---------- marks: pick an icon below the map, click the map. A click on a mark opens it ----------
+let pinTool = 'go', pinId = null;
+const TOOLS = () => [['go', '📍', 'Вести сюди'], ...Object.entries(PINS).map(([k, n]) => [k, k, n]), ...(G.net.role ? [['ping', '📣', 'Показати друзям']] : [])];
+function renderPinBar() { const l = TOOLS(); if (!l.some(t => t[0] === pinTool)) pinTool = 'go'; $('#pinbar').innerHTML = l.map(([k, i, n]) => `<button data-tool="${k}" class="${k === pinTool ? 'on' : ''}"><span>${i}</span><small>${n}</small></button>`).join(''); }
+function closePin() { pinId = null; $('#pinedit').style.display = 'none'; }
+function openPin(q, e) {
+  pinId = q.id; const b = $('#pinedit'); b.style.display = 'flex';
+  b.innerHTML = `<div class="pr"><span class="pi">${q.k}</span><input type="text" maxlength="24" value="${q.n}" placeholder="Назва мітки"></div><div class="pr"><button data-pin="go">📍 Вести</button><button data-pin="done">${q.d ? '↩ Повернути' : '✖ Викреслити'}</button><button data-pin="del">🗑 Прибрати</button></div>`;
+  b.style.left = Math.max(10, Math.min(innerWidth - b.offsetWidth - 10, e.clientX + 14)) + 'px'; b.style.top = Math.max(10, Math.min(innerHeight - b.offsetHeight - 10, e.clientY + 14)) + 'px';
+}
+const redrawSoon = () => setTimeout(() => BM.open && drawBig(), 160); // the marks are collected with the next HUD frame
+function mapClick(e, x, z, r) {
+  if (lastHud?.dungeon) return;
+  const near = 18 / r.width * BM.span, hit = G.pins().map(q => [q, Math.hypot(q.x - x, q.z - z)]).filter(a => a[1] < near).sort((a, b) => a[1] - b[1])[0]?.[0];
+  if (e.button === 2) { if (hit) { G.delPin(hit.id); closePin(); } }
+  else if (hit) openPin(hit, e);
+  else if (pinId) closePin();
+  else if (pinTool === 'go') G.setWaypoint(x, z);
+  else if (pinTool === 'ping') G.pingMap(x, z);
+  else { const q = G.setPin({ k: pinTool, x, z, n: PINS[pinTool] }); if (q) { openPin(q, e); $('#pinedit input').select(); } }
+  redrawSoon();
+}
 export function bindMap() {
+  $('#pinbar').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) { pinTool = b.dataset.tool; closePin(); renderPinBar(); } });
+  const pe = $('#pinedit'), cur = () => G.pins().find(q => q.id === pinId), save = () => { const q = cur(), v = pe.querySelector('input')?.value; if (q && v != null && v !== q.n) G.setPin({ ...q, n: v }); };
+  pe.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') { save(); closePin(); redrawSoon(); } if (e.code === 'Escape') closePin(); });
+  pe.addEventListener('keyup', e => e.stopPropagation());
+  pe.addEventListener('change', () => { save(); redrawSoon(); });
+  pe.addEventListener('click', e => { const a = e.target.closest('[data-pin]')?.dataset.pin, q = cur(); if (!a || !q) return; if (a === 'go') G.setWaypoint(q.x, q.z); if (a === 'done') G.setPin({ ...q, d: q.d ? 0 : 1 }); if (a === 'del') G.delPin(q.id); closePin(); redrawSoon(); });
   const c = $('#bigmap canvas');
   const toWorld = e => { const r = c.getBoundingClientRect(); return [BM.cx + ((e.clientX - r.left) / r.width - .5) * BM.span, BM.cz + ((e.clientY - r.top) / r.height - .5) * BM.span]; };
   let drag = null;
   c.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, cx: BM.cx, cz: BM.cz, moved: 0 }; c.setPointerCapture(e.pointerId); });
   c.addEventListener('pointermove', e => { if (!drag) return; const r = c.getBoundingClientRect(), dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.hypot(dx, dy)); if (drag.moved > 4) { BM.cx = drag.cx - dx / r.width * BM.span; BM.cz = drag.cz - dy / r.height * BM.span; drawBig(); } });
-  c.addEventListener('pointerup', e => { if (drag && drag.moved <= 4) { const [x, z] = toWorld(e); G.setWaypoint(x, z); drawBig(); } drag = null; });
+  c.addEventListener('pointerup', e => { if (drag && drag.moved <= 4) { const [x, z] = toWorld(e); mapClick(e, x, z, c.getBoundingClientRect()); } drag = null; });
   c.addEventListener('wheel', e => { e.preventDefault(); const [x, z] = toWorld(e); zoomBig(Math.exp(e.deltaY * (e.ctrlKey ? .012 : .0025)), x, z); }, { passive: false });
   $('#bigmap').addEventListener('click', e => { const b = e.target.closest('[data-mz]'); if (!b) return; const a = b.dataset.mz;
     if (a === 'leg') { $('#bigmap .mleg').classList.toggle('hide'); return; }

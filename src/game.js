@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, TRICK_TIP, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, TRICK_TIP, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, gearModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -54,6 +54,12 @@ const TIPS = {
   biome4: 'Згарища: найнебезпечніший край.',
 };
 
+const cleanName = s => String(s || 'Друг').replace(/[<>&"]/g, '').slice(0, 20) || 'Друг';
+// a map mark from a save or from a friend: only known icons, real numbers and short names
+function cleanPin(q) {
+  if (!q || !Object.hasOwn(PINS, q.k) || !Number.isFinite(q.x) || !Number.isFinite(q.z)) return null;
+  return { id: String(q.id || '').slice(0, 24) || Math.random().toString(36).slice(2, 10), k: q.k, x: Math.round(q.x), z: Math.round(q.z), n: String(q.n ?? '').replace(/[<>&"]/g, '').slice(0, 24), d: q.d ? 1 : 0 };
+}
 export function createGame(ctx) {
   const { renderer, scene, camera, world, post, sky, water, weather, grassRef, settings, slot } = ctx;
   const diff = DIFFS[slot.diff] || DIFFS.normal;
@@ -87,7 +93,7 @@ export function createGame(ctx) {
     skills: Object.assign(Object.fromEntries(Object.keys(SKILLS).map(k => [k, { lvl: 1, xp: 0 }])), slot.skills || {}),
     hero: Object.assign({ lvl: 1, xp: 0, points: 0 }, slot.hero || {}), talents: Object.assign(Object.fromEntries(Object.keys(TALENTS).map(k => [k, 0])), slot.talents || {}),
     daily: slot.daily || null, blood: false,
-    cleared: new Set(slot.cleared || []), waypoint: slot.waypoint || null, ores: new Set(slot.ores || []),
+    cleared: new Set(slot.cleared || []), waypoint: slot.waypoint || null, pins: (slot.pins || []).map(cleanPin).filter(Boolean), ores: new Set(slot.ores || []),
     quest: slot.quest || 0, story: Number.isInteger(slot.story) ? clamp(slot.story, 0, STORY.length) : 0, storyIntro: !!slot.storyIntro, flags: Object.assign({}, slot.flags || {}), stats: Object.assign({ trees: 0, kills: 0, built: 0, chests: 0, fish: 0, pets: 0, comps: 0, cooked: 0, portals: 0, islands: 0, camps: 0, storms: 0 }, slot.stats || {}),
     upg: Object.assign({}, slot.upg || {}), ach: new Set(slot.ach || []), wx: slot.wx || null, chests: Object.assign({}, slot.chests || {}), sitesSeen: new Set(slot.sitesSeen || []),
   };
@@ -304,7 +310,7 @@ export function createGame(ctx) {
       if (p.items) { const d = diffItems(p._ci || {}, p.items); if (d) { NW.send({ t: 'cd', u: p.uid, d }); p._ci = { ...p.items }; } } }
     for (const id in st.chests) { const d = diffItems(chestSh[id] || {}, st.chests[id]); if (d) { NW.send({ t: 'cd', id, d }); chestSh[id] = { ...st.chests[id] }; } }
   }
-  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
+  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, pins: st.pins, fog: packBits(st.explored), boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
   function syncChestVisual(id, open) {
     const obj = sites.find(sv => sv.id === id)?.g.userData.chest || D?.chests.find(c => c.id === id)?.obj;
     if (open) openChestAnim(obj);
@@ -328,6 +334,7 @@ export function createGame(ctx) {
       }
       for (const id in st.chests) if (!w.chests?.[id]) delete st.chests[id];
       for (const id in w.chests || {}) st.chests[id] = setItems(st.chests[id] || {}, w.chests[id]);
+      st.pins = (w.pins || []).map(cleanPin).filter(Boolean); mergeFog(w.fog);
       for (const b of boats.slice()) if (b !== boatRide && !(w.boats || []).some(q => q.id === b.id)) removeBoat(b);
       for (const b of w.boats || []) applyBoat(b);
     } finally { NW.applying = false; }
@@ -366,6 +373,11 @@ export function createGame(ctx) {
         case 'undo': undoItems(m.items); break;
         case 'rdmg': { const r = world.resources[m.id]; if (r?.alive) { r.hp = Math.max(.01, r.hp - m.d); const at = new V3(r.x, r.y + 1.3, r.z); if (at.distanceTo(P.pos) < 45) { burst(at, RES[r.kind].tree ? 0x8a6235 : 0x8b8b86, 5, 3); snd(RES[r.kind].tree ? 'chop' : 'mine', r); } } break; }
         case 'claim': if (claimed.delete(from + m.key)) NW.to(from, { t: 'undo', items: m.items }); break;
+        case 'pin': { const q = cleanPin(m.q); if (!q) break; const i = st.pins.findIndex(p => p.id === q.id); if (i >= 0) st.pins[i] = q; else if (st.pins.length < PIN_MAX) st.pins.push(q); break; }
+        case 'pin-': st.pins = st.pins.filter(p => p.id !== m.id); break;
+        case 'fog': mergeFog(m.f); break;
+        case 'ping': showPing(m); break;
+        case 'pow': if (Object.hasOwn(POWERS, m.id) && m.sp === mySpace() && !st.dead && !st.status.power && Math.hypot(m.x - P.pos.x, m.z - P.pos.z) < 30) { const pw = POWERS[m.id]; st.status.power = { id: m.id, left: pw.dur }; UI.banner(pw.i + ' ' + pw.n, `${cleanName(m.n)} ділиться силою: ${pw.d}`, '#9fd8ff'); AU.sfx('power'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0x9fd8ff, 30, 6, 1, true); } break;
         case 'boat': applyBoat(m); break;
         case 'boat-': { const b = boats.find(q => q.id === m.id); if (b && b !== boatRide) removeBoat(b); break; }
         case 'coopworld': applyCoopWorld(m); break;
@@ -789,7 +801,13 @@ export function createGame(ctx) {
     if (!e.bossDef) e.kb.addScaledVector(d, Math.max(2, 8 - e.size * 2) * (o.heavy ? 2 : 1) * (o.kb || 1));
     burst(e.g.position.clone().add(new V3(0, e.size * .8, 0)), e.def.c2 ?? e.def.c1, 6, 4);
     UI.floatText(e.g.position.clone().add(new V3(0, e.size * 1.8 + .5, 0)), Math.round(dmg) || '❄', o.heavy || o.big ? '#ffb35a' : '#ffe08a', o.heavy || o.big);
-    if (e.hp <= 0) killEnemy(e);
+    if (e.hp <= 0) return killEnemy(e); // a silent kill warns nobody
+    if (o.player || o.by || o.mine) { callPack(e); if (COWARDS.has(e.type) && ordinary(e) && !e.fled && e.hp < e.maxHp * .25) { e.fled = true; e.fleeT = 4.5; e.atk = null; e.hop = 0; tag('😨 Тікає!', '#9fd8ff'); } }
+  }
+  const ordinary = e => !e.bossDef && !e.tame && !e.trader && !e.raid && !e.dungeon && !e.mini && !e.champion && !e.captain && !e.ruinGuard;
+  function callPack(e) { // the first wound: its kind nearby comes to help
+    if (e.called || D || !PACK_KIN.has(e.type) || !ordinary(e)) return; e.called = true;
+    for (const q of enemies) if (q !== e && q.type === e.type && !q.aggro && ordinary(q) && !q.remote && q.g.position.distanceTo(e.g.position) < 16) { q.aggro = true; q.returning = false; q.called = true; q.hitT = 4; UI.floatText(q.g.position.clone().add(new V3(0, q.size * 2 + .6, 0)), '❗', '#ffd27a'); }
   }
 
   const homeAt = at => { const b = builder.pieces.find(p => (p.id === 'bench' || p.id === 'bed') && Math.hypot(p.x - at.x, p.z - at.z) < 40); return !!b && builder.pieces.length >= 8; };
@@ -841,6 +859,18 @@ export function createGame(ctx) {
     for (let i = 0; i < 4; i++) setTimeout(() => beam(e.g.position.x + rand(-3, 3), e.g.position.z + rand(-3, 3), 0xff9d7a), i * 150);
   }
   // ---------- bosses ----------
+  // The first E at an altar tells what waits there, the second one within 15 s wakes the boss
+  let looked = null;
+  const lookedAt = (a, h) => looked?.a === a && looked.h === h && performance.now() < looked.until;
+  function bossLook(a, heat) {
+    const def = a.def, e = { bossDef: def }, w = weapon(), hp = def.hp * diff.hp * (1 + .8 * (targets().length - 1)) * (1 + .5 * heat);
+    const blows = Math.ceil(hp / Math.max(1, strike(st.equip.weapon).hit * resOf(e, dtypeOf(w)))), ok = (t, y) => `${y ? '✅' : '⬜'} ${t}`;
+    looked = { a, h: heat, until: performance.now() + 15000 }; AU.sfx('ui');
+    UI.guide(`${def.n}: ❤ ${Math.round(hp)}${weakOf(e) ? ` · слабкий до ${weakOf(e)}` : ''} · твоєю зброєю ≈${blows} ударів. ${TRICK_TIP[TRICK[def.id]] || ''} ${ok(`їжа ${st.foods.length}/3`, st.foods.length >= 3)} ${ok('відпочинок', st.status.rested > 0)} ${ok('зілля', has('potion_heal'))}. Готовий? Натисни E ще раз.`);
+  }
+  function wakeBoss(a, heat) {
+    if (boss || !canPay(a.def.offer) || lookedAt(a, heat)) { looked = null; summonBoss(a, false, heat); } else bossLook(a, heat);
+  }
   // heat 1-3: the ★ challenge after the finale
   function summonBoss(alt, free = false, heat = 0) {
     const def = alt.def;
@@ -1098,6 +1128,7 @@ export function createGame(ctx) {
             const smash = e.raid && !e.atk && (d > 4 || !level(e, T)) && builder.pieces.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 1.9 && Math.abs(q.y - p.y) < 2.5 && canSmash(q));
             const fire = !smash && def.fearFire && fires.find(f => Math.hypot(f.x - p.x, f.z - p.z) < 8);
             if (smash) { e.cd -= dt; atkK = e.cd > 1.2 ? 1 + (1.7 - e.cd) * 2 : Math.max(0, 1 - e.cd / .7); e.clip = 'over'; if (e.cd <= 0) { e.cd = 1.7; raidHit(smash, e.dmg * .9); } }
+            else if (e.fleeT > 0) { e.fleeT -= dt; dir = toP.clone().negate(); sp = def.speed * .85; } // hurt: runs, then comes back
             else if (fire) { dir = new V3(p.x - fire.x, 0, p.z - fire.z).normalize(); sp = 2.5; }
             else if (e.atk) {
               const A = e.atk; e.atkT += dt; e.clip = A.clip || A.k; atkK = beat(e.atkT, A.wind, A.k === 'charge' ? .85 : A.k === 'leap' ? .45 : .1, .3);
@@ -1158,7 +1189,7 @@ export function createGame(ctx) {
       const sup = builder.supportY(p.x, p.z, Math.max(p.y, e.footY ?? p.y), e.bossDef ? 1.6 : .75); if (sup > p.y) p.y = sup; e.footY = p.y; // stairs and steps, but no jump onto a two-metre platform
       if (e.hop) p.y += e.hop;
       e.moved = Math.hypot(p.x - ox, p.z - oz); e.wanted = dir && sp ? sp * dt : 0;
-      const face = e.aggro || e.bossDef ? Math.atan2(toP.x, toP.z) : dir ? Math.atan2(dir.x, dir.z) : e.g.rotation.y;
+      const face = e.fleeT > 0 && dir ? Math.atan2(dir.x, dir.z) : e.aggro || e.bossDef ? Math.atan2(toP.x, toP.z) : dir ? Math.atan2(dir.x, dir.z) : e.g.rotation.y;
       // committed to the blow: it no longer turns after you, so a step or a roll aside makes it miss; a breath sweeps round slowly
       const committed = e.atk && atkK > .72 && atkK < 1.3 && e.atk.k !== 'breath';
       if (!committed) e.g.rotation.y += angDiff(e.g.rotation.y, face) * Math.min(1, dt * (e.atk?.k === 'breath' && atkK >= 1 ? 1.4 : 7));
@@ -1311,6 +1342,7 @@ export function createGame(ctx) {
     if (st.powerCd > 0) return UI.toast(`Руна відновлюється: ${Math.ceil(st.powerCd)} с`);
     const pw = POWERS[st.activePower];
     st.status.power = { id: st.activePower, left: pw.dur }; st.powerCd = pw.cd;
+    if (NW.role) NW.send({ t: 'pow', id: st.activePower, x: P.pos.x, z: P.pos.z, sp: mySpace(), n: NW.myName?.() }); // friends within 30 m get it too
     UI.banner(pw.i + ' ' + pw.n, pw.d, '#9fd8ff'); AU.sfx('power'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0x9fd8ff, 30, 6, 1, true);
   }
   function craft(id) {
@@ -1414,7 +1446,7 @@ export function createGame(ctx) {
     for (const a of altars) {
       const d = Math.hypot(a.x - P.pos.x, a.z - P.pos.z); if (d > 4) continue;
       const done = st.bosses.has(a.boss), h = done && st.flags.beacon ? (st.flags.bheat?.[a.boss] || 0) + 1 : 0;
-      res.push({ d, text: done ? h > 3 ? `${a.def.n} — підкорений ★★★` : h ? `Виклик ${'★'.repeat(h)}: ${a.def.n} (${costStr(a.def.offer)})` : `${a.def.n} — переможений ✓` : `викликати: ${a.def.n} (${costStr(a.def.offer)})`, act: () => { if (!done) summonBoss(a); else if (h && h <= 3) summonBoss(a, false, h); } });
+      res.push({ d, text: done ? h > 3 ? `${a.def.n} — підкорений ★★★` : h ? `Виклик ${'★'.repeat(h)}: ${a.def.n} (${costStr(a.def.offer)})` : `${a.def.n} — переможений ✓` : lookedAt(a, 0) ? `ще раз — розбудити: ${a.def.n}!` : `вівтар: ${a.def.n} (${costStr(a.def.offer)})`, act: () => { if (!done) wakeBoss(a, 0); else if (h && h <= 3) wakeBoss(a, h); } });
     }
     st.graves.forEach((gr, i) => {
       const d = Math.hypot(gr.x - P.pos.x, gr.z - P.pos.z); if (d > 2.5) return;
@@ -1457,6 +1489,11 @@ export function createGame(ctx) {
     if (weak !== builder.integrity) builder.setIntegrityView(weak);
     const aimP = builder.pieceAt(camera, P);
     UI.buildbar({ list, idx: st.blueprint ? -1 : st.pieceIdx, cur: def, ok: planOk, group: rgroup, nHouse: HOUSE.length, thumb: pieceThumb, stock }, st.blueprint ? '' : aimP ? `Під прицілом: ${PIECES.find(d => d.id === aimP.id).n} ${Math.ceil(aimP.hp / aimP.maxHp * 100)}%` : '');
+  }
+  function pickPiece() { // take the piece under the crosshair, turned the same way
+    const p = builder.pieceAt(camera, P); if (!p) return UI.toast('Наведи на деталь, щоб узяти таку саму');
+    if (!availablePieces().some(d => d.id === p.id)) return UI.toast('Цю деталь окремо не ставлять');
+    selectBlueprint(p.id); lastPiece = p.id; st.rotIdx = Math.round(p.rot / (Math.PI / 2)) & 3; st.rotSet = true; UI.toast(`🎯 ${PIECES.find(d => d.id === p.id).n}`, 'dim');
   }
   function undoBuild() {
     const u = undo.pop(); if (!u) return UI.toast('Немає що скасовувати');
@@ -1709,6 +1746,8 @@ export function createGame(ctx) {
     if (st.buildMode && e.code === 'ArrowRight') stepPiece(1);
     if (e.code === 'KeyX' && st.buildMode) { if (keys.ShiftLeft || keys.ShiftRight) demolishAll(); else demolish(); }
     if (e.code === 'KeyT' && st.buildMode) repair();
+    if (e.code === 'KeyC' && st.buildMode && !e.repeat) pickPiece();
+    if (e.code === 'KeyY' && !e.repeat) pingAim();
     if (e.code === 'KeyE') { const it = findInteract(); if (it) it.act(); }
     if (e.code === 'KeyF') eat();
     if (e.code === 'KeyC' && !st.buildMode) { if (has('potion_heal')) usePotion('potion_heal'); else UI.toast('Цілюще зілля варять на вогнищі: 5 ягід + 2 гриби'); }
@@ -1727,6 +1766,7 @@ export function createGame(ctx) {
     if (st.dead || st.paused || st.uiOpen) return;
     if (radial) return closeRadial(e.button === 0);
     if (e.button === 0) { if (st.buildMode) placePiece(); else if (weapon().ranged) shootArrow(P.draw); else { swing(); const w = weapon(); P.work = (w.chop > 1 || w.mine) && !enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7) ? aimResource() : null; } }
+    if (e.button === 1) { if (st.buildMode) pickPiece(); else pingAim(); }
     if (e.button === 2 && !st.buildMode) { guard(); if (!st.tips.has('block')) tip('block'); }
   }
   function onMouseUp(e) {
@@ -1888,16 +1928,30 @@ export function createGame(ctx) {
   }
 
   // ---------- explored map ----------
-  function reveal() {
-    if (D) return;
-    for (const sv of sites) if (!st.sitesSeen.has(sv.id) && Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z) < 110) { st.sitesSeen.add(sv.id); UI.toast(sv.kind === 'ruin' ? '✦ Знайдено руїни зі скарбом' : '⛬ Знайдено вхід у курган (підземелля)', 'gold'); }
-    // remember ore deposits you have seen, so the map can show where to mine
-    for (const r of world.query(P.pos.x, P.pos.z, 45, [])) if ((r.kind.startsWith('ore_') || r.kind === 'crystal') && !st.ores.has(r.id) && st.ores.size < 600) { st.ores.add(r.id); if (!st.tips.has('ore_' + r.kind)) { st.tips.add('ore_' + r.kind); UI.toast(`⛏️ Знайдено: ${ORE_NAMES[r.kind]} — позначено на карті`, 'gold'); } }
-    const cs = SIZE / EXPN, R = 90, ci = Math.floor((P.pos.x + HALF) / cs), cj = Math.floor((P.pos.z + HALF) / cs), rr = Math.ceil(R / cs);
+  function mergeFog(bits) { if (typeof bits !== 'string') return; try { const f = unpackBits(bits, EXPN * EXPN); for (let i = 0; i < f.length; i++) if (f[i]) st.explored[i] = 1; } catch { /* a broken map piece is not worth a crash */ } }
+  function openFog(x, z) {
+    const cs = SIZE / EXPN, R = 90, ci = Math.floor((x + HALF) / cs), cj = Math.floor((z + HALF) / cs), rr = Math.ceil(R / cs);
     for (let j = cj - rr; j <= cj + rr; j++) for (let i = ci - rr; i <= ci + rr; i++) {
       if (i < 0 || j < 0 || i >= EXPN || j >= EXPN) continue;
       if (Math.hypot((i - ci) * cs, (j - cj) * cs) < R) st.explored[j * EXPN + i] = 1;
     }
+  }
+  let fogSent = false;
+  function reveal() {
+    if (NW.role) { // friends explore for each other
+      if (!fogSent) { fogSent = true; NW.send({ t: 'fog', f: packBits(st.explored) }); if (NW.role === 'guest') mergeFog(slot.fog); }
+      for (const r of NW.players()) if (r.space === 'surface') {
+        openFog(r.pos.x, r.pos.z);
+        if (!D && Math.hypot(r.pos.x - P.pos.x, r.pos.z - P.pos.z) < 60) continue; // side by side: I find the same things myself
+        for (const sv of sites) if (!st.sitesSeen.has(sv.id) && Math.hypot(sv.x - r.pos.x, sv.z - r.pos.z) < 110) { st.sitesSeen.add(sv.id); UI.toast(`🤝 ${r.name}: ${sv.kind === 'ruin' ? 'знайдено руїни ✦' : 'знайдено курган ⛬'}`, 'gold'); }
+        for (const a of altars) if (!st.discovered.has(a.boss) && Math.hypot(a.x - r.pos.x, a.z - r.pos.z) < 130) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(q => q.boss !== a.boss); UI.toast(`🤝 ${r.name}: знайдено вівтар ◆ ${a.def.n}`, 'gold'); }
+      }
+    } else fogSent = false;
+    if (D) return;
+    for (const sv of sites) if (!st.sitesSeen.has(sv.id) && Math.hypot(sv.x - P.pos.x, sv.z - P.pos.z) < 110) { st.sitesSeen.add(sv.id); UI.toast(sv.kind === 'ruin' ? '✦ Знайдено руїни зі скарбом' : '⛬ Знайдено вхід у курган (підземелля)', 'gold'); }
+    // remember ore deposits you have seen, so the map can show where to mine
+    for (const r of world.query(P.pos.x, P.pos.z, 45, [])) if ((r.kind.startsWith('ore_') || r.kind === 'crystal') && !st.ores.has(r.id) && st.ores.size < 600) { st.ores.add(r.id); if (!st.tips.has('ore_' + r.kind)) { st.tips.add('ore_' + r.kind); UI.toast(`⛏️ Знайдено: ${ORE_NAMES[r.kind]} — позначено на карті`, 'gold'); } }
+    openFog(P.pos.x, P.pos.z);
     for (const a of altars) if (Math.hypot(a.x - P.pos.x, a.z - P.pos.z) < 130 && !st.discovered.has(a.boss)) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(r => r.boss !== a.boss); UI.toast(`◆ Знайдено вівтар: ${a.def.n}`, 'gold'); tip('altar'); }
   }
 
@@ -1914,6 +1968,7 @@ export function createGame(ctx) {
     if (st.blood) g.push('🩸 <b>Кривавий місяць</b>: здобич ×2');
     for (const gr of st.graves.slice(-1)) g.push(line('⚰️ Твої речі', dirText(gr.x, gr.z)));
     if (st.waypoint) g.push(line('📍 Мітка', dirText(st.waypoint.x, st.waypoint.z)));
+    const tr = trackLine(); if (tr) g.push(line(...tr));
     const q = QUESTS[st.quest];
     if (q) { const t = q.target?.(); g.push(line(q.t + (q.prog ? ' · ' + q.prog() : ''), q.how + (t ? ` <b>${dirText(t.x, t.z)}</b>` : ''))); }
     else if (D) g.push(line('Знайди Стража кургану', D.floors > 1 ? `Поверх ${D.floor + 1} з ${D.floors}` : ''));
@@ -1927,8 +1982,22 @@ export function createGame(ctx) {
       else { const n = Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0); g.push(line(`Виклики босів ★ ${n}/${ALL_BOSSES.length * 3}`, 'Поклич переможеного боса біля його вівтаря.')); }
     }
     const c = !D && !q && st.daily?.tasks.find(t => !t.done); if (c) g.push(line(`Виклик дня: ${DAILY_TXT(c)}`, `${Math.floor(c.have)}/${c.need} · ${c.coin} 🪙`));
-    return g.slice(0, 3);
+    return g.slice(0, tr ? 4 : 3);
   }
+  // ---------- a recipe pinned to the screen ----------
+  function trackNeeds() {
+    const t = st.flags.track; if (!t) return null;
+    const r = t.up ? upgInfo(t.id) : RECIPES.find(x => x.id === t.id);
+    if (!r?.cost || t.up && (r.max || !st.owned.has(t.id)) || !t.up && !r.item && st.owned.has(t.id)) { st.flags.track = null; return null; }
+    return { cost: r.cost, station: r.station, n: (r.item ? ITEMS[t.id] : EQUIP[t.id]).n + (t.up ? ` +${r.L + 1}` : '') };
+  }
+  function trackLine() {
+    const t = trackNeeds(); if (!t) return null;
+    const miss = Object.entries(t.cost).filter(([k, n]) => stock(k) < n);
+    if (!miss.length) return [`📌 ${t.n}: усе є!`, t.station ? `${STATION_NAMES[t.station]} → Tab` : 'Tab → створити'];
+    return [`📌 ${t.n}`, Object.entries(t.cost).map(([k, n]) => `${stock(k) >= n ? '✅' : ''}${ITEMS[k].i} ${Math.min(stock(k), n)}/${n}`).join(' · ') + (ITEM_INFO[miss[0][0]] ? `<br>${ITEMS[miss[0][0]].i} ${ITEM_INFO[miss[0][0]][0]}` : '')];
+  }
+  function track(id, up) { const t = st.flags.track; st.flags.track = t && t.id === id && !!t.up === !!up ? null : { id, up: !!up }; UI.goals(goals()); }
 
 
   // ---------- tutorial quests ----------
@@ -2002,10 +2071,38 @@ export function createGame(ctx) {
     for (const gr of st.compGraves) m.push({ x: gr.x, z: gr.z, icon: '🪦', label: `Могила: ${gr.name}`, compass: true, color: '#c9c9c9' });
     for (const e of enemies) if (e.tame) m.push({ x: e.g.position.x, z: e.g.position.z, icon: e.def.shape === 'wolf' ? '🐺' : '🐗', label: e.petName, small: true });
     for (const p of petGhosts.values()) if (p.sp === mySpace()) m.push({ x: p.g.position.x, z: p.g.position.z, icon: p.def.shape === 'wolf' ? '🐺' : '🐗', label: p.name, small: true });
+    for (const q of st.pins) m.push({ x: q.x, z: q.z, icon: q.k, label: q.n, pin: q.id, off: !!q.d, dim: !!q.d, compass: !q.d });
+    for (const q of pings) m.push({ x: q.x, z: q.z, icon: '📣', label: q.n, compass: true, target: true, color: '#7fd8ff' });
     if (st.waypoint) m.push({ x: st.waypoint.x, z: st.waypoint.z, icon: '📍', label: 'Твоя мітка', compass: true, target: true, color: '#ff6a5a' });
     for (const a of altars) if (st.discovered.has(a.boss) && !st.bosses.has(a.boss)) m.push({ x: a.x, z: a.z, icon: '', compass: false, label: '' });
     return m;
   }
+
+  // ---------- marks on the map and pings ----------
+  // Marks belong to the world: friends see the same ones, like buildings
+  function setPin(q) { q = cleanPin(q); if (!q) return null; const i = st.pins.findIndex(p => p.id === q.id); if (i < 0 && st.pins.length >= PIN_MAX) { UI.toast(`Забагато міток (${PIN_MAX}): прибери зайві`); return null; } if (i >= 0) st.pins[i] = q; else st.pins.push(q); if (NW.role) NW.send({ t: 'pin', q }); return q; }
+  function delPin(id) { st.pins = st.pins.filter(p => p.id !== id); if (NW.role) NW.send({ t: 'pin-', id }); }
+  const pings = [];
+  function showPing(m) {
+    if (![m.x, m.y, m.z].every(Number.isFinite) || m.sp !== mySpace()) return;
+    const n = cleanName(m.n), old = pings.findIndex(q => q.n === n); if (old >= 0) { scene.remove(pings[old].g); pings.splice(old, 1); }
+    const g = new THREE.Mesh(wpBeam.geometry, wpBeam.material.clone()); g.material.color.set(m.foe ? 0xff6a4a : 0x5fc8ff).multiplyScalar(2); g.position.set(m.x, m.y + 30, m.z); scene.add(g);
+    pings.push({ x: m.x, z: m.z, n, g, sp: m.sp, until: clock + 12 }); AU.sfx('clink', { pitch: 1.6 });
+    UI.toast(`📣 ${n}: ${m.foe ? 'ворог!' : 'сюди!'} ${dirText(m.x, m.z)}`, 'gold');
+  }
+  function sendPing(x, y, z, foe) { const m = { t: 'ping', x, y, z, foe: foe ? 1 : 0, sp: mySpace(), n: NW.role ? NW.myName?.() : 'Ти' }; if (NW.role) NW.send(m); showPing(m); }
+  const pingMap = (x, z) => D ? UI.toast('З кургану на карту не покажеш') : sendPing(x, world.groundY(x, z), z);
+  let pingAt = -9;
+  function pingAim() { // point at what is in the middle of the screen
+    if (clock - pingAt < 1) return; pingAt = clock;
+    const o = camera.position, d = camera.getWorldDirection(new V3()), q = new V3(); let foe = null;
+    for (let t = 2; t < 160; t += .5) {
+      q.copy(o).addScaledVector(d, t); foe = enemies.find(e => !e.tame && !e.trader && Math.hypot(e.g.position.x - q.x, e.g.position.y + e.size - q.y, e.g.position.z - q.z) < .6 + e.size);
+      if (foe || q.y < gY(q.x, q.z) || D?.blocked(q.x, q.z, .1)) break;
+    }
+    sendPing(q.x, gY(q.x, q.z), q.z, !!foe);
+  }
+  function updatePings() { for (let i = pings.length - 1; i >= 0; i--) if (clock > pings[i].until || pings[i].sp !== mySpace()) { scene.remove(pings[i].g); pings[i].g.material.dispose(); pings.splice(i, 1); } }
 
   // ---------- waypoint ----------
   const wpBeam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .35, .3).multiplyScalar(2), transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide }));
@@ -2092,19 +2189,20 @@ export function createGame(ctx) {
     });
     game.openPanel?.('chest'); game.closeChest = null;
   }
+  const partOf = (n, part) => part === 'half' ? Math.ceil(n / 2) : part === 'one' ? Math.min(1, n) : n;
   function openChestUI(title, items, obj, onLoot, piece) {
     if (obj && !obj.userData.xp) { obj.userData.xp = true; heroXp(8); dailyEvent('chest', 'chest', 1); }
     openChestAnim(obj); AU.sfx('door', { pitch: .8 });
     UI.chest({
       title, items, inv: st.inv,
-      take: k => {
+      take: (k, part) => {
         const n = items[k]; if (!n) return;
         if (gearOf(k)) {
           const no = gearBlock(k);
           if (no && piece) return UI.toast(no + (scrapNo(gearOf(k).id, true) ? '' : '. Зайве можна розібрати: ♻️')); // somebody's gear stays in our own chest; found loot improves ours or is taken apart
           if (!piece) { if (takeFound(k)) { gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); } } else { gainGear(k); gotGear.add(k); setTimeout(() => gotGear.delete(k), 4000); }
           if (n > 1) items[k] = n - 1; else delete items[k];
-        } else { st.inv[k] = (st.inv[k] || 0) + n; delete items[k]; }
+        } else { const q = partOf(n, part); st.inv[k] = (st.inv[k] || 0) + q; if (n > q) items[k] = n - q; else delete items[k]; }
          pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
       capacity: { slots: CHEST_SLOTS },
@@ -2123,8 +2221,8 @@ export function createGame(ctx) {
         gotScrap.set(k, scrapGain(g.id, g.L, g.fx)); setTimeout(() => gotScrap.delete(k), 4000); pieceT = 0; AU.sfx('mine', { pitch: 1.3 }); UI.markDirty();
       },
       piece, sort: () => { const o = Object.fromEntries(Object.entries(items).sort((a, b) => (ITEMS[a[0]]?.n || a[0]).localeCompare(ITEMS[b[0]]?.n || b[0]))); for (const k in items) delete items[k]; Object.assign(items, o); pieceT = 0; },
-      stack: () => { for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0) { const n = Math.min(st.inv[k], chestRoom(items, k)); if (n) { items[k] = (items[k] || 0) + n; st.inv[k] -= n; } } pieceT = 0; UI.markDirty(); },
-      put: k => { const n = Math.min(st.inv[k] || 0, chestRoom(items, k)); if (!n) { if (st.inv[k] > 0) UI.toast('Скриня заповнена: забери предмети або звільни комірку'); return; } items[k] = (items[k] || 0) + n; st.inv[k] -= n; pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
+      stack: () => { for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0 && items[k] > 0) { items[k] += st.inv[k]; st.inv[k] = 0; } pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
+      put: (k, part) => { const n = Math.min(partOf(st.inv[k] || 0, part), chestRoom(items, k)); if (!n) { if (st.inv[k] > 0) UI.toast('Скриня заповнена: забери предмети або звільни комірку'); return; } items[k] = (items[k] || 0) + n; st.inv[k] -= n; pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
     });
     game.openPanel?.('chest');
     game.closeChest = () => { if (obj?.userData.lid) obj.userData.lid.rotation.x = 0; };
@@ -2974,15 +3072,19 @@ export function createGame(ctx) {
   function quickStack() {
     const chests = builder.pieces.filter(p => p.id === 'chest' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 12);
     if (!chests.length) return UI.toast('Поруч немає скринь (12 м)');
-    let moved = 0;
-    for (const c of chests) {
-      c.items ||= {};
-      for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0 && !FOODS[k]) {
-        const n = Math.min(st.inv[k], chestRoom(c.items, k));
-        if (n > 0) { c.items[k] = (c.items[k] || 0) + n; st.inv[k] -= n; moved++; }
-      }
+    // Things go where the same things already lie. New kinds go to a chest without a name, the emptiest first.
+    // What you use on the road stays with you: food, potions, arrows, bombs, coins.
+    const free = c => CHEST_SLOTS - Object.values(c.items).filter(n => n > 0).length;
+    for (const c of chests) c.items ||= {};
+    let moved = 0, left = 0;
+    for (const k of Object.keys(st.inv)) {
+      if (!(st.inv[k] > 0) || FOODS[k] || ITEMS[k]?.use || /^(arrow|bomb|coin)/.test(k)) continue;
+      const c = chests.find(q => q.items[k] > 0) || chests.filter(q => !q.label && free(q) > 0).sort((a, b) => free(b) - free(a))[0];
+      if (!c) { left++; continue; }
+      c.items[k] = (c.items[k] || 0) + st.inv[k]; st.inv[k] = 0; moved++;
     }
-    UI.toast(moved ? `📦 Складено в скрині: ${moved} вид(ів) предметів` : 'Нема чого складати: у скринях немає таких предметів, як у тебе');
+    pieceT = 0;
+    UI.toast(moved ? `📦 Розкладено по скринях: ${moved} вид(ів)${left ? ` · без місця: ${left}` : ''}` : left ? 'Для цих речей немає місця: потрібна ще одна скриня без назви' : 'Нема чого складати');
     if (moved) AU.sfx('place', { pitch: 1.3 }); UI.markDirty();
   }
   // ---- portals ----
@@ -3372,7 +3474,7 @@ export function createGame(ctx) {
     P.obj.visible = !st.dead;
     const ph0 = P.phase;
     animatePlayer(P.obj, P, dt);
-    updateGlints(dt); smokeTick(dt); updateWaypoint(); boatVisuals();
+    updateGlints(dt); smokeTick(dt); updateWaypoint(); updatePings(); boatVisuals();
     if (P.onGround && !st.dead && Math.floor(P.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) AU.sfx('step', { snow: P.biome === 3, vol: Math.hypot(P.vel.x, P.vel.z) > 7 ? 1 : .7 });
     // adaptive music + ambience
     let threat = false;
@@ -3477,7 +3579,7 @@ export function createGame(ctx) {
     return Object.assign(slot, {
       v: 2, t: st.t, day: st.day, playTime: st.playTime, fresh: false, story: st.story, storyIntro: st.storyIntro,
       player: D ? { x: D.ret.x, y: D.ret.y, z: D.ret.z, hp: P.hp, st: P.st, yaw: cam.yaw } : { x: P.pos.x, y: P.pos.y, z: P.pos.z, hp: P.hp, st: P.st, yaw: cam.yaw },
-      boats: boats.map(boatSnap), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
+      pins: st.pins, boats: boats.map(boatSnap), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,
       rested: st.status.rested, foodlessT: st.foodlessT, spawn: st.spawn, graves: st.graves, skills: st.skills, hero: st.hero, talents: st.talents, tips: [...st.tips], explored: packBits(st.explored), discovered: [...st.discovered], victory: st.victory,
       planted: plantList(), ground: [...ground], removed: [...removed].filter(i => typeof i === 'number'), builds: builder.serialize(),
@@ -3503,7 +3605,7 @@ export function createGame(ctx) {
     spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, runeOf, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
-    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
+    islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
     _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,

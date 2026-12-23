@@ -513,6 +513,12 @@ export const TRICK_TIP = {
   ram: 'Відскоч від тарану: якщо бос нікого не зачепить, він на мить оглухне. Тоді бий!', brood: 'Поки живі помічники, бос майже невразливий. Спершу вбий їх, і він розгубиться.',
   regen: 'Бос лікується, якщо його не бити. Не відступай надовго й бери протиотруту.', shell: 'Крижаний панцир розбивають важкі удари (R), добивання й булава.', heat: 'Після вогняного подиху бос перегрівається: у цю мить удари сильніші.',
 };
+// marks a player can put on the map: icon -> its usual name
+export const PINS = { '🏠': 'База', '⛏️': 'Руда', '📦': 'Схованка', '💀': 'Небезпека', '🌿': 'Припаси', '❗': 'Важливо' };
+export const PIN_MAX = 150;
+// foes that call their kind for help and run away for a while when badly hurt
+export const PACK_KIN = new Set(['boar', 'greywolf', 'icewolf', 'ashhound', 'wildling', 'bandit', 'bandit_archer', 'savage']);
+export const COWARDS = new Set(['boar', 'greywolf', 'icewolf', 'wildling', 'bandit', 'bandit_archer']);
 export const TUNE = {
   boar: [1.3, 1], ram: [1.3, 1], wildling: [1.4, 1.1], bandit: [1.3, 1], bandit_archer: [1.3, 1], shade: [1.25, 1],
   spider: [1.7, 1.35], skeleton: [1.6, 1.35], skel_archer: [1.5, 1.25], skel_guard: [1.2, 1.3], greywolf: [1.7, 1.35], mossgiant: [1.6, 1],
