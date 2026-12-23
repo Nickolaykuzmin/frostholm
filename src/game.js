@@ -31,7 +31,7 @@ const WEATHER = {
 const WX_BIOME = { 0: [['clear', 6], ['rain', 2.5], ['storm', 1], ['fog', .6]], 1: [['clear', 4], ['fog', 3], ['rain', 2.5], ['storm', .6]], 2: [['rain', 5], ['fog', 4], ['storm', 1.5], ['clear', 1]], 3: [['snow', 5], ['blizzard', 2.5], ['clear', 2]], 4: [['ash', 6], ['clear', 2], ['storm', 1]] };
 const ORE_COL = { ore_cu: '#e8935a', ore_fe: '#9a6a4a', ore_ag: '#eef2f7', ore_ob: '#b07ae0', crystal: '#9fe8ff' };
 const SWIM = -1.3, EXPN = 128;
-const CHEST_SLOTS = 20, CHEST_STACK = 99;
+const CHEST_SLOTS = 20; // kinds of items in one chest; the amount of each kind is not limited
 const WEAPON_ORDER = ['fists', 'club', 'club_stone', 'axe', 'axe_cu', 'axe_fe', 'axe_guard', 'axe_frost', 'bow', 'bow_fe', 'rod', 'sword_bone', 'sword_venom', 'sword_flame', 'pick1', 'pick2', 'pick3', 'pick4', 'sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'];
 const TIPS = {
   start: 'Збери гілки й камінці (E), потім верстак (B).',
@@ -512,9 +512,8 @@ export function createGame(ctx) {
   };
   const canPay = cost => Object.entries(cost).every(([k, v]) => stock(k) >= v);
   function chestRoom(items, id) {
-    const stackRoom = Math.max(0, CHEST_STACK - (items[id] || 0));
     const slots = Object.keys(items).filter(k => items[k] > 0).length;
-    return Math.min(stackRoom, items[id] ? stackRoom : slots < CHEST_SLOTS ? CHEST_STACK : 0);
+    return items[id] > 0 || slots < CHEST_SLOTS ? Infinity : 0;
   }
   const costStr = cost => Object.entries(cost).map(([k, v]) => `${ITEMS[k].i}${v}`).join(' ');
   const lvlOf = id => st.upg[id] || 0;
@@ -2108,7 +2107,7 @@ export function createGame(ctx) {
         } else { st.inv[k] = (st.inv[k] || 0) + n; delete items[k]; }
          pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
-      capacity: { slots: CHEST_SLOTS, stack: CHEST_STACK },
+      capacity: { slots: CHEST_SLOTS },
       gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), fx: runeOf(id), on: st.equip[EQUIP[id].slot] === id })) : null,
       putGear: id => {
         if (!st.owned.has(id) || id === 'fists') return;
@@ -2125,7 +2124,7 @@ export function createGame(ctx) {
       },
       piece, sort: () => { const o = Object.fromEntries(Object.entries(items).sort((a, b) => (ITEMS[a[0]]?.n || a[0]).localeCompare(ITEMS[b[0]]?.n || b[0]))); for (const k in items) delete items[k]; Object.assign(items, o); pieceT = 0; },
       stack: () => { for (const k of Object.keys(st.inv)) if ((st.inv[k] || 0) > 0) { const n = Math.min(st.inv[k], chestRoom(items, k)); if (n) { items[k] = (items[k] || 0) + n; st.inv[k] -= n; } } pieceT = 0; UI.markDirty(); },
-      put: k => { const n = Math.min(st.inv[k] || 0, chestRoom(items, k)); if (!n) { UI.toast(Object.keys(items).length >= CHEST_SLOTS && !items[k] ? 'Скриня заповнена: забери предмети або звільни комірку' : 'У цій стопці вже максимум 99'); return; } items[k] = (items[k] || 0) + n; st.inv[k] -= n; pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
+      put: k => { const n = Math.min(st.inv[k] || 0, chestRoom(items, k)); if (!n) { if (st.inv[k] > 0) UI.toast('Скриня заповнена: забери предмети або звільни комірку'); return; } items[k] = (items[k] || 0) + n; st.inv[k] -= n; pieceT = 0; AU.sfx('place', { vol: .5, pitch: 1.3 }); UI.markDirty(); },
     });
     game.openPanel?.('chest');
     game.closeChest = () => { if (obj?.userData.lid) obj.userData.lid.rotation.x = 0; };
