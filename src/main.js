@@ -18,7 +18,7 @@ import { makeChest } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const DEMO = params.get('demo');
+const DEMO = params.get('demo'), TRIAL = DEMO === 'siege' || DEMO === 'lava'; // a trial is played by a person: the mouse works as in the real game
 const settings = loadSettings();
 if (params.get('q')) settings.quality = params.get('q');
 settings.musicVol ??= .6; settings.sfxVol ??= .8;
@@ -209,8 +209,15 @@ document.addEventListener('click', e => { if (e.target.closest('button')) AU.sfx
 
 // ---------- panels & input ----------
 let panel = null; // 'inv' | 'pause' | 'map' | 'help' | 'settings'
+// Some windows (a page inside another program) never let a page keep the mouse. Then the camera follows the free cursor, and goes on turning while it rests at the edge.
+let freeLook = false, mouseX = -1, mouseY = 0;
+function edgeLook(dt) {
+  if (!freeLook || mouseX < 0 || mode !== 'play' || panel || game.ringOpen() || !document.hasFocus()) return; if (locked()) { freeLook = false; return; }
+  const E = Math.min(90, innerWidth * .09), V = Math.min(50, innerHeight * .07), x = mouseX < E ? mouseX / E - 1 : mouseX > innerWidth - E ? 1 - (innerWidth - mouseX) / E : 0, y = mouseY < V ? mouseY / V - 1 : mouseY > innerHeight - V ? 1 - (innerHeight - mouseY) / V : 0;
+  if (x || y) game.onMouseMove({ movementX: x * 950 * dt, movementY: y * 420 * dt });
+}
 const locked = () => document.pointerLockElement === renderer.domElement;
-function lock() { if (mode === 'play' && !DEMO) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }
+function lock() { if (mode === 'play' && (!DEMO || TRIAL)) renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); }
 function openPanel(p) {
   game.closeRadial?.();
   closePanels(true);
@@ -255,8 +262,9 @@ addEventListener('keyup', e => { if (mode === 'play') game.onKey(e, false); });
 renderer.domElement.addEventListener('mousedown', e => { if (mode !== 'play') return; if (!locked() && !panel) lock(); if (!panel) game.onMouseDown(e); });
 addEventListener('mouseup', e => mode === 'play' && game.onMouseUp(e));
 // camera: pointer lock when the browser allows it; otherwise drag with any mouse button held
-addEventListener('mousemove', e => { if (mode !== 'play' || panel) return; if (locked() || e.buttons || game.ringOpen()) game.onMouseMove(e); });
-document.addEventListener('pointerlockerror', () => { if (mode === 'play' && !panel) UI.toast('Браузер не дав захопити мишу: клацни по грі ще раз або крути камеру, затиснувши кнопку миші'); });
+addEventListener('mousemove', e => { if (mode !== 'play' || panel) return; mouseX = e.clientX; mouseY = e.clientY; if (locked() || freeLook || e.buttons || game.ringOpen()) game.onMouseMove(e); });
+document.addEventListener('mouseleave', () => { mouseX = -1; });
+document.addEventListener('pointerlockerror', () => { if (mode !== 'play' || panel) return; if (!freeLook) UI.toast('Камера йде за курсором. Біля краю вікна вона крутиться далі'); freeLook = true; });
 addEventListener('wheel', e => { if (mode === 'play' && !panel) game.onWheel(e); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { if (mode === 'play') game.releaseKeys(); });
@@ -438,6 +446,13 @@ function demoSetup() {
   }
   if (kind === 'dungeon') { const sv = g.sites.find(x => x.kind === 'dungeon'); g.enterDungeon(sv); }
   if (kind === 'ruin') { const sv = g.sites.find(x => x.kind === 'ruin'); P.pos.set(sv.x + 7, world.groundY(sv.x + 7, sv.z + 4), sv.z + 4); g.cam.yaw = Math.atan2(7, 4); }
+  if ((kind === 'siege' || kind === 'lava') && g.siege.fort) { // try the burnt lands at once, dressed like somebody who has just beaten the Jarl
+    const S = g.st, o = kind === 'lava' && g.siege.lake || g.siege.fort, d = kind === 'lava' ? 32 : 58; for (const b of ['b2', 'b3', 'b4']) S.bosses.add(b); S.quest = 16; S.day = 22; S.activePower = 'p4'; S.status.rested = 600;
+    for (const [id, L] of [['sword_ag', 2], ['club_ag', 2], ['bow_ag', 2], ['pick4', 0], ['shield_ag', 1], ['armor_ag', 2], ['boots_fe', 1], ['cloak', 0], ['amu_hp2', 0]]) { S.owned.add(id); if (L) S.upg[id] = L; g.equip(id); }
+    g.equip('sword_ag'); for (const id of ['club', 'pick1', 'sword_fe', 'shield_wood', 'armor_fe']) S.owned.delete(id);
+    Object.assign(S.inv, { arrow: 120, arrow_fire: 30, arrow_frost: 20, bomb: 8, potion_heal: 6, stew: 6, peak_roast: 6, skewer: 4 }); S.foods = [{ id: 'peak_roast', left: 1100 }, { id: 'stew', left: 880 }, { id: 'skewer', left: 700 }];
+    const x = o.x, z = o.z + d; P.pos.set(x, world.groundY(x, z) + .1, z); g.cam.yaw = 0; g.builder.add('tent', x + 4, world.groundY(x + 4, z + 3), z + 3, 0); S.spawn = { x: x + 4, z: z + 3 }; P.hp = g.maxHp(); P.st = g.maxSt();
+  }
   if (kind === 'hut') {
     const fx0 = -Math.sin(g.cam.yaw), fz0 = -Math.cos(g.cam.yaw);
     const cx = Math.round((P.pos.x + fx0 * 9) / 2) * 2, cz = Math.round((P.pos.z + fz0 * 9) / 2) * 2;
@@ -474,7 +489,7 @@ function simulate(dt) {
   lastSim = performance.now();
   const gdt = game.scaleDt(dt), P = game.P, wait = mode === 'play' && $('#clickToPlay').style.display === 'flex' && [P.hp, P.st]; // not in yet: don't freeze, drown or starve
   try { NET.update(dt, game); } catch (e) { crash(e, 'network'); }
-  try { if (DEMO) { const t = game.st.t; game.update(gdt); game.st.t = t; } else game.update(gdt); } catch (e) { crash(e, 'update'); }
+  try { if (DEMO && !TRIAL) { const t = game.st.t; game.update(gdt); game.st.t = t; } else game.update(gdt); } catch (e) { crash(e, 'update'); }
   if (wait && !game.st.dead) [P.hp, P.st] = wait;
   try { game.updateVisuals(gdt); } catch (e) { crash(e, 'visuals'); }
 }
@@ -493,7 +508,7 @@ function frame() {
   requestAnimationFrame(frame);
   // FPS cap: skip display refreshes until enough time has passed (saves battery and heat)
   if (settings.fpsCap) { const now = performance.now(); capAcc += now - capLast; capLast = now; const step = 1000 / settings.fpsCap; if (capAcc < step - 1) return; capAcc = Math.min(capAcc - step, step); }
-  const dt = Math.min(clock.getDelta(), 1 / 20);
+  const dt = Math.min(clock.getDelta(), 1 / 20); edgeLook(dt);
   if (mode === 'menu') {
     if ($('#settings').style.display === 'flex') UI.tickMirror();
     game.st.t = .3 + Math.sin(performance.now() / 60000) * .02;
@@ -506,7 +521,7 @@ function frame() {
     if (panel === 'settings') UI.tickMirror();
     simulate(dt);
     if (panel === 'inv') UI.renderInv(); else if (panel === 'char') UI.tickChar();
-    const hint = !DEMO && !panel && !locked() && !game.st.dead && $('#clickToPlay').style.display !== 'flex'; if ($('#lockHint')._v !== hint) { $('#lockHint')._v = hint; $('#lockHint').style.opacity = hint ? 1 : 0; }
+    const hint = (!DEMO || TRIAL) && !panel && !locked() && !freeLook && !game.st.dead && $('#clickToPlay').style.display !== 'flex'; if ($('#lockHint')._v !== hint) { $('#lockHint')._v = hint; $('#lockHint').style.opacity = hint ? 1 : 0; }
   }
   renderer.shadowMap.needsUpdate = (frameN++ % Q.shadowEvery) === 0; // shadows don't need a full redraw every frame
   post.composer.render(dt);
@@ -514,7 +529,7 @@ function frame() {
   fpsAcc += dt; fpsN++; fpsT += dt;
   if (fpsT >= 1) {
     const f = Math.round(fpsN / fpsAcc); UI.fps(f, Q.n); if (params.get('bench')) console.log('FPS', f, Q.n, renderer.info.render.calls, renderer.info.render.triangles); fpsAcc = 0; fpsN = 0; fpsT = 0;
-    if (settings.autoQ && mode === 'play' && !DEMO && !document.hidden) {
+    if (settings.autoQ && mode === 'play' && (!DEMO || TRIAL) && !document.hidden) {
       lowT = f < 45 ? lowT + 1 : 0;
       const i = QUALITY_ORDER.indexOf(settings.quality);
       if (lowT >= 4 && i > 0) { applyQuality(QUALITY_ORDER[i - 1]); UI.toast(`FPS низький — якість знижено до «${Q.n}»`); lowT = 0; }

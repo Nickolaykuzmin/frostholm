@@ -81,10 +81,10 @@ export const SMELT = { copper_ore: 'copper', iron_ore: 'iron', silver_ore: 'silv
 
 // where to get each item and what it is for (shown when hovering items)
 export const ITEM_INFO = {
-  arrow_poison: ['Верстак: 10 стріл + 1 павуча залоза', 'Отруюють ворога на 5 секунд. Ще раз натисни номер лука, щоб змінити стріли'],
-  arrow_fire: ['Верстак: 10 стріл + 1 шкура + 3 деревини', 'Підпалюють ворога. Добрі проти павуків, моховиків і льодових істот. Ще раз натисни номер лука, щоб змінити стріли'],
-  arrow_frost: ['Верстак: 15 стріл + 1 крижане серце', 'Сповільнюють ворога. Ще раз натисни номер лука, щоб змінити стріли'],
-  bomb: ['Верстак: есенція слизу + 4 камені = 3 бомби', 'X — кинути: ранить усіх у радіусі 4 м'],
+  arrow_poison: ['Верстак: 10 стріл + 1 павуча залоза', 'Отруюють ворога на 5 секунд. Вибери в сумці або ще раз натисни номер лука'],
+  arrow_fire: ['Верстак: 10 стріл + 1 шкура + 3 деревини', 'Підпалюють ворога. Добрі проти павуків, моховиків і льодових істот. Вибери в сумці або ще раз натисни номер лука'],
+  arrow_frost: ['Верстак: 15 стріл + 1 крижане серце', 'Сповільнюють ворога. Вибери в сумці або ще раз натисни номер лука'],
+  bomb: ['Верстак: есенція слизу + 4 камені = 3 бомби', 'X — кинути. Б’є всіх у радіусі 4 м, сильніше за важкий удар твоєї найкращої зброї. Трощить брами, гнізда й кам’яних ворогів, а босам шкодить менше'],
   potion_heal: ['Вогнище: 5 ягід + 2 гриби', 'C — випити: +45 здоров\'я, раз на 45 секунд'],
   potion_anti: ['Вогнище: павуча залоза + 2 гриби', 'Знімає отруту й захищає від неї 4 хвилини'],
   potion_warm: ['Вогнище: ікло кабана + 4 ягоди', 'Захищає від холоду 6 хвилин, навіть без плаща'],
@@ -573,10 +573,10 @@ export const ENEMIES = {
 // their own numbers and do not use it. Aim: a small foe lives long enough to strike, and one blow costs about a tenth of a hero's health in his own land.
 // ---------- kinds of damage ----------
 // Weapons: slash (sword, axe), pierce (spear, arrows), blunt (club, fists), pick. Elements come from runes and special arrows: fire, frost, poison, bleed.
-export const DTYPE = { slash: { n: 'рубляча', i: '🗡️' }, pierce: { n: 'колюча', i: '🔱' }, blunt: { n: 'дробляча', i: '🔨' }, pick: { n: 'кайло', i: '⛏️' }, fire: { n: 'вогонь', i: '🔥' }, frost: { n: 'мороз', i: '❄️' }, poison: { n: 'отрута', i: '☠️' }, bleed: { n: 'кровотеча', i: '🩸' } };
+export const DTYPE = { slash: { n: 'рубляча', i: '🗡️' }, pierce: { n: 'колюча', i: '🔱' }, blunt: { n: 'дробляча', i: '🔨' }, pick: { n: 'кайло', i: '⛏️' }, blast: { n: 'вибух', i: '💣' }, fire: { n: 'вогонь', i: '🔥' }, frost: { n: 'мороз', i: '❄️' }, poison: { n: 'отрута', i: '☠️' }, bleed: { n: 'кровотеча', i: '🩸' } };
 export const dtypeOf = e => e.ranged || e.model === 'spear' ? 'pierce' : e.model === 'club' || !e.model ? 'blunt' : e.model === 'pick' ? 'pick' : 'slash';
 // What a foe takes: 1.5 weak, .5 resists, .25 hardly a scratch, 0 immune (elements only: any weapon does at least a little). Missing = 1.
-const BONES = { blunt: 1.5, pierce: .5, fire: 1.5, frost: .5, poison: 0, bleed: 0 }, ROCK = { blunt: 1.5, pick: 3, slash: .25, pierce: .25, poison: 0, bleed: 0 };
+const BONES = { blunt: 1.5, pierce: .5, fire: 1.5, frost: .5, poison: 0, bleed: 0 }, ROCK = { blunt: 1.5, blast: 1.5, pick: 3, slash: .25, pierce: .25, poison: 0, bleed: 0 };
 export const RESIST = {
   wildling: { fire: 1.5, slash: 1.25 }, shade: { fire: 1.5, frost: .5 }, spider: { fire: 1.5, blunt: 1.25, poison: 0 }, skeleton: BONES, skel_archer: BONES, skel_guard: BONES, mossgiant: { fire: 1.5, slash: 1.5, pierce: .5, blunt: .5, bleed: 0 },
   slime: { blunt: 1.5, frost: 1.5, slash: .5, pierce: .5, poison: 0, bleed: 0 }, leech: { fire: 1.5, slash: 1.25, poison: 0 }, drowned: { slash: 1.5, fire: .5, poison: 0 }, frog: { pierce: 1.5, poison: 0 }, bogwitch: { fire: 1.5, poison: 0 },
@@ -585,8 +585,8 @@ export const RESIST = {
   b1: { pierce: 1.25 }, b2: { fire: 1.5, blunt: 1.25, poison: 0 }, b3: { fire: 1.5, slash: 1.25, poison: 0 }, b4: { fire: 1.5, blunt: 1.25, pierce: .5, frost: 0 }, b5: { frost: 1.5, pierce: 1.25, fire: 0 },
   i1: { slash: 1.25, poison: 1.5 }, i2: { fire: 1.5, slash: 1.25, poison: 0 }, i3: { fire: 1.5, blunt: 1.5, pierce: .5, frost: 0, poison: 0, bleed: 0 }, i4: { frost: 1.5, blunt: 1.5, pierce: .5, fire: 0, poison: 0, bleed: 0 },
   ashbone: BONES, ashbone_archer: BONES, fort_lord: { blunt: 1.5, frost: 1.25, pierce: .75, fire: .5, poison: 0, bleed: 0 },
-  fort_gate: { fire: 1.5, blunt: 1.5, slash: .75, pierce: .25, poison: 0, bleed: 0 }, fort_bow: { fire: 1.5, blunt: 1.25, poison: 0, bleed: 0 }, fort_forge: { blunt: 1.5, frost: 1.5, pick: 1.5, fire: 0, poison: 0, bleed: 0 },
-  cocoon: { fire: 1.5 }, nest: { fire: 1.5, slash: 1.25, poison: 0 },
+  fort_gate: { blast: 2.5, fire: 1.5, blunt: 1.5, slash: .75, pierce: .25, poison: 0, bleed: 0 }, fort_bow: { blast: 1.5, fire: 1.5, blunt: 1.25, poison: 0, bleed: 0 }, fort_forge: { blast: 1.5, blunt: 1.5, frost: 1.5, pick: 1.5, fire: 0, poison: 0, bleed: 0 },
+  cocoon: { fire: 1.5 }, nest: { blast: 1.5, fire: 1.5, slash: 1.25, poison: 0 },
   e1: { fire: 1.5, poison: 0, bleed: 0 }, e2: { fire: 1.5, slash: 1.25, blunt: .5, poison: .5 }, e3: { slash: 1.25, fire: .5, poison: 0 }, e4: { fire: 1.5, pierce: 1.25, frost: 0 }, e5: { frost: 1.5, pierce: 1.25, slash: .75, fire: 0 },
 };
 // Every boss has a trick and a weak spot. ram: a charge that hits nobody leaves it stunned. brood: guarded while its helpers live. regen: heals when left alone.
