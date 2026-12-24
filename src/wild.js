@@ -99,7 +99,7 @@ export function createWild(c) {
   const taken = (x, z, gap) => altars.some(a => Math.hypot(a.x - x, a.z - z) < 32) || sites.some(s => Math.hypot(s.x - x, s.z - z) < 34) || spots.some(s => !s.node && Math.hypot(s.x - x, s.z - z) < gap);
   function spot(id, x, z, g, o) { g.position.set(x, world.groundY(x, z) - .05, z); scene.add(g); const s = { id, x, z, g, r: 2.8, ...o }; spots.push(s); return s; }
   const clearAt = (x, z, r) => { for (const q of world.query(x, z, r, [])) if (!c.RES[q.kind].pickup) world.hideRes(q); world.clearGrass?.(x, z, 1.5); };
-  function place(rng, ok, gap, tries = 4000) { for (let t = 0; t < tries; t++) { const [x, z] = ok(rng), h = world.groundY(x, z); if (h < 1.7 || h > 45 || world.slopeAt(x, z) > .35 || taken(x, z, gap)) continue; return { x, z }; } return null; }
+  function place(rng, ok, gap, steep = .35, tries = 4000) { for (let t = 0; t < tries; t++) { const [x, z] = ok(rng), h = world.groundY(x, z); if (h < 1.7 || h > 45 || world.slopeAt(x, z) > steep || taken(x, z, gap)) continue; return { x, z }; } return null; }
   const inLand = b => r => { for (let i = 0; i < 60; i++) { const a = r() * 6.28, d = 60 + r() * 560, x = Math.cos(a) * d, z = Math.sin(a) * d; if (world.biomeAt(x, z) === b) return [x, z]; } return [1e5, 1e5]; }; // nowhere: tried again
   const onIsle = isl => r => { const a = r() * 6.28, d = Math.sqrt(r()) * isl.r * .72; return [isl.cx + Math.cos(a) * d, isl.cz + Math.sin(a) * d]; };
   const isleAt = p => !c.D() && world.islandAt?.(p.x, p.z) || null;
@@ -134,7 +134,7 @@ export function createWild(c) {
 
   // ---- islands
   const I = k => islands[k];
-  { const r = mulberry(seed ^ 0x15135), on = (k, gap = 22) => I(k) && place(r, onIsle(I(k)), gap);
+  { const r = mulberry(seed ^ 0x15135), on = (k, gap = 22, steep) => I(k) && place(r, onIsle(I(k)), gap, steep);
     // the island of treasure: three pieces of a map lead to a cache
     for (let i = 0; i < 3; i++) { const at = on(0, 45); if (!at) continue; const s = spot('shard' + i, at.x, at.z, LOOK.cairn(), { mark: '📜', name: 'Уламок мапи', isle: 0, done: () => !!F.shards[i], text: () => F.shards[i] ? null : 'взяти уламок мапи 📜', act: () => { F.shards[i] = 1; s.g.userData.lit(false); const n = Object.keys(F.shards).length; AU.sfx('pickup'); c.heroXp(20); UI.banner(`📜 Уламок мапи: ${n} з 3`, n < 3 ? 'Решта десь на цьому острові' : 'Схованку позначено на карті хрестом', '#ffd27a'); } }); s.g.userData.lit(!F.shards[i]); }
     { const at = on(0, 30), open = () => Object.keys(F.shards).length >= 3; if (at) spot('cache', at.x, at.z, LOOK.cross(), { mark: '✖', name: 'Схованка капітана', isle: 0, hidden: () => !open() || F.cache, far: () => open() && !F.cache, done: () => !!F.cache, text: () => open() && !F.cache ? 'відкопати схованку 📦' : null, act: () => { F.cache = 1; const fx = c.pick(Object.keys(RUNES)); c.giveLoot({ coin: 150, dust: 6, blueprint: 1, ['rune_' + fx]: 1 }); c.heroXp(120); AU.sfx('victory'); UI.banner('📦 Схованку знайдено', `150 монет, рунний пил, креслення й ${RUNES[fx].n.toLowerCase()}`, '#ffd27a'); } }); }
@@ -143,7 +143,7 @@ export function createWild(c) {
     // the island of ice: run from fire to fire
     for (let i = 0; i < 9; i++) { const at = on(2, 34); if (at) spot('hearth' + i, at.x, at.z, LOOK.hearth(), { mark: '🔥', name: 'Старе вогнище', isle: 2, hearth: true, burn: 0, text: () => find('hearth' + i).burn > 0 ? null : 'розпалити старе вогнище 🔥', act: () => { kindle('hearth' + i); if (NW.role) NW.send({ t: 'wburn', id: 'hearth' + i }); } }); }
     // the island of fire: caves to hide in
-    for (let i = 0; i < 6; i++) { const at = on(3, 40); if (at) { clearAt(at.x, at.z, 5); spot('cave' + i, at.x, at.z, LOOK.cave(), { mark: '🏠', name: 'Печера', isle: 3, cave: true, text: () => null }); } }
+    for (let i = 0; i < 6; i++) { const at = on(3, 40) || on(3, 30, .75) || on(3, 16, .95); if (at) { clearAt(at.x, at.z, 5); spot('cave' + i, at.x, at.z, LOOK.cave(), { mark: '🏠', name: 'Печера', isle: 3, cave: true, text: () => null }); } }
   }
   let clearT = 0, bellT = 4;
   function kindle(id) { const s = find(id); if (!s?.hearth) return; s.burn = 150; s.g.userData.lit(true); c.snd('fireup', s, { range: 60 }); }

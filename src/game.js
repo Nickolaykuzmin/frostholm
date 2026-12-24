@@ -847,7 +847,8 @@ export function createGame(ctx) {
       if (h < (b === 2 ? .15 : .6)) continue;
       if (builder.pieces.some(p => (p.id === 'bench' || p.id === 'fire' || p.id === 'oven') && Math.hypot(p.x - x, p.z - z) < 42)) continue;
       const list = SPAWNS[b].slice(); if (season() === 2 && b <= 1) list.push(['greywolf', 2.2]); if (night) list.push(['shade', st.day <= 1 ? .8 : st.day === 2 ? 2 : 4]); // first nights are gentler
-      let type = weighted(list);
+      const quiet = st.day <= 1 && !night && Math.hypot(C.pos.x, C.pos.z) < 130, mild = quiet ? list.filter(([t]) => ENEMIES[t].beh !== 'hostile') : list; if (!mild.length) return; // the first day by the starting shore is for getting to know the game
+      let type = weighted(mild);
       if (ENEMIES[type].night && !night) continue;
       const PACK = { icewolf: [2, 3], greywolf: [2, 4], wildling: [2, 3], ashhound: [2, 3], skeleton: [1, 3], leech: [2, 4], shade: [1, 2] }[type];
       const n = PACK ? PACK[0] + Math.floor(Math.random() * (PACK[1] - PACK[0] + 1)) : 1;
@@ -1189,6 +1190,7 @@ export function createGame(ctx) {
             if (e.returning) { const hx = e.home.x - p.x, hz = e.home.z - p.z, hd = Math.hypot(hx, hz); if (hd < 4) e.returning = false; else { dir = new V3(hx / hd, 0, hz / hd); sp = def.speed * .7; } }
             else { e.wanderT -= dt;
             if (e.wanderT <= 0) { e.wanderT = rand(3, 7); e.wander = Math.random() < .55 ? new V3(rand(-1, 1), 0, rand(-1, 1)).normalize() : null; }
+            if ((e.ruinGuard || e.camp) && Math.hypot(p.x - e.home.x, p.z - e.home.z) > 6) { e.wander = new V3(e.home.x - p.x, 0, e.home.z - p.z).normalize(); e.wanderT = 1; } // guards keep to what they guard
             if (e.wander) { dir = e.wander; sp = def.speed * .3; } }
           }
         }
@@ -2704,11 +2706,11 @@ export function createGame(ctx) {
       for (let k = 0; k < count; k++) {
         const a = k / count * Math.PI * 2 + .4;
         const e = spawnEnemy(pick(foes), sv.x + Math.cos(a) * (6 + k % 2), sv.z + Math.sin(a) * (6 + k % 2), { stars: sv.tier >= 3 && k === 0 ? 1 : 0 });
-        e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
+        e.aggro = false; e.ruinGuard = true; e.ruinId = sv.id; // they stand by the treasure until somebody comes near: a ruin may lie 35 m from where a new hero wakes up
       }
       if (sv.rank) { // a captain, and for a legendary treasure somebody from the next land too
-        const boss1 = foes.filter(t => ENEMIES[t].atk !== 'ranged'), e = spawnEnemy(pick(boss1.length ? boss1 : foes), sv.x, sv.z + 3.5, { stars: sv.rank }); e.captain = true; e.def = { ...e.def, n: sv.rank > 1 ? '👑 Хранитель легендарного скарбу' : '⚔️ Вартовий скарбу' }; e.aggro = true; e.ruinGuard = true; e.ruinId = sv.id;
-        if (sv.rank > 1) { const x = spawnEnemy(pick(TIER_ENEMIES[Math.min(5, sv.tier + 1)].filter(t => t !== 'shade')), sv.x - 3.5, sv.z, { stars: 0 }); x.aggro = true; x.ruinGuard = true; x.ruinId = sv.id; }
+        const boss1 = foes.filter(t => ENEMIES[t].atk !== 'ranged'), e = spawnEnemy(pick(boss1.length ? boss1 : foes), sv.x, sv.z + 3.5, { stars: sv.rank }); e.captain = true; e.def = { ...e.def, n: sv.rank > 1 ? '👑 Хранитель легендарного скарбу' : '⚔️ Вартовий скарбу' }; e.aggro = false; e.ruinGuard = true; e.ruinId = sv.id;
+        if (sv.rank > 1) { const x = spawnEnemy(pick(TIER_ENEMIES[Math.min(5, sv.tier + 1)].filter(t => t !== 'shade')), sv.x - 3.5, sv.z, { stars: 0 }); x.aggro = false; x.ruinGuard = true; x.ruinId = sv.id; }
       }
       UI.toast(['⚔️ Вороги охороняють скарб у руїнах', '⚔️ Багатий скарб ★: охорону веде сильний вартовий', '👑 Легендарний скарб ★★: охорона дуже небезпечна'][sv.rank || 0], 'gold');
     }
@@ -2843,7 +2845,7 @@ export function createGame(ctx) {
       if (events.filter(e => e.kind === 'camp' && !e.done).length < 2) opts.push(['camp', 3]);
       if (isNight()) opts.push(['meteor', 3]);
       if (COMPANIONS && comps.length < 3 && !events.some(e => e.kind === 'wanderer')) opts.push(['wanderer', 2]);
-      if (!isNight() && P.biome <= 1 && !homeAt(P.pos)) { opts.push(['ambush', 2]); opts.push(['pack', 1.5]); }
+      if (!isNight() && st.day >= 2 && P.biome <= 1 && !homeAt(P.pos)) { opts.push(['ambush', 2]); opts.push(['pack', 1.5]); }
       const k = opts.length ? weighted(opts) : null;
       if (k === 'wanderer') spawnWanderer(); if (k === 'ambush') spawnAmbush(); if (k === 'pack') spawnPack();
       if (k === 'trader') spawnTrader(); if (k === 'camp') spawnCamp(); if (k === 'meteor') spawnMeteor();
