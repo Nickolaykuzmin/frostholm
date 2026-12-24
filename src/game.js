@@ -1187,6 +1187,7 @@ export function createGame(ctx) {
                 if (lt > .85) { e.atk = null; e.hop = 0; e.cd = rand(1.4, 2.4); }
               }
               else if (e.atk.k === 'charge') { if (e.atkT > e.atk.wind) { dir = e.atk.dir; sp = def.speed * 2.3; if (!e.atk.hit && d < 1.4 + e.size * .5 && level(e, T)) { e.atk.hit = true; hurtT(T, e.dmg * 1.3, p, { melee: true, enemy: e }); } } if (e.atkT > e.atk.wind + 1.05) { e.atk = null; e.cd = rand(1.5, 2.5); } }
+              else if (e.atk.k === 'melee' && atkK < .72 && d > 1.1 + e.size * .45 && level(e, T)) { dir = toP; sp = def.speed; } // presses on while it winds up; from the last quarter on it is committed
               else if (!e.atk.done && e.atkT >= e.atk.wind) {
                 e.atk.done = true;
                 if (e.atk.k === 'melee' && d < 2 + e.size * .7 && level(e, T) && facing(e, toP, .4)) hurtT(T, e.dmg * (e.atk.dmgK || 1), p, { melee: true, enemy: e, poison: def.poison });
@@ -1210,7 +1211,7 @@ export function createGame(ctx) {
               else if (def.atk === 'leap' && d > 3.2 && d < 10 && e.cd <= 0) { e.atk = { k: 'leap', wind: .5, dir: toP.clone(), dist: d - 1 }; e.atkT = 0; telegraph(T.pos.x, T.pos.z, 1.8, .95); snd('growl', p, { pitch: 1.5 / e.size, vol: .5 }); }
               else if (d > reach) { dir = toP; sp = def.speed; }
               else if (e.cd <= 0 && strikers(T, e) >= 2) { const side = e.nid % 2 ? 1 : -1; dir = new V3(-toP.z * side, 0, toP.x * side); sp = def.speed * .4; } // two strike at once, the others circle
-              else if (e.cd <= 0) { const el = e.mini || e.champion || e.captain, sl = el && (e.blows = (e.blows || 0) + 1) % 3 === 0; e.atk = def.atk === 'slam' || sl ? { k: 'slam', wind: .9 } : Math.random() < .35 ? { k: 'melee', wind: .95, dmgK: 1.25, clip: def.shape === 'biped' ? 'over' : 'slam' } : { k: 'melee', wind: .62, clip: def.shape === 'biped' ? 'sweep' : 'over' }; e.atkT = 0; if (e.atk.k === 'slam') telegraph(p.x, p.z, slamR(e), .9); }
+              else if (e.cd <= 0) { const el = e.mini || e.champion || e.captain, sl = el && (e.blows = (e.blows || 0) + 1) % 3 === 0; e.atk = def.atk === 'slam' || sl ? { k: 'slam', wind: .9 } : Math.random() < .35 ? { k: 'melee', wind: .75, dmgK: 1.25, clip: def.shape === 'biped' ? 'over' : 'slam' } : { k: 'melee', wind: .45, clip: def.shape === 'biped' ? 'sweep' : 'over' }; e.atkT = 0; if (e.atk.k === 'slam') telegraph(p.x, p.z, slamR(e), .9); }
             }
           } else {
             if (e.returning) { const hx = e.home.x - p.x, hz = e.home.z - p.z, hd = Math.hypot(hx, hz); if (hd < 4) e.returning = false; else { dir = new V3(hx / hd, 0, hz / hd); sp = def.speed * .7; } }
