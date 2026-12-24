@@ -7,7 +7,7 @@ export const GOODS = [
 // how many times each of the goods can be bought before the hourly delivery (a real hour)
 export const STOCK = 5, RESTOCK = 3600e3;
 // lasting training, five steps each
-export const TRAIN_COST = [40, 80, 150, 250, 400];
+export const TRAIN_COST = [60, 120, 220, 360, 550];
 export const TRAIN = {
   hp: { n: 'Гарт', i: '❤️', d: '+4 до здоров\'я' }, st: { n: 'Дихання', i: '⚡', d: '+5 до витривалості' },
   dmg: { n: 'Рука воїна', i: '⚔️', d: '+3% шкоди' }, luck: { n: 'Гостре око', i: '🍀', d: '+4% шанс подвійних ресурсів' },
@@ -15,9 +15,11 @@ export const TRAIN = {
 // for BLESS_T seconds of play
 export const BLESS_T = 600;
 export const BLESS = {
-  war: { n: 'Благословення меча', i: '🗡️', d: '+15% шкоди', price: 25 }, guard: { n: 'Благословення щита', i: '🛡️', d: '−15% отриманої шкоди', price: 25 },
-  wind: { n: 'Благословення вітру', i: '💨', d: '+12% швидкості', price: 20 }, gold: { n: 'Благословення скарбу', i: '✨', d: 'Вдвічі більше монет із ворогів', price: 15 },
+  war: { n: 'Благословення меча', i: '🗡️', d: '+15% шкоди', price: 60 }, guard: { n: 'Благословення щита', i: '🛡️', d: '−15% отриманої шкоди', price: 60 },
+  wind: { n: 'Благословення вітру', i: '💨', d: '+12% швидкості', price: 45 }, gold: { n: 'Благословення скарбу', i: '✨', d: 'Вдвічі більше монет із ворогів', price: 35 },
 };
+// dearer with every main boss beaten, and by half for each other blessing at work: about one barrow's coins for one of them
+export const blessPrice = (id, bosses, others) => Math.round(BLESS[id].price * (1 + .4 * bosses) * (1 + .5 * others) / 5) * 5;
 
 // Rare things: two runes and a few of these, new ones with every delivery. [item, amount, price, bosses beaten]
 export const RARE = [

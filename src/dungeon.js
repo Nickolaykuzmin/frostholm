@@ -20,7 +20,7 @@ const RUNE_CH = [.02, .08, .2, 1], PLAN_CH = [.05, .2, .5, 1]; // chance of a ru
 // Finished weapons and armour are never found: they are forged. A chest gives what they are made of.
 export function rollLoot(tier, rng, quality = 0, cap = 5) {
   const T = Math.max(1, Math.min(5, tier, cap)), Q = quality === true ? 2 : +quality || 0, out = {}, int = (a, b) => a + Math.floor(rng() * (b - a + 1)), of = a => a[Math.floor(rng() * a.length)];
-  out.coin = Math.round(int(5, 9) * (1 + .8 * (T - 1)) * [1, 1.7, 3, 6][Q]);
+  out.coin = Math.round(int(5, 9) * (1 + .6 * (T - 1)) * [1, 1.5, 2.4, 5][Q]);
   if (rng() < RUNE_CH[Q]) out['rune_' + of(Object.keys(RUNES).filter(k => RUNES[k].need < T))] = 1;
   const pool = PRIZES[T].slice(); for (let n = [1, 1, 2, 3][Q]; n > 0; n--) {
     let r = rng() * pool.reduce((a, p) => a + p[3], 0), k = 0; while (k < pool.length - 1 && (r -= pool[k][3]) > 0) k++;

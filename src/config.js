@@ -644,6 +644,7 @@ export const ISLE_BOSSES = [
   { id: 'i4', isle: 3, n: 'Серце Вулкана', biome: 4, shape: 'golem', size: 4, hp: 21000, dmg: 98, speed: 3.8, c1: 0x3a2420, c2: 0xff5a1a, eyes: 0xffcc33, glow: 0xff7a2a, offer: { gold: 3, totem: 2 }, attacks: ['meteor', 'stomp', 'breath', 'sweep'], reward: 'club_volcano', lord: true },
 ];
 ISLE_BOSSES.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
+ACHIEVEMENTS.forEach(a => { a.coin = Math.round(a.coin * .6 / 5) * 5; }); // coins must stay worth something
 export const ALL_BOSSES = [...BOSSES, ...LORDS, ...ISLE_BOSSES];
 // The own move of each boss, from half of its health (wild.js). hatch: who comes out of the cocoons
 export const SIGN_MOVES = {

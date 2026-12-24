@@ -16,7 +16,7 @@ import { createSiege } from './siege.js';
 import { createScenery } from './scenery.js';
 import { choose } from './dialog.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
-import { RARE, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
+import { RARE, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T, blessPrice } from './shop.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 import { Track } from './net.js';
@@ -253,7 +253,7 @@ export function createGame(ctx) {
   const onlyGuests = e => NW.role === 'host' && !!e.hitBy?.size && !e.hitBy.has('me');
   function lootToGuest(e, id) {
     const items = {}, add = (k, n) => { if (n > 0) items[k] = (items[k] || 0) + n; };
-    if (Math.random() < .55) add('coin', Math.ceil(rand(1, 3) * BIOMES[world.biomeAt(e.g.position.x, e.g.position.z)].tier * (e.stars + 1)));
+    if (Math.random() < COIN_CH) add('coin', foeCoins(BIOMES[world.biomeAt(e.g.position.x, e.g.position.z)].tier, e.stars));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) add(it, Math.round(rand(a, b + .99) - .49) * mult);
     NW.to(id, { t: 'loot', items, xp: Math.round(e.maxHp / 8 / (e.tune || 1)) + 2, kill: e.type, el: e.stars > 0 || !!e.champion });
@@ -766,6 +766,7 @@ export function createGame(ctx) {
     e.home = new V3(x, 0, z); e.notice = 0; e.loseT = 0; e.returning = false; e.nid = ++NW.eid;
     enemies.push(e); return e;
   }
+  const COIN_CH = .35, foeCoins = (tier, stars) => Math.ceil(rand(1, 3) * (1 + .6 * (tier - 1)) * (stars + 1)); // what an ordinary foe carries
   const dying = []; let hitStop = 0;
   function killEnemy(e) {
     const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1);
@@ -787,7 +788,7 @@ export function createGame(ctx) {
     if (e.champion) championDown(e);
     if (e.guardian && D) guardianDown();
     if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(freshPlans(rollLoot(D.site.tier, Math.random, true, earned()))); }
-    if (Math.random() < .55) give('coin', Math.ceil(rand(1, 3) * BIOMES[Math.min(4, P.biome)].tier * (e.stars + 1) * (blessed('gold') ? 2 : 1)));
+    if (Math.random() < COIN_CH) give('coin', foeCoins(BIOMES[Math.min(4, P.biome)].tier, e.stars) * (blessed('gold') ? 2 : 1));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) give(it, Math.round(rand(a, b + .99) - .49) * mult * (lucky() ? 2 : 1));
     heroXp(Math.round(e.maxHp / 8 / (e.tune || 1)) + 2); skillXp('combat', 2);
@@ -1424,11 +1425,11 @@ export function createGame(ctx) {
     const T = earned(), rest = Object.keys(RUNES).filter(q => RUNES[q].need < T && !seen['rune_' + q]); if (!rest.length && Math.random() < .25) return;
     delete items[k]; if (rest.length) items['rune_' + pick(rest)] = 1; else items.dust = (items.dust || 0) + 2;
   }
-  function freshPlans(items) { freshRune(items); if (items.treasure_map && has('treasure_map')) { delete items.treasure_map; items.coin = (items.coin || 0) + 15; } /* one unused map is enough */ for (let t = 1; t <= 5; t++) { // scrolls waiting in the bag count too: no more of them than there are recipes left
+  function freshPlans(items) { freshRune(items); if (items.treasure_map && has('treasure_map')) { delete items.treasure_map; items.coin = (items.coin || 0) + 8; } /* one unused map is enough */ for (let t = 1; t <= 5; t++) { // scrolls waiting in the bag count too: no more of them than there are recipes left
       const k = 'plan' + t; if (!items[k]) continue; let held = 0; for (let j = 1; j <= 5; j++) held += st.inv['plan' + j] || 0;
       const extra = items[k] - clamp(hidden(t).length - held, 0, items[k]); if (!extra) continue; if (!(items[k] -= extra)) delete items[k];
       if (t < 5 && Math.random() < .15 && hidden(t + 1).length > held + (items[k] || 0) + (items['plan' + (t + 1)] || 0)) { items['plan' + (t + 1)] = (items['plan' + (t + 1)] || 0) + 1; break; } // now and then a recipe of the next land instead
-      items.dust = (items.dust || 0) + extra; items.coin = (items.coin || 0) + 6 * t * extra;
+      items.dust = (items.dust || 0) + extra; items.coin = (items.coin || 0) + 3 * t * extra;
     } return items; }
   function craft(id) {
     const r = RECIPES.find(x => x.id === id); if (!r) return;
@@ -2458,7 +2459,7 @@ export function createGame(ctx) {
   }
   function freeCaptive(i, fromNet) {
     const c = D.captives[i]; if (!c || c.free) return; dop('captive', i); c.free = true; roomDone('captive', i); c.cage.visible = false; AU.sfx('door', { pitch: 1.4 }); burst(new V3(c.x, 1.2, c.z), 0xffd27a, 24, 4, 1, true);
-    give('coin', 20 * D.site.tier, true); give('potion_heal', 2, true); heroXp(30 * D.site.tier); if (NW.role !== 'guest') addRumor(false);
+    give('coin', 15 * D.site.tier, true); give('potion_heal', 2, true); heroXp(30 * D.site.tier); if (NW.role !== 'guest') addRumor(false);
     UI.banner('🗝️ Бранець вільний', `Він віддячив: ${20 * D.site.tier} 🪙 і 2 🧪`, '#7fe08a'); setTimeout(() => { c.g.visible = false; }, 6000);
   }
   function wakeMimic(i, fromNet) {
@@ -2804,7 +2805,7 @@ export function createGame(ctx) {
       { k: 'rare', n: '✨ Рідкісне', hint: `По одній штуці. Новий завіз за ${wait} хв. Зброю й броню куй сам.`, cards: rareCards(shelf) },
       { k: 'goods', n: '🧺 Товари', hint: `Кожен товар можна купити ${STOCK} разів. Новий завіз за ${wait} хв.`, cards: GOODS.map(([id, q, price, need]) => { const left = STOCK - (shelf.sold[id] || 0); return { id, item: id, n: `${ITEMS[id].n} ×${q}`, price, d: '', left: `${left}/${STOCK}`, lock: st.bosses.size < need ? `🔒 босів переможено: ${st.bosses.size}/${need}` : left <= 0 ? `Розкуплено · ще ${wait} хв` : '' }; }) },
       { k: 'train', n: '💪 Вишкіл', hint: 'Назавжди. Не залежить від талантів і не робить ворогів сильнішими.', cards: Object.entries(TRAIN).map(([id, t]) => { const L = trainL(id); return { id, i: t.i, n: t.n, d: `${t.d} за крок`, pips: [L, TRAIN_COST.length], price: TRAIN_COST[L], lock: L >= TRAIN_COST.length ? '✔ Найвищий рівень' : '' }; }) },
-      { k: 'bless', n: '✨ Благословення', hint: 'Діє 10 хвилин гри. Можна взяти кілька одразу, а повторна купівля знову дає повні 10 хвилин.', cards: Object.entries(BLESS).map(([id, b]) => ({ id, i: b.i, n: b.n, d: b.d + (blessed(id) ? ` · ще ${Math.ceil(st.flags.bless[id] / 60)} хв` : ''), price: b.price, on: blessed(id) })) },
+      { k: 'bless', n: '✨ Благословення', hint: 'Діє 10 хвилин гри. Кожне наступне, поки діють інші, дорожче на половину. Ціна росте з кожним переможеним босом.', cards: Object.entries(BLESS).map(([id, b]) => ({ id, i: b.i, n: b.n, d: b.d + (blessed(id) ? ` · ще ${Math.ceil(st.flags.bless[id] / 60)} хв` : ''), price: blessPrice(id, mainBosses(), Object.keys(BLESS).filter(k => k !== id && blessed(k)).length), on: blessed(id) })) },
       { k: 'help', n: '🛠️ Послуги', cards: [
         { id: 'repair', i: '🔧', n: 'Ремонт бази', d: dmgd.length ? `Полагодити все в межах 60 м: ${dmgd.length} дет.` : 'Полагодити все в межах 60 м', price: repairPrice(dmgd), lock: dmgd.length ? '' : 'Поруч усе ціле' },
         { id: 'raidoff', i: '🕊️', n: 'Відкупитися від набігу', d: 'Поки вороги ще не вийшли, вони візьмуть монети й підуть', price: 30 + 20 * (rd || 1), lock: rd ? '' : 'Набігу зараз не чекають' },
@@ -2999,7 +3000,7 @@ export function createGame(ctx) {
   function minibossLoot(e) {
     const uq = Object.keys(EQUIP).find(k => EQUIP[k].unique === Math.min(e.mini, earned()));
     if (uq && !st.owned.has(uq)) { st.owned.add(uq); UI.banner('👑 Унікальна зброя!', `${EQUIP[uq].i} ${EQUIP[uq].n} — вибери в спорядженні (Tab)`, '#ffd27a'); AU.sfx('victory'); }
-    else give('coin', 25 * e.mini);
+    else give('coin', 15 * e.mini);
     heroXp(40 * e.mini);
   }
   function updateFeatures(dt) {
