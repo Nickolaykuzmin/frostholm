@@ -19,13 +19,10 @@ export const BLESS = {
   wind: { n: 'Благословення вітру', i: '💨', d: '+12% швидкості', price: 20 }, gold: { n: 'Благословення скарбу', i: '✨', d: 'Вдвічі більше монет із ворогів', price: 15 },
 };
 
-// Rare gear: a few random pieces, new ones with every delivery. RARE[n] is on sale once n bosses are beaten.
+// Rare things: two runes and a few of these, new ones with every delivery. [item, amount, price, bosses beaten]
 export const RARE = [
-  { price: 45, ids: ['club_stone', 'spear', 'shield_wood', 'armor_lea', 'boots_lea', 'amu_hp1'] },
-  { price: 90, ids: ['sword_cu', 'spear_cu', 'axe_cu', 'club_stone', 'shield_cu', 'armor_cu', 'boots_fur', 'amu_st1', 'amu_dmg1'] },
-  { price: 160, ids: ['sword_fe', 'spear_fe', 'club_fe', 'axe_fe', 'shield_fe', 'armor_fe', 'bow_fe', 'boots_fe', 'bow_spirit'] },
-  { price: 260, ids: ['sword_ag', 'spear_ag', 'club_ag', 'bow_ag', 'armor_ag', 'shield_ag', 'boots_ag', 'amu_hp2', 'amu_st2', 'amu_dmg2', 'shield_moss'] },
-  { price: 400, ids: ['sword_ob', 'spear_ob', 'club_ob', 'bow_ob', 'axe_drowned', 'armor_ag', 'shield_ag', 'boots_ag', 'shield_moss'] },
+  ['dust', 5, 60, 0], ['blueprint', 1, 70, 0], ['potion_heal', 3, 45, 0], ['bomb', 6, 40, 0], ['potion_warm', 2, 35, 0],
+  ['arrow_poison', 20, 45, 1], ['arrow_fire', 20, 45, 1], ['gland', 3, 50, 1], ['slime', 3, 65, 2], ['potion_anti', 3, 40, 2],
+  ['arrow_frost', 20, 60, 3], ['iceheart', 2, 75, 3], ['crystal', 3, 95, 3], ['totem', 2, 110, 4], ['gold', 4, 110, 5],
 ];
-export const rarePrice = (t, L, fx) => Math.round((RARE[t].price * (1 + .25 * L) + (fx ? 30 + 30 * t : 0)) / 5) * 5;
 export const runePrice = n => 60 + 40 * n;

@@ -476,7 +476,6 @@ export function makeCreature(def, scale = 1, opts = {}) {
       break;
     }
   }
-  if (opts.boss) { const l = new THREE.PointLight(def.glow ?? 0xffffff, 30, 18, 1.5); l.position.y = 2.5; inner.add(l); u.light = l; }
   smCache = null; bake(g, new Set([u.blob, u.head, u.tail]));
   g.scale.setScalar(scale);
   g.userData = u;
@@ -610,8 +609,8 @@ export function makeAltar(def) {
   const rune = box(.9, 2.4, .5, stone, 0, 1.5, 0, g);
   const glyph = box(.5, .5, .05, glowMat(def.glow, 4), 0, 1.9, .27, g);
   const glyph2 = box(.5, .5, .05, glowMat(def.glow, 4), 0, 1.9, -.27, g);
-  const l = new THREE.PointLight(def.glow, 12, 14, 1.6); l.position.y = 2.5; g.add(l);
-  g.userData = { glyph, light: l };
+  // no lamps of their own here: every lamp in the world costs each pixel, near or far, so the few nearest come from updateLights
+  g.userData = { glyph };
   return g;
 }
 
@@ -620,6 +619,5 @@ export function makeGrave() {
   box(.5, .8, .12, M(0x6f716e), 0, .4, 0, g);
   box(.9, .12, 1.6, M(0x4a3a2a), 0, .06, .9, g);
   const glow = sph(.12, glowMat(0x9fd8ff, 5), 0, .95, 0, g);
-  const l = new THREE.PointLight(0x9fd8ff, 6, 8, 1.5); l.position.y = 1.2; g.add(l);
   return g;
 }

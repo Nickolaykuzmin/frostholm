@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { planTier, ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, gearModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -12,8 +12,10 @@ import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { createWild } from './wild.js';
+import { createScenery } from './scenery.js';
+import { choose } from './dialog.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
-import { RARE, rarePrice, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
+import { RARE, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 import { Track } from './net.js';
@@ -157,9 +159,9 @@ export function createGame(ctx) {
     const L = lineOf(id), better = L && L.line.ids.slice(L.tier + 1).find(x => st.owned.has(x));
     return better ? `У тебе вже є кращий предмет: ${EQUIP[better].n}` : null;
   }
-  function gainGear(key, paid) { // paid: the trader takes the older piece as part of the deal
+  function gainGear(key) {
     const { id, L, fx, def } = gearOf(key), old = st.owned.has(id) && runeOf(id); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id]; if (old && old !== fx) give('rune_' + old, 1); setRune(id, fx);
-    for (const o of normalizeLines()) if (!paid) scrapGain(o.id, o.L, o.fx); else if (o.fx) give('rune_' + o.fx, 1); // the older piece it replaces
+    for (const o of normalizeLines()) scrapGain(o.id, o.L, o.fx); // the older piece it replaces
     dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}${fx ? ' ' + RUNES[fx].i : ''}`, 'gold');
   }
   function loseGear(id) {
@@ -350,6 +352,7 @@ export function createGame(ctx) {
         case 'res': { const r = world.resources[m.id]; if (r?.alive) { world.hideRes(r); if (m.f && !D) treeFalls(r, new V3(m.f[0], 0, m.f[1])); } else if (r && NW.role === 'host') claimed.add(from + 'r' + m.id); removed.add(m.id); break; }
         case 'plant': plantTree(m.q); break;
         case 'gnd': shapeGround(m.e, true); NW.needSolve = true; break;
+        case 'rcp': if (RECIPES.some(q => q.id === m.k)) learn(m.k, cleanName(m.n)); break;
         case 'bp': if (PIECES.some(p => p.bp && p.id === m.k)) learnDeco(m.k); break;
         case 'bush': { const r = world.resources[m.id]; if (!r) break; if (!m.full && !r.full && NW.role === 'host') claimed.add(from + 'b' + m.id); world.setBush(r, m.full); if (!m.full) { r.regrow = 240; emptyBushes.add(r); } else emptyBushes.delete(r); break; }
         case 'pc+': { const q = m.p; if (pieceByUid(q.u)) break; const ex = { uid: q.u, open: !!q.o, k: +q.k || 1 }; if (q.c) ex.items = q.c; if (q.h != null) ex.hp = q.h; if (q.cr) ex.crop = q.cr; if (q.lb) ex.label = q.lb; const p = NW.B.add(q.id, q.x, q.y, q.z, q.rot, ex); prime(p); NW.needSolve = true; break; }
@@ -472,6 +475,12 @@ export function createGame(ctx) {
   const wild = createWild({ st, P, scene, world, gY: (x, z) => gY(x, z), enemies, slot, NW, UI, AU, rand, pick, islands, altars, sites, builder, RES, notes: NOTES, tell, D: () => D, boss: () => boss, raid: () => raid, space: () => mySpace(),
     targets: () => targets(), inArea: (...a) => inArea(...a), hurtT: (...a) => hurtT(...a), telegraph: (...a) => telegraph(...a), beam: (...a) => beam(...a), addZone: (...a) => addZone(...a), burst: (...a) => burst(...a), snd: (...a) => snd(...a), shake: k => { P.shake = Math.max(P.shake, k); },
     spawnEnemy: (...a) => spawnEnemy(...a), drop, stagger: (...a) => stagger(...a), give: (...a) => give(...a), giveLoot: (...a) => giveLoot(...a), gain: id => { if (!st.owned.has(id)) gainGear(id); }, heroXp: n => heroXp(n), homeAt: p => homeAt(p), nearFire: (...a) => nearFire(...a) });
+  // giants, small things and the air of each land; a giant is left out where somebody has already built a house
+  const scenery = createScenery({ scene, world, seed: slot.seed, busy: (x, z, r) => Math.hypot(x, z) < 16 + r || altars.some(a => Math.hypot(a.x - x, a.z - z) < 12 + r) || sites.some(q => Math.hypot(q.x - x, q.z - z) < 12 + r) || wild.spots.some(q => Math.hypot(q.x - x, q.z - z) < 4 + r) });
+  for (const q of scenery.giants) {
+    if ((slot.builds || []).some(b => Math.hypot(b.x - q.x, b.z - q.z) < q.r + 6)) { q.gone = true; scene.remove(q.g); continue; }
+    builder.addStatics(q.g, { extra: q.solids }); for (const r of world.query(q.x, q.z, q.r, [])) if (!RES[r.kind].pickup) world.hideRes(r); wild.treasure(q);
+  }
   { const at = st.spawn || { x: 0, z: 0 }; for (const gr of st.graves) if (Math.abs(gr.x) > 2500) { gr.x = at.x + 1.5; gr.z = at.z + 1.5; } } // graves once left at a barrow's inner coordinates, far outside the world
   const rebuildGraves = () => { graveObjs.forEach(g => scene.remove(g)); graveObjs.length = 0; for (const gr of st.graves) { const g = makeGrave(); g.position.set(gr.x, world.groundY(gr.x, gr.z), gr.z); scene.add(g); graveObjs.push(g); } };
   rebuildGraves();
@@ -914,7 +923,7 @@ export function createGame(ctx) {
       for (let i = 0; i < 6; i++) setTimeout(() => beam(e.g.position.x + rand(-4, 4), e.g.position.z + rand(-4, 4), def.glow), i * 150);
       saveGame(true); return;
     }
-    give(def.trophy, 1); heroXp(150);
+    give(def.trophy, 1); heroXp(150); if (def.biome < 4) give('plan' + (def.biome + 2), 2);
     if (!st.powers.includes(def.power)) st.powers.push(def.power);
     st.activePower = def.power;
     UI.banner(def.n + ' переможений!', 'Відкрито: ' + def.unlock + ' · ' + POWERS[def.power].i + ' ' + POWERS[def.power].n + ' (G)', '#ffd27a');
@@ -1369,8 +1378,23 @@ export function createGame(ctx) {
     if (NW.role) NW.send({ t: 'pow', id: st.activePower, x: P.pos.x, z: P.pos.z, sp: mySpace(), n: NW.myName?.() }); // friends within 30 m get it too
     UI.banner(pw.i + ' ' + pw.n, pw.d, '#9fd8ff'); AU.sfx('power'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0x9fd8ff, 30, 6, 1, true);
   }
+  // ---- recipes: the plain ones are known from the start, the rest are on scrolls lying in the world ----
+  const knows = id => !planTier(id) || !!st.flags.recipes?.[id] || st.owned.has(id), hidden = t => RECIPES.filter(q => { const k = planTier(q.id); return k && k <= t && !knows(q.id); }).map(q => q.id);
+  if (!st.flags.recipes) { // a world older than the scrolls: whatever was forged stays known, and so do the lands already won
+    st.flags.recipes = {}; if (!slot.fresh && !slot.menu && !slot.demo) { const won = BOSSES.filter(b => st.bosses.has(b.id)).length; if (won && won < 5) st.inv['plan' + (won + 1)] = 2; /* what the last boss would have given */ for (const q of RECIPES) { const t = planTier(q.id), l = lineOf(q.id); if (t && (st.owned.has(q.id) || t <= won || l && l.line.ids.slice(l.tier).some(x => st.owned.has(x)))) st.flags.recipes[q.id] = 1; } }
+  }
+  function learn(id, from) { if (!planTier(id) || st.flags.recipes[id]) return; st.flags.recipes[id] = 1; UI.banner(`📜 ${(EQUIP[id] || ITEMS[id]).n}`, from ? `Рецепт від друга: ${from}` : 'Новий рецепт у ремеслі (Tab)', '#ffd27a'); AU.sfx('power'); UI.markDirty(); }
+  async function readPlan(k) { // three to choose from, the finest metal of the scroll first
+    const t = +k.slice(4), l = hidden(t).sort(() => Math.random() - .5).sort((a, b) => planTier(b) - planTier(a)).slice(0, 3); if (!has(k)) return;
+    if (!l.length) { st.inv[k]--; give('dust', 2, true); UI.markDirty(); return UI.toast('Усе з цього рецепта ти вже знаєш: +2 рунного пилу', 'gold'); }
+    const v = l.length === 1 ? l[0] : await choose('Що вивчити? Решта трапиться в інших сувоях.', l.map(id => { const e = EQUIP[id], c = RECIPES.find(q => q.id === id).cost; return [id, (e || ITEMS[id]).n, `${e ? e.dmg != null ? `Шкода ${strike(id, 0).hit}` : (q => q ? `${q.u} ${q.v}${q.p}` : 'Захищає від холоду')(gearStat(e)) : 'Швидкий корабель'}. Потрібно: ${Object.entries(c).map(([i, n]) => `${ITEMS[i].n.toLowerCase()} ${n}`).join(', ')}`]; }));
+    if (!v || !has(k)) return; st.inv[k]--; learn(v); if (NW.role) NW.send({ t: 'rcp', k: v, n: NW.myName?.() }); saveGame(true); UI.markDirty();
+  }
+  // a scroll with nothing left to teach turns into rune dust while still in the chest
+  function freshPlans(items) { for (let t = 1; t <= 5; t++) if (items['plan' + t] && !hidden(t).length) { items.dust = (items.dust || 0) + 2 * items['plan' + t]; delete items['plan' + t]; } return items; }
   function craft(id) {
     const r = RECIPES.find(x => x.id === id); if (!r) return;
+    if (!knows(id)) return UI.toast('Рецепта ще немає: шукай сувої в руїнах, курганах і таборах');
     if (!hasStation(r.station)) return UI.toast(`Потрібно: ${STATION_NAMES[r.station]} поруч`);
     if (!canPay(r.cost)) return UI.toast('Бракує ресурсів');
     if (!r.item) {
@@ -1935,6 +1959,8 @@ export function createGame(ctx) {
     if (!D) { scene.fog.near /= WX.fog; scene.fog.far /= Math.sqrt(WX.fog); sky.uniforms.uCloud.value = Math.max(sky.uniforms.uCloud.value, WX.cloud); if (WX.dark) { sun.intensity *= 1 - WX.dark; hemi.intensity *= 1 - WX.dark * .5; } }
     sky.mesh.visible = !D;
     if (st.blood && night > .3) { const red = new THREE.Color(.5, .05, .04); scene.fog.color.lerp(red, .55); sky.uniforms.uHorizon.value.lerp(red, .6); sky.uniforms.uZenith.value.lerp(new THREE.Color(.15, .01, .02), .5); post.grade.uniforms.uTint.value.set(1.18, .86, .84); }
+    const calm = ['clear', 'fog', undefined].includes(st.wx?.type) || P.biome > 2; scenery.hide(!!D); scenery.cam.copy(camera.position); if (!D) scenery.update(dt, P.pos, P.biome, night, calm);
+    sky.uniforms.uAurora.value = lerp(sky.uniforms.uAurora.value, D ? 0 : P.biome === 3 ? 1 : season() === 2 ? .8 : world.islandAt?.(P.pos.x, P.pos.z)?.k === 2 ? 1 : P.pos.z < -350 ? .5 : 0, Math.min(1, dt * .3));
     const mist = !D && wild.fog(); mistK = lerp(mistK, mist ? 1 : 0, Math.min(1, dt * .7)); if (mist) mistAt = mist; if (mistK > .01) { sky.uniforms.uCloud.value = Math.max(sky.uniforms.uCloud.value, .97 * mistK); scene.fog.near = lerp(scene.fog.near, mistAt[0], mistK); scene.fog.far = lerp(scene.fog.far, mistAt[1], mistK); }
     if (D) { // underground: no sun, warm dim ambient, close dark fog
       sun.intensity = 0; hemi.intensity = .5; hemi.color.setHex(0x9a8670); hemi.groundColor.setHex(0x2a2218);
@@ -1953,6 +1979,7 @@ export function createGame(ctx) {
     if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: sv.rank > 1 ? 0xc07aff : 0xffc35a, i: 8 + 6 * sv.rank, r: 10 + 3 * sv.rank });
     if (D) { src.length = 0; for (const t of D.torches) src.push({ x: t.x, y: t.y, z: t.z, c: t.c || 0xff8a3a, i: 16, r: 15, flick: true }); }
     for (const gr of graveObjs) src.push({ x: gr.position.x, y: gr.position.y + 1.2, z: gr.position.z, c: 0x9fd8ff, i: 6, r: 8 });
+    for (const e of enemies) if (e.bossDef) { const q = e.g.position; src.push({ x: q.x, y: q.y + 3, z: q.z, c: e.bossDef.glow, i: 30, r: 20, follow: q }); }
     // friends' hand lanterns move with them
     if (NW.role) for (const r of NW.players()) if (r.light && r.model.visible) { const q = r.model.position; src.push({ x: q.x, y: q.y + 3, z: q.z, c: 0xffc070, i: 18, r: 18, flick: true, follow: q }); }
     src.forEach(s => s.d = Math.hypot(s.x - P.pos.x, s.z - P.pos.z));
@@ -2046,9 +2073,9 @@ export function createGame(ctx) {
     { t: 'Вистеж вівтар Вепра', how: 'Підкажуть чутки з руїн і торговець.', target: () => rumorOf('b1'), done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
     { t: 'Повали Вепра-Громовика', how: 'Підношення: 3 ікла. На половині здоров\'я він лютішає.', prog: () => `🦷 ${Math.min(st.inv.tusk || 0, 3)}/3`, target: () => st.discovered.has('b1') ? altars[0] : null, done: () => st.bosses.has('b1') },
     // Later chapters: get ready, find, beat. Only ever add to the end: saves remember the number of the quest
-    ...[['b2', 'Готуйся до Бору', 'Кайло I добуде мідь. Перетопи її в плавильні й викуй мідну зброю.', () => metal() >= 1, { potion_heal: 2, dust: 1 }, 'Вистеж вівтар Королеви', 'Він у Сутінковому Бору. Чутки є в руїнах і в торговця.', { coin: 40 }, 'Здолай Королеву Павутини', 'Спершу вбивай помічників, а кокони розбивай, поки не вилупились.'],
-      ['b3', 'Готуйся до Топів', 'Кайло II бере залізо. Викуй залізну зброю.', () => metal() >= 2, { potion_anti: 2, dust: 1 }, 'Вистеж вівтар Гідри', 'Він у Гнилих Топях. Візьми протиотруту.', { coin: 60 }, 'Здолай Гідру Трясовини', 'Не відступай надовго: вона лікується. Коли пірне, тікай із калюж.'],
-      ['b4', 'Готуйся до Вершин', 'Без хутряного плаща в горах замерзнеш. Його роблять у кузні.', () => st.owned.has('cloak') || Object.values(EQUIP).some(e => e.cold && st.equip.cloak && EQUIP[st.equip.cloak] === e), { potion_warm: 2, dust: 1 }, 'Вистеж вівтар Ярла', 'Він у Крижаних Вершинах.', { coin: 80 }, 'Здолай Ярла Інею', 'Панцир ламай важкими ударами (R). У хуртовину торкнись жаровні.'],
+    ...[['b2', 'Готуйся до Бору', 'Кайло I добуде мідь, плавильня зробить злитки. Рецепт мідної зброї є в сувоях Вепра.', () => metal() >= 1, { potion_heal: 2, dust: 1 }, 'Вистеж вівтар Королеви', 'Він у Сутінковому Бору. Чутки є в руїнах і в торговця.', { coin: 40 }, 'Здолай Королеву Павутини', 'Спершу вбивай помічників, а кокони розбивай, поки не вилупились.'],
+      ['b3', 'Готуйся до Топів', 'Кайло II бере залізо. Рецепти заліза є в сувоях Королеви й скарбах Топей.', () => metal() >= 2, { potion_anti: 2, dust: 1 }, 'Вистеж вівтар Гідри', 'Він у Гнилих Топях. Візьми протиотруту.', { coin: 60 }, 'Здолай Гідру Трясовини', 'Не відступай надовго: вона лікується. Коли пірне, тікай із калюж.'],
+      ['b4', 'Готуйся до Вершин', 'Без хутряного плаща в горах замерзнеш. Рецепт шукай у сувоях заліза.', () => st.owned.has('cloak') || Object.values(EQUIP).some(e => e.cold && st.equip.cloak && EQUIP[st.equip.cloak] === e), { potion_warm: 2, dust: 1 }, 'Вистеж вівтар Ярла', 'Він у Крижаних Вершинах.', { coin: 80 }, 'Здолай Ярла Інею', 'Панцир ламай важкими ударами (R). У хуртовину торкнись жаровні.'],
       ['b5', 'Готуйся до Згарищ', 'Викуй срібну зброю й зроби Кайло IV.', () => metal() >= 3 && st.owned.has('pick4'), { potion_heal: 3, dust: 2 }, 'Вистеж вівтар Змія', 'Він у Згарищах.', { coin: 120 }, 'Здолай Попелястого Змія', 'Після вогняного подиху він перегрівається: бий. Коли все горить, стій у синіх колах.'],
     ].flatMap(([id, t1, h1, d1, r1, t2, h2, r2, t3, h3]) => { const a = altars.find(q => q.boss === id), past = () => st.bosses.has(id); return [
       { t: t1, how: h1, done: () => past() || d1(), reward: r1 }, { t: t2, how: h2, target: () => rumorOf(id), done: () => past() || st.discovered.has(id), reward: r2 },
@@ -2188,7 +2215,7 @@ export function createGame(ctx) {
       st.flags.ruinGuards ||= {}; st.flags.ruinGuards[id] = true;
     }
     if (!st.chests[id] && (id[0] === 'r' ? !st.flags.ruin || Math.random() < .5 : big)) addRumor(!st.flags.ruin);
-    if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big, earned()); const lk = amu('luck'); if (lk) for (const k in st.chests[id]) if (st.chests[id][k] > 1) st.chests[id][k] = Math.round(st.chests[id][k] * (1 + lk)); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
+    if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = freshPlans(rollLoot(tier, mulberry(h), big, earned())); const lk = amu('luck'); if (lk) for (const k in st.chests[id]) if (st.chests[id][k] > 1) st.chests[id][k] = Math.round(st.chests[id][k] * (1 + lk)); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
     openChestUI(title, st.chests[id], obj, () => {
       if (id[0] === 'r') { st.flags.ruin = true; if (!Object.keys(st.chests[id]).length && !st.cleared.has(id)) { st.cleared.add(id); UI.toast('✔ Руїни зачищено', 'gold'); } }
       else st.flags.dchest = true;
@@ -2489,7 +2516,8 @@ export function createGame(ctx) {
     if (id === 'potion_heal') {
       if (S.healCd > 0) return UI.toast(`🧪 Ще ${Math.ceil(S.healCd)} с`); if (P.hp >= maxHp() - 1) return UI.toast('Здоров\'я повне');
       P.hp = Math.min(maxHp(), P.hp + 45); S.healCd = 45;
-    } else if (id === 'blueprint') readBlueprint();
+    } else if (/^plan\d$/.test(id)) return void readPlan(id);
+    else if (id === 'blueprint') readBlueprint();
     else if (id.startsWith('rune_')) {
       const fx = id.slice(5), w = st.equip.weapon; if (!runeable(w)) return UI.toast('Візьми в руки меч, спис, булаву, сокиру або лук без власного ефекту'); if (runeOf(w) === fx) return UI.toast('Ця руна вже на зброї'); putRune(w, fx); UI.toast(`${EQUIP[w].i} ${EQUIP[w].n}: ${RUNES[fx].d}`, 'gold');
     } else if (id === 'potion_anti') { S.poison = 0; S.anti = 240; } else if (id === 'potion_warm') S.warm = 360;
@@ -2692,6 +2720,7 @@ export function createGame(ctx) {
   const talentsSpent = () => Object.values(st.talents).reduce((a, b) => a + b, 0);
   function goodsLeft() { // every player has a shelf of their own
     const S = st.flags.stock ||= { at: Date.now(), sold: {} }, now = Date.now(); if (now - S.at >= RESTOCK || S.at > now) { S.at = now; S.sold = {}; S.rare = null; }
+    if (S.rare?.some(o => !/^(rune|item):/.test(o.k))) S.rare = null; // older saves: gear is not sold any more
     S.rare ||= rollRare(); return S;
   }
   // is this piece better than what is in the bag already?
@@ -2699,39 +2728,20 @@ export function createGame(ctx) {
     const l = lineOf(id); if (l && l.line.ids.slice(l.tier + 1).some(x => st.owned.has(x))) return false;
     return !st.owned.has(id) || L > lvlOf(id) || !!fx && !runeOf(id);
   }
-  function rollRare() { // four pieces of gear and a rune; the strength follows the bosses you have beaten
-    const n = Math.min(4, mainBosses()), out = [], pick = a => a[Math.floor(Math.random() * a.length)], fxs = Object.keys(RUNES).filter(k => RUNES[k].need <= n);
-    const isW = id => EQUIP[id].slot === 'weapon', roll = (t, ids) => {
-      const id = pick(ids), L = t > n ? 0 : pick([0, 0, 1]), fx = runeable(id) && t <= n && Math.random() < .3 ? pick(fxs) : null;
-      return { k: gearKey(id, L, fx), price: rarePrice(t, L, fx) };
-    };
-    for (const want of [isW, isW, id => !isW(id), () => true]) for (let i = 0; i < 80; i++) {
-      const t = !n && Math.random() < .4 ? 1 : n && i % 40 > 20 ? n - 1 : n; // nothing new to offer: look one step lower
-      const ids = RARE[t].ids.filter(id => want(id) && !out.some(o => gearOf(o.k).id === id)); if (!ids.length) continue;
-      const o = roll(t, ids); if (rareGain(gearOf(o.k)) && (i >= 40 || !stepNeeds(gearOf(o.k).id))) { out.push(o); break; } // first what you can take now, then what you are close to
-    }
-    out.push({ k: 'rune:' + pick(fxs), price: runePrice(n) }); return out;
+  function rollRare() { // two runes and four rare things; never finished gear, that is forged. What there is follows the bosses you have beaten
+    const n = Math.min(5, mainBosses()), mix = a => [...a].sort(() => Math.random() - .5), fxs = mix(Object.keys(RUNES).filter(k => RUNES[k].need <= n)).slice(0, 2);
+    return [...fxs.map(k => ({ k: 'rune:' + k, price: runePrice(Math.min(4, n)) })), ...mix(RARE.filter(q => q[3] <= n)).slice(0, 4).map(([id, q, price]) => ({ k: `item:${id}:${q}`, price }))];
   }
   function rareCards(shelf) {
     return shelf.rare.map((o, i) => {
-      const id = 'r' + i, gone = o.sold ? 'Продано' : '';
-      if (o.k.startsWith('rune:')) {
-        const r = RUNES[o.k.slice(5)], w = st.equip.weapon, okW = runeable(w);
-        return { id, pic: 'rune_' + o.k.slice(5), i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Повернеться в сумку: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву, сокиру або лук без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
-      }
-      const g = gearOf(o.k), e = g.def, cur = st.equip[e.slot], own = cur && cur !== 'fists' && EQUIP[cur].give === e.give && EQUIP[cur];
-      const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : gearStat(q, L)?.v || 0;
-      const v = val(e, g.L), dv = own ? v - val(own, lvlOf(cur)) : 0, u = e.dmg != null ? 'шкоди' : (q => (q.p || ' ') + q.u.toLowerCase())(gearStat(e));
-      return { id, pic: g.id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (!rareGain(g) ? 'У тебе вже є не гірше' : stepNeeds(g.id) ? `Спершу: ${EQUIP[stepNeeds(g.id)].n} +3` : '') };
+      const id = 'r' + i, gone = o.sold ? 'Продано' : '', [kind, k, q] = o.k.split(':');
+      if (kind === 'rune') return { id, pic: 'rune_' + k, i: RUNES[k].i, n: RUNES[k].n, stat: RUNES[k].d, d: 'Ляже в сумку: накладеш, на що захочеш', price: o.price, lock: gone };
+      return { id, pic: k, i: ITEMS[k].i, n: `${ITEMS[k].n} ×${q}`, stat: '', d: ITEM_INFO[k]?.[1] || '', price: o.price, lock: gone };
     });
   }
   function buyRare(i) {
-    const o = goodsLeft().rare[i]; if (!o || o.sold) return; o.sold = true;
-    if (o.k.startsWith('rune:')) { const fx = o.k.slice(5), w = st.equip.weapon; putRune(w, fx); UI.toast(`${RUNES[fx].i} ${RUNES[fx].n}: ${EQUIP[w].n}`, 'gold'); }
-    else {
-      const g = gearOf(o.k), e = g.def; gainGear(gearKey(g.id, Math.max(g.L, lvlOf(g.id)), g.fx || runeOf(g.id)), true);
-      st.equip[e.slot] = g.id; if (e.slot === 'shield') st.equip.light = st.equip.back = null; dressPlayer(P.obj, st.equip, EQUIP);
-    }
+    const o = goodsLeft().rare[i]; if (!o || o.sold) return; o.sold = true; const [kind, k, q] = o.k.split(':');
+    if (kind === 'rune') { give('rune_' + k, 1, true); UI.toast(`${RUNES[k].i} ${RUNES[k].n} у сумці`, 'gold'); } else { give(k, +q, true); UI.toast(`+${q} ${ITEMS[k].i} ${ITEMS[k].n}`, 'gold'); }
     AU.sfx('craft');
   }
   function shopTabs() {
@@ -2739,7 +2749,7 @@ export function createGame(ctx) {
     const dmgd = D ? [] : damagedNear(), rd = raid ? (raid.first ? raid.tier : 0) : raidG?.left > 0 ? raidG.tier : 0;
     const respec = 30 + 5 * talentsSpent();
     return [
-      { k: 'rare', n: '⚔️ Рідкісне', hint: `По одній штуці. Нова зброя й спорядження за ${wait} хв. Що більше босів переможено, то сильніші речі.`, cards: rareCards(shelf) },
+      { k: 'rare', n: '✨ Рідкісне', hint: `По одній штуці. Новий завіз за ${wait} хв. Зброю й броню куй сам.`, cards: rareCards(shelf) },
       { k: 'goods', n: '🧺 Товари', hint: `Кожен товар можна купити ${STOCK} разів. Новий завіз за ${wait} хв.`, cards: GOODS.map(([id, q, price, need]) => { const left = STOCK - (shelf.sold[id] || 0); return { id, item: id, n: `${ITEMS[id].n} ×${q}`, price, d: '', left: `${left}/${STOCK}`, lock: st.bosses.size < need ? `🔒 босів переможено: ${st.bosses.size}/${need}` : left <= 0 ? `Розкуплено · ще ${wait} хв` : '' }; }) },
       { k: 'train', n: '💪 Вишкіл', hint: 'Назавжди. Не залежить від талантів і не робить ворогів сильнішими.', cards: Object.entries(TRAIN).map(([id, t]) => { const L = trainL(id); return { id, i: t.i, n: t.n, d: `${t.d} за крок`, pips: [L, TRAIN_COST.length], price: TRAIN_COST[L], lock: L >= TRAIN_COST.length ? '✔ Найвищий рівень' : '' }; }) },
       { k: 'bless', n: '✨ Благословення', hint: 'Діє 10 хвилин гри. Можна взяти кілька одразу, а повторна купівля знову дає повні 10 хвилин.', cards: Object.entries(BLESS).map(([id, b]) => ({ id, i: b.i, n: b.n, d: b.d + (blessed(id) ? ` · ще ${Math.ceil(st.flags.bless[id] / 60)} хв` : ''), price: b.price, on: blessed(id) })) },
@@ -2864,7 +2874,7 @@ export function createGame(ctx) {
     if (ev.kind === 'camp' && !ev.done) {
       const left = enemies.filter(e => e.camp === ev.id).length;
       if (left) return NW.to(who, { t: 'gift', items: {}, why: 'guards', n: left });
-      ev.items ||= rollLoot(ev.tier + 1, Math.random, true, earned()); ev.done = true; openChestAnim(ev.chest);
+      ev.items ||= freshPlans(rollLoot(ev.tier, Math.random, true, earned())); ev.done = true; openChestAnim(ev.chest);
       NW.to(who, { t: 'gift', items: { ...ev.items }, xp: 40, camp: 1 }); setItems(ev.items, {}); UI.chestChanged(ev.items);
     }
     if (ev.kind === 'meteor' && ev.landed && ev.rock) { scene.remove(ev.rock); ev.rock = null; events.splice(events.indexOf(ev), 1); NW.to(who, { t: 'gift', items: meteorLoot(ev), xp: 25 }); }
@@ -2883,7 +2893,7 @@ export function createGame(ctx) {
         if (dd < 2.6) res.push({ d: dd, text: 'відкрити скриню табору 👑', act: () => {
           const left = enemies.filter(e => e.camp === ev.id).length;
           if (left) return UI.toast(`Спершу переможи охорону табору (лишилось ${left})`);
-          ev.items ||= rollLoot(ev.tier + 1, Math.random, true, earned());
+          ev.items ||= freshPlans(rollLoot(ev.tier, Math.random, true, earned()));
           openChestUI('Скарб табору', ev.items, ev.chest, () => { if (!Object.keys(ev.items).length && !ev.done) { ev.done = true; st.stats.camps++; heroXp(40); UI.banner('✔ Табір зачищено', 'Скарб твій!', '#7fe08a'); } });
         } });
       }
@@ -3653,7 +3663,8 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    wild, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    scenery, warmList: () => { const c = makeCampVisual(0, 0).g; scene.remove(c); c.position.set(0, 0, 0); return [c]; }, // things that turn up later in the game, for the warm-up behind the loading screen
+    knows, hiddenRecipes: () => hidden(5).length, learn, readPlan, wild, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,

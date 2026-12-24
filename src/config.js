@@ -49,9 +49,9 @@ export const DAY_PRESETS = {
 export const BIOMES = [
   { id: 0, name: 'Зелені Пагорби', tier: 1, ground: [.34, .52, .19], grass: [.40, .66, .22], grassDens: 1.0, fog: [.72, .82, .9], fogK: 1.0 },
   { id: 1, name: 'Сутінковий Бір', tier: 2, ground: [.21, .31, .13], grass: [.24, .42, .15], grassDens: .55, fog: [.45, .55, .5], fogK: 1.5 },
-  { id: 2, name: 'Гнилі Топи', tier: 3, ground: [.25, .24, .14], grass: [.38, .40, .18], grassDens: .65, fog: [.42, .47, .38], fogK: 2.6, weather: 'rain' },
+  { id: 2, name: 'Гнилі Топи', tier: 3, ground: [.2, .21, .12], grass: [.29, .35, .15], grassDens: .42, fog: [.42, .47, .38], fogK: 2.6, weather: 'rain' },
   { id: 3, name: 'Крижані Вершини', tier: 4, ground: [.46, .47, .45], grass: [.46, .52, .38], grassDens: .2, fog: [.85, .89, .95], fogK: 1.8, weather: 'snow', cold: true },
-  { id: 4, name: 'Згарища', tier: 5, ground: [.43, .31, .19], grass: [.66, .55, .24], grassDens: .5, fog: [.62, .45, .35], fogK: 1.6, weather: 'ash' },
+  { id: 4, name: 'Згарища', tier: 5, ground: [.24, .18, .15], grass: [.4, .2, .11], grassDens: .2, fog: [.62, .45, .35], fogK: 1.6, weather: 'ash' },
 ];
 
 export const ITEMS = {
@@ -70,6 +70,7 @@ export const ITEMS = {
   arrow_poison: { n: 'Отруйні стріли', i: '🏹' }, arrow_frost: { n: 'Морозні стріли', i: '🏹' }, arrow_fire: { n: 'Вогняні стріли', i: '🏹' }, bomb: { n: 'Слизова бомба', i: '💣' },
   potion_heal: { n: 'Цілюще зілля', i: '🧪', use: true }, potion_anti: { n: 'Протиотрута', i: '💚', use: true }, potion_warm: { n: 'Зігрівальний настій', i: '♨️', use: true },
   blueprint: { n: 'Креслення', i: '📜', use: true },
+  plan1: { n: 'Рецепт: кістка', i: '🧾', use: true }, plan2: { n: 'Рецепт: мідь', i: '🧾', use: true }, plan3: { n: 'Рецепт: залізо', i: '🧾', use: true }, plan4: { n: 'Рецепт: срібло', i: '🧾', use: true }, plan5: { n: 'Рецепт: обсидіан і золото', i: '🧾', use: true },
   rune_bleed: { n: 'Руна крові', i: '🩸', use: true }, rune_frost: { n: 'Руна морозу', i: '❄️', use: true }, rune_poison: { n: 'Руна отрути', i: '☠️', use: true }, rune_fire: { n: 'Руна вогню', i: '🔥', use: true },
   web_ragout: { n: 'Павуче рагу', i: '🥘' }, bog_soup: { n: 'Болотна юшка', i: '🍲' }, peak_roast: { n: 'Печеня Вершин', i: '🍖' }, ash_feast: { n: 'Вогняний бенкет', i: '🍗' },
   t1: { n: 'Громове ікло', i: '⚡' }, t2: { n: 'Шовкова корона', i: '👑' }, t3: { n: 'Око Гідри', i: '👁️' }, t4: { n: 'Корона Інею', i: '❄️' }, t5: { n: 'Корона Змія', i: '🔥' },
@@ -96,6 +97,7 @@ export const ITEM_INFO = {
   fish: ['Риболовля вудкою біля води', 'Смаж на вогнищі'],
   fish_cooked: ['Вогнище: сира риба', 'Їжа'],
   blueprint: ['Скарби: руїни й великі скрині курганів', 'Клацни: відкриє рідкісний декор — люстру, картину, гобелен або стійку'],
+  plan1: ['Скарби Зелених Пагорбів', 'Прочитай і вибери один із трьох рецептів'], plan2: ['Вепр; руїни, кургани й табори Сутінкового Бору', 'Прочитай і вибери один із трьох рецептів'], plan3: ['Королева; скарби Гнилих Топей', 'Прочитай і вибери один із трьох рецептів'], plan4: ['Гідра; скарби Крижаних Вершин', 'Прочитай і вибери один із трьох рецептів'], plan5: ['Ярл; скарби Згарищ', 'Прочитай і вибери один із трьох рецептів'],
   rune_bleed: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: ворог стікатиме кров\'ю'], rune_frost: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: удари сповільнюють'],
   rune_poison: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: удари отруюють'], rune_fire: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: удари підпалюють'],
   tree_seeds: ['Зрубай будь-яке дерево', 'Посади: тримай Q → «Двір» → «Саджанець». Виросте дерево тієї землі, де садиш'],
@@ -330,6 +332,9 @@ export const RECIPES = [
   { id: 'mors', station: 'fire', cost: { berries: 4 }, item: true },
   { id: 'stew', station: 'fire', cost: { cooked: 1, mushroom: 2, berries: 2 }, item: true },
 ];
+// Which scroll teaches this recipe: 1 bone, 2 copper, 3 iron, 4 silver, 5 obsidian and gold; 0 = everybody knows it from the start.
+// Pickaxes are opened by the trophies of bosses, food and supplies by nothing at all.
+export const planTier = id => { const r = RECIPES.find(q => q.id === id), c = r?.cost; if (!c || EQUIP[id]?.mine || r.item && id !== 'drakkar') return 0; return c.obsidian || c.gold ? 5 : c.silver ? 4 : c.iron ? 3 : c.copper ? 2 : c.bone ? 1 : 0; };
 export const STATION_NAMES = { bench: 'Верстак', forge: 'Кузня', fire: 'Вогнище або піч' };
 
 // Building pieces. mat: wood/stone/prop. Stability: wood loses more horizontally, stone is strong vertically.

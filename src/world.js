@@ -115,7 +115,7 @@ function buildKindGeometries() {
 export function createWorld(seed) {
   const N = makeNoise(seed), rng = mulberry(seed ^ 0x2545F491);
   const H = new Float32Array(W * W), B = new Uint8Array(W * W);
-  const colors = new Float32Array(W * W * 3), grassData = new Uint8Array(W * W * 4);
+  const colors = new Float32Array(W * W * 3), grassData = new Uint8Array(W * W * 4), bio = new Uint8Array(W * W * 4);
   const R = HALF * .9;
   const tmp = new THREE.Color(), gc = new THREE.Color();
   const bg = BIOMES.map(b => new THREE.Color().setRGB(...b.ground, THREE.SRGBColorSpace));
@@ -158,6 +158,7 @@ export function createWorld(seed) {
     [0, 1, 2, 4].forEach(k => { tmp.r += bg[k].r * w[k] / wsum; tmp.g += bg[k].g * w[k] / wsum; tmp.b += bg[k].b * w[k] / wsum; gc.r += bgr[k].r * w[k] / wsum; gc.g += bgr[k].g * w[k] / wsum; gc.b += bgr[k].b * w[k] / wsum; });
     let dens = (w[0] * BIOMES[0].grassDens + w[1] * BIOMES[1].grassDens + w[2] * BIOMES[2].grassDens + w[4] * BIOMES[4].grassDens) / wsum;
     const mt = S(18, 30, s.h) * S(.2, .5, w[3]);
+    bio[i * 4] = w[2] / wsum * 255 * (1 - mt); bio[i * 4 + 1] = w[4] / wsum * 255 * (1 - mt * .5); bio[i * 4 + 2] = mt * 255; bio[i * 4 + 3] = 255;
     tmp.lerp(rockC, mt); dens *= 1 - mt;
     gc.lerp(bgr[3], mt);
     if (s.b !== 2) { const k = S(1.6, .7, s.h); tmp.lerp(sand, k); dens *= 1 - k; }
@@ -201,7 +202,8 @@ export function createWorld(seed) {
     grassData[k * 4 + 3] *= S(.74, .86, nrm.getY(i));
   }
   // split into 8x8 chunk meshes sharing the vertex buffers → frustum culling per chunk
-  const terrain = new THREE.Group(), cutU = { value: null }, tmatT = terrainMaterial(cutU, SIZE), TC = 8, TS = SEG / TC;
+  const terrain = new THREE.Group(), cutU = { value: null }, bioTex = new THREE.DataTexture(bio, W, W, THREE.RGBAFormat), tmatT = terrainMaterial(cutU, SIZE, { value: bioTex }), TC = 8, TS = SEG / TC;
+  bioTex.magFilter = bioTex.minFilter = THREE.LinearFilter; bioTex.needsUpdate = true;
   for (let cz = 0; cz < TC; cz++) for (let cx = 0; cx < TC; cx++) {
     const idx = [];
     let ymin = 1e9, ymax = -1e9;

@@ -215,15 +215,21 @@ export function createWild(c) {
     if (!c.D()) { landTick(dt); frostTick(dt);
       if (isleAt(P.pos)?.k === 1 && (bellT -= dt) <= 0) { bellT = 6; const q = spots.filter(s => s.isle === 1 && s.name === 'Дзвін' && !s.done()).sort((a, b) => dist(a, P.pos) - dist(b, P.pos))[0]; if (q) { q.swing = 1.5; c.snd('clink', q, { pitch: .45, vol: 1, range: 260 }); } } }
     if ((slow -= dt) > 0) return; slow = .4;
-    for (const s of spots) { const d = dist(s, P.pos); s.g.visible = !c.D() && d < 260 && !s.hidden?.(); if (d < 60 && !c.D() && !s.node && !s.gift && !F.seen[s.id] && !s.hidden?.()) { F.seen[s.id] = 1; if (s.secret) UI.toast(`★ Незвичне місце: ${s.name}`, 'gold'); else if (s.id.startsWith('stone')) UI.toast('Поруч рунний камінь', 'gold'); } }
+    for (const s of spots) { const d = dist(s, P.pos); s.g.visible = !c.D() && d < 260 && !s.hidden?.(); if (d < (s.wide || 60) && !c.D() && !s.node && !s.gift && !F.seen[s.id] && !s.hidden?.()) { F.seen[s.id] = 1; if (s.secret) UI.toast(`★ Незвичне місце: ${s.name}`, 'gold'); else if (s.id.startsWith('stone')) UI.toast('Поруч рунний камінь', 'gold'); } }
+  }
+  // the giants of the lands: a chest at their feet with recipes of that land
+  F.giants ||= {};
+  function treasure(q) {
+    const ch = makeChest(true); ch.rotation.y = q.turn; if (F.giants[q.id]) openChestAnim(ch);
+    spot('giant' + q.id, q.cx, q.cz, ch, { mark: '👑', name: q.n, secret: true, wide: 150, done: () => !!F.giants[q.id], text: () => F.giants[q.id] ? null : `відкрити скриню: ${q.n} 📦`, act: () => { F.giants[q.id] = 1; openChestAnim(ch); c.giveLoot({ ['plan' + (q.b + 1)]: 2, coin: 40 + 30 * q.b, dust: 3 }); c.heroXp(60 + 30 * q.b); AU.sfx('victory'); UI.banner(`★ ${q.n}`, 'Два сувої з рецептами цього краю, монети й рунний пил', '#ffd27a'); } });
   }
   return {
-    update, move, dive, prop, kindle, startLand, landHere, landOver, covered, warmAt, spots, strike, F,
+    treasure, update, move, dive, prop, kindle, startLand, landHere, landOver, covered, warmAt, spots, strike, F,
     get field() { return field; }, get ev() { return ev; }, get frost() { return frost; }, set frost(v) { frost = v; }, set isleT(v) { isleT = v; },
     under: e => (e.hop || 0) < -2,
     stones: nStones, secrets: nSecrets,
     interact(res) { if (c.D()) return; for (const s of spots) { const d = dist(s, P.pos); if (d > s.r || s.hidden?.()) continue; const t = s.text(); if (t) res.push({ d, text: t, act: s.act }); } },
-    marks(m) { for (const s of spots) if (!s.node && !s.hidden?.() && (F.seen[s.id] || s.far?.())) { const done = s.done?.(); m.push({ x: s.x, z: s.z, icon: done ? '✔' : s.mark, label: s.name + (done && s.secret ? ' · розгадано' : ''), small: !!done || s.cave || s.hearth, dim: !!done, compass: !done && (s.secret || s.far?.() || s.isle < 2), target: !!s.far?.(), color: '#9fd8ff' }); }
+    marks(m) { for (const s of spots) if (!s.node && !s.hidden?.() && (F.seen[s.id] || s.far?.())) { const done = s.done?.(); m.push({ x: s.x, z: s.z, icon: done ? '✔' : s.mark, label: s.name + (done && s.secret && !s.wide ? ' · розгадано' : ''), small: !!done || s.cave || s.hearth, dim: !!done, compass: !done && (s.secret || s.far?.() || s.isle < 2), target: !!s.far?.(), color: '#9fd8ff' }); }
       for (const e of enemies) if (e.type === 'nest') m.push({ x: e.g.position.x, z: e.g.position.z, icon: '🕸️', label: 'Гніздо', compass: true, target: true, color: '#d8c8ff' }); },
     goal() { const g = []; if (ev && LAND_TEXT[ev.k] && (ev.k === 'nest' || !covered(P.pos))) g.push([LAND_TEXT[ev.k][0] + (ev.wait > 0 ? `: ${Math.ceil(ev.wait)} с` : ''), LAND_TEXT[ev.k][1]]); if (frost > .15) g.push([`❄ Мороз: ${Math.round(frost * 100)}%`, 'Грійся біля вогнищ, перебігай від одного до іншого']); return g; },
     // how thick the air is on the island of mist: [nearest, farthest] metre of the fog, or null

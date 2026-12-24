@@ -42,7 +42,7 @@ export function createIslands(world, seed, scene) {
       vc[v * 3] = col.r; vc[v * 3 + 1] = col.g; vc[v * 3 + 2] = col.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(vc, 3)); geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, terrainMaterial()); mesh.position.set(cx, 0, cz); mesh.receiveShadow = true; scene.add(mesh);
+    const mesh = new THREE.Mesh(geo, terrainMaterial(undefined, undefined, undefined, new THREE.Vector4(def.biome === 2 ? .8 : 0, def.biome === 4 ? .9 : 0, def.biome === 3 ? 1 : 0, 0))); mesh.position.set(cx, 0, cz); mesh.receiveShadow = true; scene.add(mesh);
     const isl = { ...def, k, cx, cz, r, size, step, x0, z0, H, mesh, group: new THREE.Group() };
     scene.add(isl.group);
     return isl;

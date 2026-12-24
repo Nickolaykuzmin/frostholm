@@ -61,34 +61,53 @@ export function patchFog() {
 
 // ---------- terrain: procedural detail, slope rock, snow, wet shore ----------
 const NO_CUT = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }; NO_CUT.value.needsUpdate = true;
-export function terrainMaterial(uCut = NO_CUT, SIZE = 1400) {
+const NO_BIO = { value: NO_CUT.value };
+// uBio: how much of each land there is (red swamp, green ashes, blue mountains); bioK: one land everywhere (the small islands)
+export function terrainMaterial(uCut = NO_CUT, SIZE = 1400, uBio = NO_BIO, bioK = new THREE.Vector4(-1, 0, 0, 0)) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, metalness: 0 });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uCut = uCut; sh.uniforms.uSeason = U.uSeason;
+    sh.uniforms.uCut = uCut; sh.uniforms.uSeason = U.uSeason; sh.uniforms.uBio = uBio; sh.uniforms.uBioK = { value: bioK }; sh.uniforms.uTime = U.uTime;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uCut; uniform vec3 uSeason;\n' + NOISE)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uCut, uBio; uniform vec4 uBioK; uniform vec3 uSeason; uniform float uTime; float tLava;\n' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tp = vWP.xz;
         float tn1 = fh_vn(tp * .16), tn2 = fh_vn(tp * .85), tn3 = fh_vn(tp * 3.6);
         diffuseColor.rgb *= .8 + .24 * tn1 + .16 * (tn2 - .5) + .12 * (tn3 - .5);
         float tSlope = 1. - normalize(vWN).y;
+        vec3 tb = uBioK.x < 0. ? texture2D(uBio, vWP.xz / ${SIZE.toFixed(1)} + .5).rgb : uBioK.rgb;
+        float tFlat = 1. - smoothstep(.12, .34, tSlope);
+        // swamp: black mud between cushions of moss
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.035, .032, .02), vec3(.075, .11, .03), smoothstep(.38, .62, tn1 * .6 + tn2 * .5)), tb.r * .72);
+        // ashes: burnt crust, broken by glowing cracks
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.03, .025, .025), vec3(.1, .075, .065), tn2 * .7 + tn3 * .3), tb.g * .82);
+        float tc1 = abs(fh_vn(tp * .11 + tn2 * .55 + tn3 * .22 + 31.) - .5), tc2 = abs(fh_vn(tp * .31 + tn3 * .5 + 7.) - .5);
+        tLava = tb.g * tFlat * smoothstep(.42, .62, fh_vn(tp * .021 + 3.)) * (smoothstep(.024, .006, tc1) + .5 * smoothstep(.02, .004, tc2)) * (.65 + .35 * sin(uTime * .9 + tn1 * 9.));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, .98, .5), uSeason.x * .6 * step(vWP.y, 40.));
         float tDirt = texture2D(uCut, vWP.xz / ${SIZE.toFixed(1)} + .5).r * smoothstep(.15, .75, .55 + tn3 * .5);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .135, .075) * (.75 + .5 * tn3), tDirt * .8);
-        vec3 tRock = vec3(.15, .145, .135) * (.75 + .5 * tn2) * (.9 + .2 * tn3);
+        // cliffs: the pattern is laid on the side of the hill, not from above, or it would run down in long smears
+        vec2 tq = abs(vWN.x) > abs(vWN.z) ? vWP.zy : vWP.xy;
+        float tr1 = fh_vn(tq * vec2(.22, .5)), tr2 = fh_vn(tq * vec2(.9, 1.7) + 5.), tSt = sin(vWP.y * 1.25 + tr1 * 5.5) * .5 + .5;
+        vec3 tRock = mix(vec3(.105, .105, .108), vec3(.215, .205, .185), tr1 * .45 + tSt * .35 + tr2 * .2) * (.8 + .3 * tr2) * (.88 + .24 * tn3) * (1. - .3 * smoothstep(.035, .0, abs(tr2 - .5)) * tr1);
+        tRock = mix(tRock, tRock * vec3(.62, .45, .42), tb.g); tRock = mix(tRock, vec3(.09, .13, .06), smoothstep(.55, .8, tr1) * .5 * (1. - tb.g) * (1. - tb.b));
         float tRk = smoothstep(.3, .46, tSlope + (tn2 - .5) * .14);
         diffuseColor.rgb = mix(diffuseColor.rgb, tRock, tRk);
         float tSnow = smoothstep(36., 46., vWP.y + tn1 * 8.) * (1. - smoothstep(.45, .7, tSlope));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .92) * (.92 + .08 * tn3), tSnow);
+        // snow: blue in the hollows, blown into waves, ice showing through on the open slopes
+        float tDr = fh_vn(vec2(tp.x * .16 + tp.y * .05, tp.y * .5)), tIce = smoothstep(.62, .74, fh_vn(tp * .045 + 11.)) * tFlat;
+        vec3 tSn = mix(vec3(.5, .62, .8), vec3(.88, .92, .97), smoothstep(.2, .75, tDr * .7 + tn3 * .25)); tSn = mix(tSn, mix(vec3(.2, .42, .56), vec3(.42, .66, .78), tn2), tIce * .85);
+        tSn += vec3(1.1) * step(.9965, fh_h21(floor(tp * 9.) + floor(cameraPosition.xz * .7)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, tSn, max(tSnow, tb.b * tFlat * smoothstep(20., 27., vWP.y + tn1 * 6.)));
         float tWin = uSeason.y * smoothstep(1., 2.2, vWP.y + tn1) * (1. - smoothstep(.22, .42, tSlope)) * smoothstep(.1, .5, uSeason.y * 1.2 + tn2 * .5 - .25) * (1. - tDirt * .55);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .83, .9) * (.9 + .1 * tn3), tWin * .93);
         float tWet = 1. - smoothstep(-.3, 1.1, vWP.y);
         diffuseColor.rgb *= 1. - tWet * .45;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, .3, tWet); roughnessFactor = mix(roughnessFactor, .7, tSnow * .6);`);
+        roughnessFactor = mix(roughnessFactor, .3, tWet); roughnessFactor = mix(roughnessFactor, .7, tSnow * .6); roughnessFactor = mix(roughnessFactor, .22, max(tIce * tSnow, tb.r * .5 * (1. - tn1)));`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(3.4, .75, .12) * tLava;');
   };
   return m;
 }
@@ -184,11 +203,11 @@ export function makeGrass(world, q, SIZE) {
 
 // ---------- procedural sky: atmosphere gradient, sun, moon, stars, animated clouds ----------
 export function makeSky() {
-  const uniforms = { uSun: U.uSun, uTime: U.uTime, uDay: { value: 1 }, uDusk: { value: 0 }, uNight: { value: 0 }, uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uCloud: { value: .5 } };
+  const uniforms = { uAurora: { value: 0 }, uSun: U.uSun, uTime: U.uTime, uDay: { value: 1 }, uDusk: { value: 0 }, uNight: { value: 0 }, uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uCloud: { value: .5 } };
   const mat = new THREE.ShaderMaterial({
     uniforms, depthWrite: false, side: THREE.BackSide, fog: false,
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position = p.xyww; }`,
-    fragmentShader: `uniform vec3 uSun, uZenith, uHorizon; uniform float uDay, uDusk, uNight, uTime, uCloud; varying vec3 vDir;\n${NOISE}
+    fragmentShader: `uniform vec3 uSun, uZenith, uHorizon; uniform float uDay, uDusk, uNight, uTime, uCloud, uAurora; varying vec3 vDir;\n${NOISE}
       void main(){
         vec3 d = normalize(vDir); float y = d.y;
         float hz = pow(1. - max(y, 0.), 4.);
@@ -207,6 +226,10 @@ export function makeSky() {
           float st = fh_h21(floor(sc));
           float star = smoothstep(.9962, 1., st) * (.55 + .45 * sin(uTime * 2.5 + st * 400.));
           col += vec3(.9, .95, 1.) * star * uNight * smoothstep(0., .25, y) * 2.2;
+          if (uAurora * uNight > .01) { // northern lights: hanging curtains
+            vec2 ap = d.xz / (y + .22); float a1 = fh_fbm(ap * .9 + vec2(uTime * .012, 0.)), band = smoothstep(.09, .0, abs(fract(ap.y * .55 + a1 * 1.5 + uTime * .004) - .5) - .02), ray = .55 + .45 * fh_vn(vec2(ap.x * 9. + a1 * 6., uTime * .25));
+            col += mix(vec3(.08, .95, .5), vec3(.55, .2, .95), smoothstep(.2, .75, y + a1 * .25)) * band * ray * smoothstep(.04, .22, y) * smoothstep(1., .55, y) * .85 * uAurora * uNight;
+          }
           vec2 cp = d.xz / (y + .1) * 1.4 + vec2(uTime * .006, uTime * .002);
           float cl = fh_fbm(cp * 1.3);
           float cov = smoothstep(.62 - uCloud * .25, .9 - uCloud * .15, cl);

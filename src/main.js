@@ -1,18 +1,20 @@
 // Boot: renderer, world, menus, pause/settings, quality & auto-downgrade, demo modes for screenshots.
 import * as THREE from 'three';
-import { PIECES, QUALITY, QUALITY_ORDER, DIFFS, DAY_PRESETS, BIOMES, BOSSES, EQUIP } from './config.js';
+import { PIECES, QUALITY, QUALITY_ORDER, DIFFS, DAY_PRESETS, BIOMES, BOSSES, ALL_BOSSES, ENEMIES, EQUIP } from './config.js';
 import { createWorld, SIZE } from './world.js';
 import { patchFog, makeSky, makeWater, makeGrass, makeWeather, makePost, U } from './gfx.js';
 import { createGame } from './game.js';
 import { initDetail, detailQuality } from './detail.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
-import { listSlots, loadSlot, saveSlot, deleteSlot, restoreSlot, eraseSlot, emptyBin, listBin, BIN_DAYS, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
+import { listSlots, loadSlot, saveSlot, deleteSlot, restoreSlot, eraseForGood, everyFam, unfiled, exportAll, addWorld, emptyBin, listBin, BIN_DAYS, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
 import * as NET from './net.js';
 import { forge, relief } from './forge.js';
 import { drawIcons, pretty, esc } from './icons.js';
-import { say, ask, askDanger } from './dialog.js';
-import { LOOK, randomLook, applyLook, dressPlayer } from './actors.js';
+import { say, ask, askDanger, choose } from './dialog.js';
+import { copyWorld, listCopies, readCopy, famOf } from './backup.js';
+import { LOOK, randomLook, applyLook, dressPlayer, makeCreature, makeGrave } from './actors.js';
+import { makeChest } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -27,7 +29,8 @@ const seedOf = s => { if (/^\d+$/.test(String(s))) return +s % 2147483647; let h
 
 // ---------- choose slot ----------
 let slot = null, mode = 'menu';
-if (params.get('play')) { slot = loadSlot(params.get('play')); if (slot) mode = 'play'; }
+if (params.get('play')) { slot = loadSlot(params.get('play')); if (slot) { mode = 'play'; if (!slot.fresh) copyWorld(slot, true); } } // a spare copy of how it was before this visit
+navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear the worlds by itself
 if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: 'Demo', seed: seedOf(params.get('seed') || 'frostholm'), diff: 'normal', t: .3, day: 3, fresh: false, demo: true }; }
 // the materials of the interface come first: the loading screen is made of them too
 await new Promise(r => setTimeout(r, 30)); forge();
@@ -56,7 +59,7 @@ if (params.get('join')) {
     if (hello.prog) Object.assign(slot, hello.prog, { fresh: false }); // character progress kept in the host's world
     if (hello.world) Object.assign(slot, { planted: hello.world.planted || [], ground: hello.world.ground || [], removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests, pins: hello.world.pins || [], fog: hello.world.fog, boats: hello.world.boats || [] }); // host world state
     if (hello.yourName) hello.renamed = hello.yourName !== (settings.playerName || 'Друг');
-    Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx, join: code }); saveSlot(slot); mode = 'play';
+    Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx, join: code }); saveSlot(slot); if (!slot.fresh) copyWorld(slot, true); mode = 'play';
   } catch (e) { await say('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }
 }
 if (!slot) slot = { v: 2, id: 'menu', seed: seedOf('frostholm'), diff: 'peaceful', t: .3, day: 1, menu: true };
@@ -305,20 +308,30 @@ function fillSettings() {
 
 // ---------- main menu ----------
 function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} год ${m} хв` : `${m} хв`; }
-let binOpen = false; emptyBin();
+const STALE = 3600, ago = t => new Date(t).toLocaleString('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); // an hour of play that is in no file yet
+let binOpen = false, lost = []; emptyBin();
 function renderMenu() {
   const slots = listSlots();
   const nameOf = s => esc(s.name.replace('🤝 ', ''));
   $('#menu .slots').innerHTML = slots.map(s => `<div class="slotc" data-id="${esc(s.id)}"><div class="sn">${nameOf(s)}</div><div class="sm">День ${s.day}, ${(DIFFS[s.diff]?.n || s.diff).toLowerCase()} складність. Босів ${s.bosses} з 5, зіграно ${fmtTime(s.playTime)}</div>
-      <div class="sa"><button data-del class="del">Видалити</button><button data-more title="Ще" aria-label="Ще">•••</button><button data-exp>У файл</button>${s.join ? '<button data-play>Самому</button><button data-join class="go">Зайти</button>' : '<button data-play class="go">Грати</button>'}</div></div>`).join('');
+      <div class="sa"><button data-del class="del">Видалити</button><button data-copies class="del cop">Копії</button><button data-more title="Ще" aria-label="Ще">•••</button><button data-exp class="${unfiled(s) > STALE ? 'old' : ''}">У файл</button>${s.join ? '<button data-play>Самому</button><button data-join class="go">Зайти</button>' : '<button data-play class="go">Грати</button>'}</div></div>`).join('');
   const bin = listBin(), left = s => Math.max(1, Math.ceil(BIN_DAYS - (Date.now() - s.gone) / 864e5));
   if (bin.length) $('#menu .slots').insertAdjacentHTML('beforeend', `<div class="binh"><button data-bin>Видалені світи: ${bin.length}</button></div>` + (binOpen ? bin.map(s => `<div class="slotc old" data-id="${esc(s.id)}"><div class="sn">${nameOf(s)}</div><div class="sm">День ${s.day}, босів ${s.bosses} з 5. Зникне за ${left(s)} дн.</div>
       <div class="sa"><button data-erase class="del">Стерти</button><button data-more title="Ще" aria-label="Ще">•••</button><button data-back class="go">Повернути</button></div></div>`).join('') : ''));
-  $('#menu .worlds').style.display = slots.length || bin.length ? '' : 'none'; $('#btnContinue').style.display = slots.length ? '' : 'none';
+  const late = slots.filter(s => unfiled(s) > STALE).length;
+  $('#menu .keep').innerHTML = (late ? `<p>Понад годину гри ще не у файлі. Браузер може стерти світи, файл — ні.</p>` : '') + (slots.length ? `<button data-all class="${late ? 'old' : ''}">Зберегти всі світи у файл</button>` : '') + (lost.length ? `<button data-lost class="old">Знайдено копії зниклих світів: ${new Set(lost.map(q => q.fam)).size}</button>` : '');
+  $('#menu .worlds').style.display = slots.length || bin.length || lost.length ? '' : 'none'; $('#btnContinue').style.display = slots.length ? '' : 'none';
+}
+const lookLost = async () => { const have = everyFam(); lost = (await listCopies()).filter(q => !have.has(q.fam)); renderMenu(); };
+async function pickCopy(list, text) { // brought back as a new world, so the one that is there stays as it is
+  if (!list.length) return say('Запасних копій цього світу ще немає. Перша з’явиться, коли зайдеш у нього вдруге.');
+  const key = await choose(text, list.map(q => [q.key, ago(q.at), `${(q.name || 'Світ').replace('🤝 ', '')}: день ${q.day}, босів ${q.bosses}, зіграно ${fmtTime(q.playTime)}`])); if (!key) return;
+  try { const s = addWorld(await readCopy(key), 'копія'); await lookLost(); say(`Готово: «${s.name.replace('🤝 ', '')}» у списку світів.`); } catch { say('Не вдалося повернути копію: вона пошкоджена або в браузері бракує місця.'); }
 }
 function showMenu() {
   $('#menu').style.display = 'flex'; $('#hud').style.display = 'none';
-  renderMenu();
+  renderMenu(); lookLost();
+  if (params.get('play')) { const k = listSlots().find(q => q.id === params.get('play')); if (k) listCopies().then(l => pickCopy(l.filter(q => q.fam === famOf(k)), `Збереження «${k.name}» не читається. Вибери запасну копію:`)); }
   $('#diffs').innerHTML = Object.entries(DIFFS).map(([k, d]) => `<label class="diff"><input type="radio" name="diff" value="${k}" ${k === 'normal' ? 'checked' : ''}><div><b>${d.n}</b><small>${d.d}</small></div></label>`).join('');
   $('#nSeed').value = Math.floor(Math.random() * 1e9);
   $('#dayLens').innerHTML = Object.entries(DAY_PRESETS).map(([k, d]) => `<label class="diff"><input type="radio" name="dayLen" value="${k}" ${k === 'normal' ? 'checked' : ''}><div><b>${d.n}</b><small>${d.d}</small></div></label>`).join('');
@@ -327,13 +340,16 @@ $('#menu').addEventListener('click', e => {
   const c = e.target.closest('.slotc');
   if (c && e.target.closest('[data-play]')) location.search = '?play=' + c.dataset.id;
   if (c && e.target.closest('[data-join]')) location.search = '?join=' + listSlots().find(s => s.id === c.dataset.id).join;
-  if (c && e.target.closest('[data-exp]')) exportSlot(c.dataset.id);
+  if (c && e.target.closest('[data-exp]')) { exportSlot(c.dataset.id); renderMenu(); }
   const of = (list, id) => (list.find(s => s.id === id)?.name || '').replace('🤝 ', '');
   if (c && e.target.closest('[data-more]')) { const on = c.classList.toggle('more'); document.querySelectorAll('.slotc.more').forEach(q => q !== c && q.classList.remove('more')); if (on) setTimeout(() => c.classList.remove('more'), 6000); }
+  if (c && e.target.closest('[data-copies]')) { const k = listSlots().find(s => s.id === c.dataset.id); listCopies().then(l => pickCopy(l.filter(q => q.fam === famOf(k)), 'Яку копію повернути? Вона стане окремим світом, теперішній не зміниться.')); }
+  if (e.target.closest('[data-all]')) { exportAll(); renderMenu(); }
+  if (e.target.closest('[data-lost]')) pickCopy(lost, 'Що повернути?');
   if (e.target.closest('[data-bin]')) { binOpen = !binOpen; renderMenu(); }
   if (c && e.target.closest('[data-del]')) askDanger(`Прибрати «${of(listSlots(), c.dataset.id)}»? Ще ${BIN_DAYS} днів його можна буде повернути внизу списку світів.`, 'Прибрати', 'Лишити').then(ok => { if (!ok) return; if (!deleteSlot(c.dataset.id)) return say('Не вдалося прибрати світ. Він лишився на місці.'); emptyBin(); renderMenu(); });
   if (c && e.target.closest('[data-back]')) { restoreSlot(c.dataset.id); if (!listBin().length) binOpen = false; renderMenu(); }
-  if (c && e.target.closest('[data-erase]')) askDanger(`Стерти «${of(listBin(), c.dataset.id)}» назавжди? Повернути вже не вийде.`, 'Стерти', 'Лишити').then(ok => { if (ok) { eraseSlot(c.dataset.id); renderMenu(); } });
+  if (c && e.target.closest('[data-erase]')) askDanger(`Стерти «${of(listBin(), c.dataset.id)}» назавжди? Повернути вже не вийде.`, 'Стерти', 'Лишити').then(ok => { if (ok) { eraseForGood(c.dataset.id); renderMenu(); } });
 });
 $('#btnContinue').onclick = () => { const s = listSlots()[0]; if (s) location.search = s.join ? '?join=' + s.join : '?play=' + s.id; };
 $('#btnNew').onclick = () => { $('#newWorld').style.display = 'flex'; };
@@ -347,7 +363,7 @@ $('#btnCreate').onclick = () => {
 };
 $('#btnRandSeed').onclick = () => $('#nSeed').value = Math.floor(Math.random() * 1e9);
 $('#btnImport').onclick = () => $('#importFile').click();
-$('#importFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await importFile(f); renderMenu(); UI.toast('Світ імпортовано'); } catch (err) { say(err.message); } };
+$('#importFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const n = (await importFile(f)).length; renderMenu(); say(n > 1 ? `Повернуто світів: ${n}` : 'Світ повернуто: він у списку'); } catch (err) { say(err instanceof SyntaxError ? 'Це не файл збереження Frostholm.' : err.message); } e.target.value = ''; };
 $('#btnSettings').onclick = () => { $('#settings').style.display = 'flex'; fillSettings(); };
 $('#btnJoin').onclick = () => { $('#joinName').value = settings.playerName || ''; $('#join').style.display = 'flex'; $('#joinCode').focus(); };
 $('#btnJoinGo').onclick = () => {
@@ -510,6 +526,22 @@ if (mode === 'play') { // pictures of what the hero has first, the rest is drawn
   $('#loading .lt').textContent = 'Розкладаю речі…'; const st = game.st;
   await drawIcons([...Object.values(st.equip).filter(Boolean), ...st.owned, ...Object.keys(st.inv).filter(k => st.inv[k] > 0), ...st.foods.map(f => f.id), 'coin', 'wood', 'stone']);
 }
+// The graphics card prepares a material the first time it is drawn, and that takes 100-250 ms: a jerk whenever a new kind of foe
+// or a far part of the land came into view. So everything is drawn once here, behind the loading screen.
+async function warmUp() {
+  const g = new THREE.Group(), std = (o, geo) => new THREE.Mesh(geo || new THREE.BoxGeometry(.3, .3, .3), new THREE.MeshStandardMaterial(o)), bas = o => new THREE.Mesh(new THREE.BoxGeometry(.3, .3, .3), new THREE.MeshBasicMaterial(o));
+  for (const d of [...Object.values(ENEMIES), ...ALL_BOSSES]) try { g.add(makeCreature(d, 1, { boss: !!d.attacks, crown: d.crown })); } catch (e) { console.warn('warm', d.n, e); }
+  g.add(...game.warmList(), makeGrave(), makeChest(true), makeChest(false), std({ color: 0x888888 }), std({ color: 0x888888, flatShading: true }), bas({ color: 0xffffff }), bas({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }), bas({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide }));
+  g.position.set(game.P.pos.x, game.P.pos.y, game.P.pos.z); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+  const was = []; scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+  camera.position.copy(game.P.pos).add(new THREE.Vector3(0, 3, 8)); camera.lookAt(game.P.pos); camera.updateMatrixWorld();
+  const rt = renderer.getRenderTarget(), slowly = new Promise(r => setTimeout(r, 6000)); // the card may work on many at once; not longer than 6 s
+  try {
+    renderer.setRenderTarget(post.composer.renderTarget1); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(rt); await Promise.race([ready, slowly]);
+    renderer.shadowMap.needsUpdate = true; post.composer.render(1 / 60);
+  } catch (e) { console.warn('warm up', e); } finally { renderer.setRenderTarget(rt); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } scene.remove(g); g.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); }
+}
+if (mode === 'play') { $('#loading .lt').textContent = 'Готую світ…'; const t = performance.now(); await new Promise(r => setTimeout(r, 30)); await warmUp(); console.log('warm up ms', Math.round(performance.now() - t)); }
 $('#fps').style.display = settings.showFps ? '' : 'none';
 $('#loading').style.display = 'none';
 if (mode === 'menu') { showMenu(); if (DEMO === 'menu') { /* screenshot */ } }
