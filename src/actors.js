@@ -185,7 +185,7 @@ export function dressPlayer(model, eq, EQUIP) {
   if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : eq.shield === 'shield_ag' ? 0xd8e0ea : eq.shield === 'shield_fort' ? 0x5a4470 : 0x7d5530);
   u.backBow.visible = !!eq.back && eq.weapon !== eq.back; if (eq.back) u.backHead.material.color.setHex(EQUIP[eq.back]?.color || 0x6b4a2f);
   u.bootM.color.setHex(EQUIP[eq.boots]?.color || 0x5a3a22); u.bootM.metalness = ['boots_fe', 'boots_ag'].includes(eq.boots) ? .45 : 0;
-  u.amulet.visible = !!eq.amulet; if (eq.amulet) u.amuM.color.setHex(EQUIP[eq.amulet]?.color || 0xddcfae);
+  const am = eq.amulet || eq.amulet2; u.amulet.visible = !!am; if (am) u.amuM.color.setHex(EQUIP[am]?.color || 0xddcfae);
   u.cloak.visible = !!eq.cloak; for (const p of u.pads) p.visible = !!eq.armor;
   u.tunic.color.setHex(eq.armor ? EQUIP[eq.armor].color : (u.tunicBase ?? 0x7c2f24));
   if (eq.armor) u.tunic.metalness = eq.armor === 'armor_lea' ? 0 : .45; else u.tunic.metalness = 0;

@@ -76,7 +76,7 @@ export function createGame(ctx) {
   const st = {
     t: slot.t ?? .3, day: slot.day ?? 1, playTime: slot.playTime || 0,
     inv: Object.assign({}, slot.inv || {}), owned: new Set((slot.owned || ['fists']).filter(id => EQUIP[id])),
-    equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null, boots: null, amulet: null, back: null }, slot.equip || {}), // back: the bow worn instead of a shield
+    equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null, boots: null, amulet: null, amulet2: null, back: null }, slot.equip || {}), // back: the bow worn instead of a shield
     foods: (slot.foods || []).slice(), bosses: new Set(slot.bosses || []), powers: (slot.powers || []).slice(), activePower: slot.activePower || null, powerCd: slot.powerCd || 0,
     status: { rested: slot.rested || 0, poison: 0, burn: 0, slow: 0, wet: 0, cold: false, hungry: (slot.foodlessT || 0) >= 120, power: null },
     foodlessT: Math.max(0, Number(slot.foodlessT) || 0),
@@ -168,7 +168,7 @@ export function createGame(ctx) {
   function loseGear(id) {
     const def = EQUIP[id]; st.owned.delete(id);
     for (const x of lineOf(id)?.line.ids || [id]) { delete st.upg[x]; setRune(x, null); }
-    if (st.equip.back === id) st.equip.back = null;
+    if (st.equip.back === id) st.equip.back = null; if (st.equip.amulet2 === id) st.equip.amulet2 = null;
     if (st.equip[def.slot] === id) st.equip[def.slot] = def.slot === 'weapon' ? 'fists' : null;
     if (st.equip.weapon === 'fists' && def.slot === 'weapon') { st.equip.weapon = null; st.equip.weapon = hotbar().find(w => w !== 'fists') || 'fists'; } // the best one left
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
@@ -551,7 +551,7 @@ export function createGame(ctx) {
   function setRune(id, fx) { if (fx) (st.flags.runes ||= {})[id] = fx; else if (st.flags.runes) delete st.flags.runes[id]; }
   const weapon = () => { const id = st.equip.weapon, b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: dmgAt(b, L), chop: chopAt(b, L) } : b; };
   const armorOf = () => ['armor', 'cloak'].reduce((a, s) => a + (st.equip[s] ? armorAt(EQUIP[st.equip[s]], lvlOf(st.equip[s])) : 0), 0);
-  const bootsK = () => ['boots', 'cloak'].reduce((a, s) => a + speedAt(EQUIP[st.equip[s]], s === 'boots' ? lvlOf(st.equip[s]) : 0), 0), firm = () => !!EQUIP[st.equip.boots]?.firm, amu = k => { const e = EQUIP[st.equip.amulet]; return e?.give === k ? amuAt(e, lvlOf(st.equip.amulet)) : 0; };
+  const bootsK = () => ['boots', 'cloak'].reduce((a, s) => a + speedAt(EQUIP[st.equip[s]], s === 'boots' ? lvlOf(st.equip[s]) : 0), 0), firm = () => !!EQUIP[st.equip.boots]?.firm, amu = k => ['amulet', 'amulet2'].reduce((a, s) => { const id = st.equip[s], e = EQUIP[id]; return a + (e?.give === k ? amuAt(e, lvlOf(id)) : 0); }, 0); // two may be worn
   const hasShield = () => !!st.equip.shield && !st.equip.light; // only a shield in the hand can block
   const blockOf = () => blockAt(EQUIP[st.equip.shield], lvlOf(st.equip.shield));
   // gear lines: one item per line, re-forged to the next tier; keep only the best of each line. The level stays with the old piece, the rune moves on.
@@ -1433,15 +1433,19 @@ export function createGame(ctx) {
     else { // gear: goes to the hands
       const L = lineOf(id), prev = L && L.line.ids.slice(0, L.tier).find(x => st.owned.has(x));
       st.owned.add(id); delete st.upg[id]; const e = EQUIP[id];
-      if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = id;
+      if (e.slot === 'weapon') st.equip.weapon = id; else if (e.slot === 'amulet') { if (!prev || prev !== st.equip.amulet && prev !== st.equip.amulet2) wearAmulet(id); /* else it takes the place of the old one below */ } else st.equip[e.slot] = id;
       if (e.slot === 'shield') st.equip.light = st.equip.back = null; if (e.ranged && !st.equip.shield) st.equip.back = id;
       normalizeLines();
       dressPlayer(P.obj, st.equip, EQUIP); UI.toast(prev ? `⬆ Перековано: ${EQUIP[prev].n} → ${e.i} ${e.n}` : `Створено: ${e.i} ${e.n}`, 'gold');
     }
     UI.markDirty();
   }
+  function wearAmulet(id) { // a free place first; with both taken the one worn longer gives way
+    const q = st.equip; if (q.amulet === id || q.amulet2 === id) return; if (!q.amulet) q.amulet = id; else if (!q.amulet2) q.amulet2 = id; else { q.amulet = q.amulet2; q.amulet2 = id; }
+  }
   function equip(id) {
     const e = EQUIP[id]; if (!e || !st.owned.has(id)) return;
+    if (e.slot === 'amulet') { const s = ['amulet', 'amulet2'].find(k => st.equip[k] === id); if (s) st.equip[s] = null; else wearAmulet(id); dressPlayer(P.obj, st.equip, EQUIP); return UI.markDirty(); }
     if (e.ranged) { st.equip.back = st.equip.back === id ? null : id; if (st.equip.back) { st.equip.shield = null; if (!st.tips.has('back')) { st.tips.add('back');  } } dressPlayer(P.obj, st.equip, EQUIP); return UI.markDirty(); }
     // clicking the shield that is put away behind the lantern takes it back into the hand
     if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = st.equip[e.slot] === id && !(e.slot === 'shield' && st.equip.light) ? null : id;
@@ -2309,7 +2313,7 @@ export function createGame(ctx) {
          pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
       capacity: { slots: CHEST_SLOTS },
-      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), fx: runeOf(id), on: st.equip[EQUIP[id].slot] === id || st.equip.back === id })) : null,
+      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), fx: runeOf(id), on: st.equip[EQUIP[id].slot] === id || st.equip.back === id || st.equip.amulet2 === id })) : null,
       putGear: id => {
         if (!st.owned.has(id) || id === 'fists') return;
         const L = lvlOf(id), key = gearKey(id, L, runeOf(id));
