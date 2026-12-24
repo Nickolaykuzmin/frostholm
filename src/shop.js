@@ -23,7 +23,7 @@ export const blessPrice = (id, bosses, others) => Math.round(BLESS[id].price * (
 
 // Rare things: two runes and a few of these, new ones with every delivery. [item, amount, price, bosses beaten]
 export const RARE = [
-  ['dust', 5, 60, 0], ['blueprint', 1, 70, 0], ['potion_heal', 3, 45, 0], ['bomb', 6, 40, 0], ['potion_warm', 2, 35, 0],
+  ['dust', 5, 60, 0], ['blueprint', 1, 70, 0], ['potion_heal', 3, 45, 0], ['bomb', 3, 45, 0], ['potion_warm', 2, 35, 0],
   ['arrow_poison', 20, 45, 1], ['arrow_fire', 20, 45, 1], ['gland', 3, 50, 1], ['slime', 3, 65, 2], ['potion_anti', 3, 40, 2],
   ['arrow_frost', 20, 60, 3], ['iceheart', 2, 75, 3], ['crystal', 3, 95, 3], ['totem', 2, 110, 4], ['gold', 4, 110, 5],
 ];

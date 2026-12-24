@@ -9,9 +9,9 @@ import { RUNES } from './config.js';
 // Few things, but each worth the walk: coins and one to three prizes, never plain wood, stone or berries.
 // q: 0 = a small chest, 1 = ruins, 2 = a big or rich chest, 3 = a legendary one.
 const PRIZES = { // [item, from, to, weight]
-  1: [['potion_heal', 1, 2, 3], ['bomb', 2, 3, 3], ['tusk', 1, 2, 3], ['treasure_map', 1, 1, .5], ['leather', 3, 5, 2], ['mead', 2, 2, 1]],
-  2: [['potion_heal', 2, 2, 3], ['arrow_poison', 12, 18, 3], ['bomb', 3, 4, 2], ['gland', 1, 2, 3], ['web_ragout', 1, 2, 2], ['treasure_map', 1, 1, .5], ['copper', 4, 6, 2]],
-  3: [['potion_anti', 1, 2, 3], ['potion_heal', 2, 3, 3], ['bomb', 4, 6, 3], ['slime', 1, 2, 3], ['bog_soup', 1, 2, 2], ['treasure_map', 1, 1, .5], ['iron', 3, 5, 2]],
+  1: [['potion_heal', 1, 1, 2], ['bomb', 1, 1, .6], ['arrow', 15, 20, 2], ['tusk', 1, 2, 3], ['treasure_map', 1, 1, .5], ['leather', 3, 5, 2], ['mead', 2, 2, 1]],
+  2: [['potion_heal', 2, 2, 3], ['arrow_poison', 12, 18, 3], ['bomb', 1, 2, .6], ['arrow_fire', 10, 14, 2], ['gland', 1, 2, 3], ['web_ragout', 1, 2, 2], ['treasure_map', 1, 1, .5], ['copper', 4, 6, 2]],
+  3: [['potion_anti', 1, 2, 3], ['potion_heal', 2, 3, 3], ['bomb', 1, 2, .8], ['arrow_poison', 12, 16, 2], ['slime', 1, 2, 3], ['bog_soup', 1, 2, 2], ['treasure_map', 1, 1, .5], ['iron', 3, 5, 2]],
   4: [['arrow_frost', 15, 22, 3], ['potion_warm', 1, 2, 2], ['potion_heal', 2, 3, 3], ['crystal', 2, 3, 3], ['iceheart', 1, 1, 3], ['peak_roast', 1, 2, 2], ['silver', 3, 4, 2]],
   5: [['totem', 1, 1, 3], ['obsidian', 2, 4, 3], ['ash_feast', 1, 2, 3], ['potion_heal', 3, 4, 3], ['arrow_frost', 20, 30, 2], ['iceheart', 1, 2, 2]],
 };
