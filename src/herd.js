@@ -1,7 +1,7 @@
 // Tamed animals that know where they are going: a grid laid over the ground, the way around walls (A*), pens closed by fences, a trough with hay.
 // A pet opens a gate on its way and shuts it behind itself; over a fence with no gate it jumps, but only to get home.
 import * as THREE from 'three';
-const V3 = THREE.Vector3, C = .5, OFF = 8192, WALL = 1, GATE = 2, FENCE = 3, FULL = 300; // cell, metres; seconds a portion of hay lasts
+const V3 = THREE.Vector3, C = .5, OFF = 8192, WALL = 1, GATE = 2, FENCE = 3, FLOOR = 4, DOOR = 5, FULL = 300; // cell, metres; seconds a portion of hay lasts
 export const TROUGH_MAX = 60;
 const key = (i, j) => (i + OFF) * 16384 + j + OFF, ci = v => Math.floor(v / C), cc = i => (i + .5) * C;
 
@@ -13,12 +13,14 @@ export function createHerd(c) {
   function cover(o, grow, fn) { const R = Math.hypot(o.hx, o.hz) + grow; for (let i = ci(o.cx - R); i <= ci(o.cx + R); i++) for (let j = ci(o.cz - R); j <= ci(o.cz + R); j++) { const [x, z] = local(o, cc(i), cc(j)); if (Math.abs(x) < o.hx + grow && Math.abs(z) < o.hz + grow) fn(key(i, j)); } }
   function refresh() { // buildings, whenever something was built, broken, opened or shut
     let h = builder.pieces.length; for (const p of builder.pieces) h = (Math.imul(h, 31) + (p.x * 8 | 0) * 7 + (p.z * 8 | 0) * 13 + (p.y * 4 | 0) + p.id.length + (p.open ? 1 : 0)) | 0; if (h === sig) return; sig = h; built = new Map(); pens = new Map();
+    // a floor means people live or work there: never a part of a pen, crossed only when there is no other way
+    for (const p of builder.pieces) if ((p.id === 'floor' || p.id === 'sfloor') && p.y < world.groundY(p.x, p.z) + 1.3) cover({ cx: p.x, cz: p.z, rot: p.rot, hx: 1, hz: 1 }, 0, k => built.set(k, FLOOR));
     for (const p of builder.pieces) {
       const g = world.groundY(p.x, p.z), kind = p.id === 'fence' ? FENCE : WALL; if (p.y > g + 1.3) continue;
       for (const o of p.solids) if (!o.door && o.y0 < g + 1.1 && o.y1 > g + .3) cover(o, .32, k => { if (built.get(k) !== WALL) built.set(k, kind); });
       if (p.id === 'stairs') cover({ cx: p.x, cz: p.z, rot: p.rot, hx: 1, hz: 1 }, .2, k => built.set(k, WALL));
     }
-    for (const p of builder.pieces) if (isGate(p) && p.y < world.groundY(p.x, p.z) + 1.3) cover({ cx: p.x, cz: p.z, rot: p.rot, hx: .36, hz: .55 }, 0, k => built.set(k, GATE));
+    for (const p of builder.pieces) if (isGate(p) && p.y < world.groundY(p.x, p.z) + 1.3) cover({ cx: p.x, cz: p.z, rot: p.rot, hx: .36, hz: .55 }, 0, k => built.set(k, p.id === 'gate' ? GATE : DOOR));
   }
   function open(i, j) { // is the bare ground walkable: no water, no trees, no stones
     const k = key(i, j); let v = base.get(k); if (v !== undefined) return v; const x = cc(i), z = cc(j), y = world.groundY(x, z);
@@ -28,7 +30,7 @@ export function createHerd(c) {
   }
   const kindAt = (x, z) => built.get(key(ci(x), ci(z)));
   let jump = false; // may the way lead over a fence
-  const price = (i, j) => { const k = built.get(key(i, j)); if (k === WALL || !open(i, j)) return Infinity; return k === GATE ? 6 : k === FENCE ? jump ? 4 : Infinity : 1; };
+  const price = (i, j) => { const k = built.get(key(i, j)); if (k === WALL || !open(i, j)) return Infinity; return k === GATE ? 6 : k === DOOR ? 8 : k === FLOOR ? 2.5 : k === FENCE ? jump ? 4 : Infinity : 1; };
   function clear(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(d / .2)); for (let s = 0; s <= n; s++) { const i = ci(ax + (bx - ax) * s / n), j = ci(az + (bz - az) * s / n); if (built.get(key(i, j)) || !open(i, j)) return false; } return true; }
 
   // ---------- the way from a to b: a list of points, or null ----------
@@ -37,7 +39,7 @@ export function createHerd(c) {
     let l = search(bx, bz, ax, az); if (!l) { jump = true; try { l = search(bx, bz, ax, az); } finally { jump = false; } }
     return l && smooth(l.reverse(), ax, az, bx, bz);
   }
-  function search(ax, az, bx, bz, max = 7000) {
+  function search(ax, az, bx, bz, max = 10000) {
     const si = ci(ax), sj = ci(az), ti = ci(bx), tj = ci(bz), t = key(ti, tj), G = new Map(), from = new Map(), done = new Set(), heap = [];
     const est = (i, j) => { const a = Math.abs(i - ti), b = Math.abs(j - tj); return Math.max(a, b) + .414 * Math.min(a, b); };
     const push = n => { let q = heap.length; heap.push(n); while (q) { const u = q - 1 >> 1; if (heap[u][0] <= n[0]) break; heap[q] = heap[u]; q = u; } heap[q] = n; };
@@ -90,7 +92,7 @@ export function createHerd(c) {
     const [tx, tz] = w.l[0], d = Math.hypot(tx - p.x, tz - p.z) || 1, dir = new V3((tx - p.x) / d, 0, (tz - p.z) / d);
     for (const g of builder.pieces) if (isGate(g) && !g.open && Math.hypot(g.x - p.x, g.z - p.z) < 1.5 && w.l.slice(0, 4).some(q => Math.hypot(q[0] - g.x, q[1] - g.z) < .8)) { builder.setDoor(g, true); g.byPet = 1.2; c.snd('door', g, { vol: .4, range: 30 }); refresh(); w.sig = sig; }
     if (kindAt(p.x + dir.x * .55, p.z + dir.z * .55) === FENCE && w.l.some(q => kindAt(q[0], q[1]) === FENCE)) { e.leapT = .75; w.jump = dir; }
-    const narrow = kindAt(p.x, p.z) === GATE || kindAt(p.x + dir.x * .8, p.z + dir.z * .8) === GATE; if (!narrow) { const v = apart(e); dir.addScaledVector(v, .9).normalize(); }
+    const tight = k => k === GATE || k === DOOR, narrow = tight(kindAt(p.x, p.z)) || tight(kindAt(p.x + dir.x * .8, p.z + dir.z * .8)); if (!narrow) { const v = apart(e); dir.addScaledVector(v, .9).normalize(); }
     return { dir, sp };
   }
 

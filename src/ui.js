@@ -55,7 +55,7 @@ export function sagaNext() {
   const done = SG.onDone; SG = null; $('#saga').classList.remove('show'); done?.();
 }
 export function sagaTick(dt) { if (SG && (SG.t -= dt) <= 0) sagaNext(); }
-export function prompt(text) { const p = $('#prompt'); if (p._t === text) return; p._t = text; const k = /^(\S{1,3}) — (.)(.*)$/su.exec(text || ''); p.innerHTML = k ? `<kbd>${esc(k[1])}</kbd>${pretty(esc(k[2].toUpperCase() + k[3]))}` : pretty(esc(text || '')); p.style.opacity = text ? 1 : 0; }
+export function prompt(text, alt) { const p = $('#prompt'), all = text + '|' + (alt || ''); if (p._t === all) return; p._t = all; const k = /^(\S{1,3}) — (.)(.*)$/su.exec(text || ''); p.innerHTML = k ? `<kbd>${esc(k[1])}</kbd>${pretty(esc(k[2].toUpperCase() + k[3]))}` : pretty(esc(text || '')); if (k && alt) p.innerHTML += `<div class="alt"><kbd>Shift</kbd><kbd>E</kbd>${pretty(esc(alt[0].toUpperCase() + alt.slice(1)))}</div>`; p.style.opacity = text ? 1 : 0; }
 export function fade(on) { $('#fade').classList.toggle('on', on); }
 export function bossBar(name, frac) {
   const b = $('#bossbar');
@@ -319,7 +319,11 @@ export function toggleMap(on) {
 function zoomBig(k, ax, az) { const ns = Math.max(260, Math.min(fullSpan(), BM.span * k)); if (ax != null) { BM.cx = ax + (BM.cx - ax) * ns / BM.span; BM.cz = az + (BM.cz - az) * ns / BM.span; } BM.span = ns; if (ns >= fullSpan()) { BM.cx = 0; BM.cz = 0; } drawBig(); }
 
 // ---------- inventory / crafting ----------
-export function openInv() { G.openPanel?.('inv'); }
+// a station opens its own recipes; Tab opens the window where it was left
+let atSt = null, tabWas = 'bag';
+export function openCraft(station) { if (!atSt) tabWas = invTab; atSt = station; invTab = 'craft'; recTab = 'all'; recPick = ''; G.openPanel?.('inv'); }
+export const atStation = () => atSt;
+export function leaveStation() { if (!atSt) return; atSt = null; invTab = tabWas; }
 const REC_CATS = [['all', 'Усе', 'star'], ['weapon', 'Зброя', 'sword'], ['tool', 'Знаряддя', 'pick'], ['armor', 'Захист', 'shield'], ['food', 'Їжа й зілля', 'pot'], ['misc', 'Припаси', 'chest'], ['up', 'Покращення', 'up']];
 let recTab = 'all', invTab = 'bag', pick = '', recPick = '', act = () => {}, flash = 0;
 const recCat = r => { if (r.item) return FOODS[r.id] || ITEMS[r.id].use ? 'food' : 'misc'; const e = EQUIP[r.id]; if (e.slot === 'light') return 'tool'; if (e.slot !== 'weapon') return 'armor'; return ['axe', 'pick', 'rod'].includes(wcat(e)) ? 'tool' : 'weapon'; };
@@ -342,7 +346,7 @@ const slotH = (id, attr, o = {}) => `<button class="sl${o.on ? ' on' : ''}" ${at
 const statH = (n, v, extra = '') => `<div class="stt"><span>${n}</span><span><b>${v}</b>${extra}</span></div>`;
 const deltaH = d => d ? `<i class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</i>` : '';
 const headH = on => `<div class="itabs2"><div class="l">${icon('coin', 38)}<b>${G.st.inv.coin || 0}</b></div>${[['itab="bag', 'Спорядження'], ['itab="craft', 'Ремесло'], ['panel="char', 'Герой'], ['panel="map', 'Карта']].map(([k, n]) => `<button data-${k}" class="${k.endsWith('"' + on) ? 'on' : ''}">${n}</button>`).join('')}<button class="r" data-close><kbd>Esc</kbd>до гри</button></div>`;
-function navClick(t) { const d = t.dataset; if ('close' in d) G.closePanels(); else if (d.panel) G.openPanel(d.panel); else if (d.itab) { invTab = d.itab; G.openPanel('inv'); } else return false; return true; }
+function navClick(t) { const d = t.dataset; if ('close' in d) G.closePanels(); else if (d.panel) G.openPanel(d.panel); else if (d.itab) { leaveStation(); invTab = d.itab; G.openPanel('inv'); } else return false; return true; }
 function mountHero(at) { heroV ||= (() => { const cv = canvas('heroCv', 640, 899); return { cv, o: hero(cv) }; })(); if (lookV) heroV.o.look(lookV); heroV.o.dress(G.st.equip); at.append(heroV.cv); heroV.o.tick(0); }
 // names of things next to the pointer
 const hideTip = () => { $('#tip').style.display = 'none'; };
@@ -399,14 +403,14 @@ export function renderInv(force) {
     const recs = RECIPES.filter(r => r.item || (!st.owned.has(r.id) && lineVisible(r.id) && !G.stepNeeds(r.id))).map(r => ({ r, lock: !G.knows(r.id), reqOk: near[r.station], payOk: G.canPay(r.cost), up: !r.item && lineOf(r.id)?.tier > 0 }));
     for (const id of owned) { const u = G.upgInfo(id); if (u && !u.max) recs.push({ up: id, L: u.L + 1, r: { id, cost: u.cost, station: u.station }, reqOk: near[u.station], payOk: G.canPay(u.cost) }); }
     const known = x => Object.keys(x.r.cost).every(k => ['wood', 'stone', 'leather', 'berries', 'mushroom', 'meat'].includes(k) || st.flags.seen?.[k] || st.flags.seen?.[k + '_ore'] || G.stock(k) > 0); // things you have never seen stay out of the list
-    const better = x => typeof x.up === 'string', key = x => (better(x) ? 'u:' : 'c:') + x.r.id, cat = x => x.up ? 'up' : recCat(x.r), can = x => !x.lock && x.reqOk && x.payOk, list = recs.filter(x => can(x) || better(x) || known(x));
+    const better = x => typeof x.up === 'string', key = x => (better(x) ? 'u:' : 'c:') + x.r.id, cat = x => x.up ? 'up' : recCat(x.r), can = x => !x.lock && x.reqOk && x.payOk, list = recs.filter(x => (can(x) || better(x) || known(x)) && (!atSt || x.r.station === atSt));
     const cats = REC_CATS.filter(([k]) => k === 'all' || list.some(x => cat(x) === k)); if (!cats.some(([k]) => k === recTab)) recTab = 'all';
     const sorted = l => l.sort((a, b) => can(b) - can(a) || b.reqOk - a.reqOk), shown = cats.filter(([k]) => k !== 'all' && (recTab === 'all' || recTab === k)).map(([k, n]) => [n, sorted(list.filter(x => cat(x) === k))]);
-    const flat = shown.flatMap(q => q[1]); let x = flat.find(q => key(q) === recPick); if (!x) { x = flat[0]; recPick = x ? key(x) : ''; }
+    const flat = shown.flatMap(q => q[1]); let x = flat.find(q => key(q) === recPick); if (!x) { x = flat.find(can) || flat[0]; recPick = x ? key(x) : ''; }
     const def = r => r.item ? ITEMS[r.id] : EQUIP[r.id], from = q => { const L0 = q.up === true && lineOf(q.r.id); return L0 && L0.line.ids[L0.tier - 1]; };
     const title = q => def(q.r).n + (better(q) ? ` +${q.L}` : '') + (q.r.qty ? ` ×${q.r.qty}` : '');
     const row = q => `<button class="rrow${key(q) === recPick ? ' on' : ''}${can(q) ? '' : ' no'}" data-rec="${key(q)}"><span class="sl">${icon(q.r.id, 46)}</span><span class="nm">${title(q)}<small>${q.lock ? 'Рецепта ще немає' : q.reqOk ? better(q) ? 'Покращення' : from(q) ? `З: ${EQUIP[from(q)].n}` : q.payOk ? 'Можна зробити' : 'Бракує матеріалів' : 'Потрібно: ' + STATION_NAMES[q.r.station]}</small></span>${G.tracked(q.r.id, better(q)) ? glyph('pin') : ''}${can(q) ? glyph('check') : ''}</button>`;
-    html += `<div class="brd recb"><div class="rcat2">${cats.map(([k, n, g]) => { const c = list.filter(q => can(q) && (k === 'all' || cat(q) === k)).length; return `<button class="${k === recTab ? 'on' : ''}" data-rcat="${k}" data-tt="${n}">${glyph(g)}${c ? `<i>${c}</i>` : ''}</button>`; }).join('')}</div><h3>${cats.find(c => c[0] === recTab)[1]}</h3><div class="scr" data-k="rec${recTab}">${shown.map(([n, l]) => `${recTab === 'all' ? `<h4>${n}</h4>` : ''}${l.map(row).join('')}`).join('') || '<p>Тут поки порожньо.</p>'}${G.hiddenRecipes() ? `<p>Невідомих рецептів: ${G.hiddenRecipes()}. Сувої лежать у руїнах, курганах і таборах, їх мають і боси.</p>` : ''}</div></div>`;
+    html += `<div class="brd recb"><div class="rcat2">${cats.map(([k, n, g]) => { const c = list.filter(q => can(q) && (k === 'all' || cat(q) === k)).length; return `<button class="${k === recTab ? 'on' : ''}" data-rcat="${k}" data-tt="${n}">${glyph(g)}${c ? `<i>${c}</i>` : ''}</button>`; }).join('')}</div><h3>${recTab === 'all' && atSt ? STATION_NAMES[atSt] : cats.find(c => c[0] === recTab)[1]}${atSt ? '<button class="allr" data-allr>Усі рецепти</button>' : ''}</h3><div class="scr" data-k="rec${recTab}">${shown.map(([n, l]) => `${recTab === 'all' ? `<h4>${n}</h4>` : ''}${l.map(row).join('')}`).join('') || '<p>Тут поки порожньо.</p>'}${G.hiddenRecipes() ? `<p>Невідомих рецептів: ${G.hiddenRecipes()}. Сувої лежать у руїнах, курганах і таборах, їх мають і боси.</p>` : ''}</div></div>`;
     act = () => {};
     if (x) {
       const { r } = x, b = better(x), fr = from(x), d = def(r), m = r.item ? null : main(r.id, b ? x.L : 0), wearing = st.equip[d.slot];
@@ -429,6 +433,7 @@ export function bindInv() {
   $('#inv').addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (navClick(t)) return;
+    if ('allr' in d) { leaveStation(); invTab = 'craft'; return renderInv(true); }
     if (d.track) G.track(d.track, d.tup === '1'); else if (d.rcat) recTab = d.rcat; else if (d.rec) recPick = d.rec;
     else if (d.unrune) G.takeRune(d.unrune); else if (d.brk) { if (scrapSure(d.brk)) G.breakRune(d.brk); }
     else if (d.scrap) { if (scrapSure(d.scrap)) G.scrap(d.scrap); } else if ('act' in d) act();

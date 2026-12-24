@@ -1486,7 +1486,7 @@ export function createGame(ctx) {
   // ---------- interaction ----------
   function findInteract() {
     const res = [];
-    if (seaInteract(res)) return res[0];
+    if (seaInteract(res)) return best(res);
     for (const r of world.query(P.pos.x, P.pos.z, 3, qbuf)) {
       const d = Math.hypot(r.x - P.pos.x, r.z - P.pos.z);
       if (RES[r.kind].pickup && d < 2.4) res.push({ d, pickup: true, text: RES[r.kind].label + ' (утримуй E)', act: () => pickUp(r) });
@@ -1498,7 +1498,7 @@ export function createGame(ctx) {
       if (p.id === 'door' || p.id === 'gate') res.push({ d, text: (p.open ? 'зачинити ' : 'відчинити ') + (p.id === 'gate' ? 'браму' : 'двері'), act: () => { builder.setDoor(p, !p.open); snd('door', p); } });
       if (p.id === 'bed' || p.id === 'tent') res.push({ d, text: (p.id === 'tent' ? '⛺ ' : '') + (isNight() ? 'спати 💤' : 'зробити точкою відродження'), act: () => useBed(p) });
       if ((p.id === 'fire' || p.id === 'oven') && has('meat')) res.push({ d, text: `смажити м'ясо (${st.inv.meat}) 🍖`, act: () => { const n = st.inv.meat; st.inv.meat = 0; give('cooked', n); dailyEvent('cook', 'cooked', n); AU.sfx('fireup'); burst(new V3(p.x, p.y + .8, p.z), 0xffaa44, 12, 2, .8, true); } });
-      if (p.id === 'fire' || p.id === 'oven') res.push({ d: d + .5, text: `${p.id === 'oven' ? 'піч' : 'вогнище'}: готувати їжу 🍲 (Tab)`, act: () => UI.openInv() });
+      if (p.id === 'fire' || p.id === 'oven') res.push({ d: d + .01, text: `${p.id === 'oven' ? 'піч' : 'вогнище'}: готувати їжу 🍲`, act: () => UI.openCraft('fire') });
       if (p.id === 'barrel') {
         const left = p.crop ? BREW - (absT() - p.crop.at) : 0;
         if (!p.crop) res.push({ d, text: 'поставити медовуху (4 🌾 4 🫐) 🍺', act: () => { if (!has('barley', 4) || !has('berries', 4)) return UI.toast('Потрібно 4 ячменю й 4 ягоди'); st.inv.barley -= 4; st.inv.berries -= 4; p.crop = { type: 'mead', at: absT() }; AU.sfx('splash', { vol: .5 }); UI.toast('🍺 Медовуха бродить: буде готова за пів дня', 'gold'); } });
@@ -1510,13 +1510,13 @@ export function createGame(ctx) {
         else if (stg === 2) res.push({ d, text: 'зібрати врожай 🧺', act: () => { for (const k in CROPS[p.crop.type].yield) give(k, CROPS[p.crop.type].yield[k]); p.crop = null; p._stg = null; AU.sfx('pickup'); heroXp(4); } });
         else res.push({ d, text: `росте… ${Math.round((absT() - p.crop.at) / CROPS[p.crop.type].grow * 100)}%`, act: () => {} });
       }
-      if (p.id === 'trough') { const n = p.items?.hay || 0, own = Math.min(st.inv.hay || 0, TROUGH_MAX - n); res.push({ d, text: own ? `покласти сіно: ${own} (у годівниці ${n})` : n ? `у годівниці ${n} сіна` : 'годівниця порожня: сіно ріжуть з очерету біля води', act: () => { if (!own) return; st.inv.hay -= own; p.items = setItems(p.items || {}, { hay: n + own }); pieceT = 0; AU.sfx('place', { pitch: 1.4, vol: .6 }); updateGardens(); UI.markDirty(); } }); }
+      if (p.id === 'trough') { const n = p.items?.hay || 0, own = Math.min(st.inv.hay || 0, TROUGH_MAX - n); res.push({ d, text: own ? `покласти сіно: ${own} (у годівниці ${n})` : n ? `у годівниці ${n} сіна` : 'годівниця порожня: сіно ріжуть з очерету біля води', act: () => { if (!own) return UI.toast(n >= TROUGH_MAX ? 'Годівниця повна' : 'Сіна в сумці немає: наріж очерету біля води або зроби з ячменю на верстаку'); st.inv.hay -= own; p.items = setItems(p.items || {}, { hay: n + own }); pieceT = 0; AU.sfx('place', { pitch: 1.4, vol: .6 }); updateGardens(); UI.markDirty(); } }); }
       if (p.id === 'chest') res.push({ d, text: `відкрити скриню${p.label ? ' «' + p.label + '»' : ''} 📦`, act: () => { p.items ||= {}; openChestUI(p.label || 'Скриня', p.items, p.g.userData.chest, null, p); } });
       if (p.id === 'wstand' || p.id === 'astand') standInteract(p, d, res);
       if (p.id === 'smelter') res.push({ d, text: `плавильня ${smeltText(p)}`, act: () => openSmelter(p) });
       if (p.id === 'stall') res.push({ d, text: 'торгова ятка 🎪', act: () => openTrade(true) });
       if (p.id === 'portal') res.push({ d, text: `портал${p.label ? ' «' + p.label + '»' : ''} 🌀 — куди перейти?`, act: () => openPortals(p) });
-      if (p.id === 'bench' || p.id === 'forge') res.push({ d, text: p.id === 'bench' ? 'верстак: крафт (Tab)' : 'кузня: крафт (Tab)', act: () => UI.openInv() });
+      if (p.id === 'bench' || p.id === 'forge') res.push({ d, text: p.id === 'bench' ? 'верстак: майструвати 🔨' : 'кузня: кувати 🔨', act: () => UI.openCraft(p.id) });
     }
     for (const e of enemies) {
       if (e.bossDef || e.trader) continue;
@@ -1553,8 +1553,12 @@ export function createGame(ctx) {
       const d = Math.hypot(gr.x - P.pos.x, gr.z - P.pos.z); if (d > 2.5) return;
       res.push({ d, text: 'забрати речі з могили ⚰️', act: () => { for (const k in gr.inv) give(k, gr.inv[k], true); UI.toast('Речі повернено'); st.graves.splice(i, 1); rebuildGraves(); } });
     });
-    res.sort((a, b) => a.d - b.d);
-    return res[0] || null;
+    return best(res);
+  }
+  // The nearest thing. A second deed at the very same thing (another seed, a harder barrow, taking a boat away) goes to Shift + E.
+  function best(res) {
+    res.sort((a, b) => a.d - b.d); const it = res[0]; if (!it) return null;
+    if (!it.pickup) it.alt = res.slice(1).find(q => !q.pickup && q.d - it.d < .03) || null; return it;
   }
   function pickUp(r) { world.hideRes(r); removed.add(r.id); const got = {}; for (const k in RES[r.kind].pickup) got[k] = RES[r.kind].pickup[k] * (lucky() ? 2 : 1) * (k === 'mushroom' && season() === 1 ? 2 : 1); gather('r' + r.id, got); AU.sfx('pickup'); }
   function useBed(p) {
@@ -1850,7 +1854,7 @@ export function createGame(ctx) {
     if (e.code === 'KeyT' && st.buildMode) repair();
     if (e.code === 'KeyC' && st.buildMode && !e.repeat) pickPiece();
     if (e.code === 'KeyY' && !e.repeat) pingAim();
-    if (e.code === 'KeyE') { const it = findInteract(); if (it) it.act(); }
+    if (e.code === 'KeyE') { const it = findInteract(); if (it) ((keys.ShiftLeft || keys.ShiftRight) && it.alt || it).act(); }
     if (e.code === 'KeyF') eat();
     if (e.code === 'KeyC' && !st.buildMode) { if (has('potion_heal')) usePotion('potion_heal'); else UI.toast('Цілюще зілля варять на вогнищі: 5 ягід + 2 гриби'); }
     if (e.code === 'KeyX' && !st.buildMode && !e.repeat) throwBomb();
@@ -3462,7 +3466,7 @@ export function createGame(ctx) {
     if (st.buildMode && !st.dead && !st.uiOpen) updateBuild(); else builder.showGhost(null);
     // prompt
     const it = st.dead || st.buildMode ? null : findInteract();
-    UI.prompt(it ? 'E — ' + it.text : null);
+    UI.prompt(it ? 'E — ' + it.text : null, it?.alt?.text);
   }
   // one sleeper is enough to bring the morning for everybody
   function skipNight(mine) { if (!isNight() && st.t < .7) return; if (st.t > .5) st.day++; st.t = .27; tell('morning'); worldSyncT = 0; if (!mine) NOTES.morning(); }

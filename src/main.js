@@ -234,6 +234,7 @@ function openPanel(p) {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function closePanels(keep) {
+  if (!keep) UI.leaveStation();
   game.closeChest?.(); game.closeChest = null;
   ['#inv', '#chest', '#trade', '#portals', '#char', '#pause', '#help', '#settings', '#coop'].forEach(s => $(s).style.display = 'none'); UI.toggleMap(false);
   document.body.classList.remove('paneled'); panel = null; game.st.uiOpen = null; game.setPaused(false);
@@ -245,6 +246,7 @@ addEventListener('keydown', e => {
   if (mode !== 'play') return;
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if ((panel === 'chest' || panel === 'trade' || panel === 'portals') && (e.code === 'KeyE' || e.code === 'Tab' || e.code === 'Escape')) { closePanels(); return; }
+  if (panel === 'inv' && e.code === 'KeyE' && UI.atStation()) { closePanels(); return; }
   if (e.code === 'Tab' || e.code === 'KeyI') { panel === 'inv' ? closePanels() : openPanel('inv'); return; }
   if (e.code === 'KeyP') { toggleFull(); return; }
   if (e.code === 'KeyK') { panel === 'char' ? closePanels() : openPanel('char'); return; }
