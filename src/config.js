@@ -137,13 +137,15 @@ export const ITEM_INFO = {
   t1: ['Трофей Вепра-Громовика', 'Кайло I на верстаку'], t2: ['Трофей Королеви Павутини', 'Кайло II в кузні'],
   t3: ['Трофей Гідри Трясовини', 'Кайло III в кузні'], t4: ['Трофей Ярла Інею', 'Кайло IV в кузні'], t5: ['Трофей Попелястого Змія', 'Перемога!'],
 };
+// Health of the best dish counts in full, of the second by half, of the third by a quarter (FOOD_K): a feast helps, but it does not make a giant. Stamina adds up in full.
+export const FOOD_K = [1, .5, .25];
 export const FOODS = {
   berries: { hp: 12, st: 20, dur: 300 },
-  web_ragout: { hp: 52, st: 34, dur: 960 }, bog_soup: { hp: 60, st: 46, dur: 1020 }, peak_roast: { hp: 72, st: 44, dur: 1140 }, ash_feast: { hp: 84, st: 60, dur: 1200 },
+  web_ragout: { hp: 42, st: 34, dur: 960 }, bog_soup: { hp: 50, st: 46, dur: 1020 }, peak_roast: { hp: 58, st: 44, dur: 1140 }, ash_feast: { hp: 66, st: 60, dur: 1200 },
   mushroom: { hp: 16, st: 14, dur: 360 },
   cooked: { hp: 30, st: 12, dur: 600 },
-  stew: { hp: 45, st: 40, dur: 900 },
-  skewer: { hp: 34, st: 18, dur: 720 },
+  stew: { hp: 36, st: 40, dur: 900 },
+  skewer: { hp: 30, st: 18, dur: 720 },
   fish_cooked: { hp: 26, st: 26, dur: 660 },
   carrot: { hp: 10, st: 16, dur: 360 },
   bread: { hp: 28, st: 42, dur: 900 },

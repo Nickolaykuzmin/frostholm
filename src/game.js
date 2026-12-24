@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { planTier, ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { FOOD_K, planTier, ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, gearModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -608,9 +608,9 @@ export function createGame(ctx) {
 
   // ---------- derived stats ----------
   function foodBonus() {
-    let hp = 0, s = 0;
-    for (const f of st.foods) { const d = FOODS[f.id], k = Math.min(1, f.left / (d.dur * .25)); hp += d.hp * k; s += d.st * k; }
-    return { hp, s };
+    let s = 0; const l = [];
+    for (const f of st.foods) { const d = FOODS[f.id], k = Math.min(1, f.left / (d.dur * .25)); l.push(d.hp * k); s += d.st * k; }
+    return { hp: l.sort((a, b) => b - a).reduce((a, v, i) => a + v * (FOOD_K[i] || 0), 0), s };
   }
   const COZY = 7, COZY_MAX = 5; // each 3 kinds of furniture add COZY health and stamina, up to COZY_MAX times
   const cozy = () => st.status.rested > 0 ? (st.flags.cozy || 0) * COZY : 0; // a comfortable home follows you for as long as you are rested
@@ -1366,18 +1366,19 @@ export function createGame(ctx) {
     if (!r.full) return UI.toast('Ягоди ще не дозріли');
     world.setBush(r, false); r.regrow = 240; emptyBushes.add(r); gather('b' + r.id, { berries: 3 });
   }
-  function consume(id, cur) {
-    const hp0 = P.hp, st0 = P.st;
+  // Eating gives at once only the health by which the meal raises the limit. Dishes swapped in and out within a minute do not heal again.
+  function consume(id, cur, m0, s0) {
+    const hp0 = P.hp, st0 = P.st; if (clock - (P.ateAt ?? -99) > 60) P.ateHp = P.ateSt = 0; P.ateAt = clock; const h1 = Math.max(m0, P.ateHp), s1 = Math.max(s0, P.ateSt);
     const dur = FOODS[id].dur * (!D && nearPiece('table', P.pos.x, P.pos.z, 5) ? 1.25 : 1); // a meal at the table lasts longer
     if (cur) cur.left = dur; else st.foods.push({ id, left: dur });
     st.foodlessT = 0; st.status.hungry = false;
-    // eating heals a part of the food value right away
-    P.hp = Math.min(maxHp(), hp0 + FOODS[id].hp * .5); P.st = Math.min(maxSt(), st0 + FOODS[id].st * .5);
-    st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}: +${FOODS[id].hp} HP, +${FOODS[id].st} витривалості`);
+    P.hp = Math.min(maxHp(), hp0 + Math.max(0, maxHp() - h1)); P.st = Math.min(maxSt(), st0 + Math.max(0, maxSt() - s1)); P.ateHp = Math.max(h1, maxHp()); P.ateSt = Math.max(s1, maxSt()); const up = Math.round(maxHp() - m0), us = Math.round(maxSt() - s0), sg = v => (v < 0 ? '−' : '+') + Math.abs(v);
+    st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}: ${up || us ? `здоров’я ${sg(up)}, витривалість ${sg(us)}` : 'діє довше'}`);
     tip('food'); UI.markDirty();
   }
   // a click on food in the bag: the player chose it, so with a full stomach it replaces the dish that ends first
   function eatItem(id) {
+    const m0 = maxHp(), s0 = maxSt();
     if (st.dead) return;
     if (ITEMS[id]?.use) return usePotion(id);
     if (id === 'meat' || id === 'fish') return UI.toast(id === 'meat' ? "Сире м'ясо треба посмажити: E біля вогнища" : 'Сиру рибу треба приготувати на вогнищі (Tab)');
@@ -1385,9 +1386,10 @@ export function createGame(ctx) {
     const cur = st.foods.find(f => f.id === id);
     if (cur && cur.left > FOODS[id].dur * .75) return UI.toast(`${ITEMS[id].i} ${ITEMS[id].n} ще діє: ${Math.ceil(cur.left / 60)} хв. З'їж іншу страву`);
     if (!cur && st.foods.length >= 3) st.foods.splice(st.foods.indexOf(st.foods.reduce((a, b) => a.left < b.left ? a : b)), 1);
-    consume(id, cur);
+    consume(id, cur, m0, s0);
   }
   function eat() {
+    const m0 = maxHp(), s0 = maxSt();
     const order = Object.keys(FOODS).sort((a, b) => FOODS[b].hp - FOODS[a].hp);
     for (const id of order) {
       if (!has(id)) continue;
@@ -1395,7 +1397,7 @@ export function createGame(ctx) {
       if (cur && cur.left > FOODS[id].dur * .3) continue;
       // a full stomach only makes room for food whose bonus is already fading (last 25%), so max HP never drops on eating
       if (!cur && st.foods.length >= 3) { const low = st.foods.reduce((a, b) => a.left < b.left ? a : b); if (low.left > FOODS[low.id].dur * .25) continue; st.foods.splice(st.foods.indexOf(low), 1); }
-      return consume(id, cur);
+      return consume(id, cur, m0, s0);
     }
     if (has('meat')) return UI.toast("Сире м'ясо треба посмажити: E біля вогнища");
     UI.toast(st.foods.length >= 3 ? 'Ти ситий: усі 3 слоти зайняті. Їж знову, коли страва майже скінчиться (смужка в слоті)' : 'Немає їжі, якої ти ще не наївся');

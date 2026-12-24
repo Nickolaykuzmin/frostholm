@@ -369,7 +369,7 @@ export function renderInv(force) {
     if (mine) { const li = G.lineInfo(id), u = G.upgInfo(id), nx = li?.next; if (u) h += statH('Гартування', `${L} з 3`); if (nx) h += `<p>Далі: ${L < 3 && !e.mine ? `гарт до +3, потім ${nx.n}` : nx.n}</p>`; }
     if (!e.ranged && e.dmg != null && !e.fishing && !e.mine) h += `<p>${wtype(e).d[0].toUpperCase() + wtype(e).d.slice(1)}.</p>`; return { m, h };
   };
-  const itemRows = k => { const f = FOODS[k], inf = ITEM_INFO[k]; return `${f ? statH('Здоров’я', '+' + f.hp) + statH('Витривалість', '+' + f.st) + statH('Діє', Math.round(f.dur / 60) + ' хв') : ''}${inf ? `<p><span>Де взяти:</span> ${inf[0]}</p><p><span>Для чого:</span> ${inf[1]}</p>` : ''}`; };
+  const itemRows = k => { const f = FOODS[k], inf = ITEM_INFO[k]; return `${f ? statH('Здоров’я', 'до +' + f.hp) + statH('Витривалість', '+' + f.st) + statH('Діє', Math.round(f.dur / 60) + ' хв') + '<p>Здоров’я найкращої страви діє повністю, другої наполовину, третьої на чверть.</p>' : ''}${inf ? `<p><span>Де взяти:</span> ${inf[0]}</p><p><span>Для чого:</span> ${inf[1]}</p>` : ''}`; };
   const head = headH(invTab);
   let html = head, mount = null;
   if (invTab === 'bag') {
