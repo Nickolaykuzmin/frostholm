@@ -11,7 +11,6 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f16; color: var(--txt); font: 14px/1.4 Inter, system-ui, sans-serif; user-select: none; }
 canvas { display: block; }
-.glass { background: var(--glass); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
 button { font: 600 14px Inter, system-ui; color: var(--txt); background: rgba(255, 255, 255, .08); border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; cursor: pointer; transition: .15s; }
 button:hover:not(:disabled) { background: rgba(255, 210, 122, .18); border-color: rgba(255, 210, 122, .5); }
 button:disabled { opacity: .35; cursor: default; }
@@ -20,9 +19,6 @@ button.primary:hover { filter: brightness(1.1); }
 h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 .dim { color: var(--dim); }
 #hud { display: none; position: fixed; inset: 0; pointer-events: none; }
-#loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: radial-gradient(ellipse at center, #1a2433, #070a10); z-index: 50; }
-#loading .logo { font: 900 64px Cinzel, serif; letter-spacing: .12em; background: linear-gradient(180deg, #fff, #9fc4e8); -webkit-background-clip: text; color: transparent; }
-#loading .lbar { width: 260px; height: 3px; background: #223; border-radius: 3px; overflow: hidden; } #loading .lbar i { display: block; height: 100%; width: 40%; background: var(--gold); animation: ld 1.1s infinite ease-in-out; }
 @keyframes ld { 0% { transform: translateX(-100%) } 100% { transform: translateX(260%) } }
 #vitals { position: absolute; left: 24px; bottom: 24px; width: 300px; padding: 14px 16px; }
 .bar { position: relative; height: 12px; border-radius: 6px; background: rgba(0, 0, 0, .45); overflow: hidden; margin-bottom: 8px; }
@@ -33,22 +29,8 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #herolvl { position: absolute; left: -14px; top: -14px; width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe7a8, #b57b26); color: #2a1a04; display: grid; place-items: center; font: 800 16px Inter; box-shadow: 0 0 0 3px rgba(0,0,0,.45), 0 4px 14px rgba(0,0,0,.4); overflow: hidden; }
 #herolvl b { position: relative; z-index: 1; } #herolvl i { position: absolute; left: 0; bottom: 0; height: 4px; background: #fff; opacity: .8; }
 #herolvl em { position: absolute; right: -2px; top: -2px; font: 800 10px Inter; font-style: normal; color: #fff; background: #e5483a; border-radius: 8px; padding: 1px 4px; z-index: 2; }
-#portals .inner { width: min(560px, 94vw); } #portals h2, #portals h3 { color: var(--gold); margin: 4px 0 10px; }
-.chname { margin: 10px 0; display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; } .chname input { flex: 1; min-width: 140px; }
-.upb { margin-left: auto; padding: 3px 9px; font-size: 11px; } .lvl { color: var(--gold); } .maxl { margin-left: auto; color: var(--gold); font-style: normal; font-size: 10px; }
-.achs { display: flex; flex-wrap: wrap; gap: 5px; } .ach { font-size: 11px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.04); color: var(--dim); } .ach.done { background: rgba(255,210,122,.18); color: var(--gold); }
-#trade .inner { width: min(1100px, 94vw); } #trade h2 { margin: 0 0 4px; color: var(--gold); }
-.bpgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; }
-.bp { padding: 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); cursor: pointer; transition: .15s; display: flex; flex-direction: column; gap: 4px; }
-.bp:hover { border-color: var(--gold); background: rgba(255,210,122,.1); transform: translateY(-2px); } .bp.can { border-color: rgba(143,227,154,.45); }
-.bp.locked { opacity: .45; cursor: default; } .bpi { font-size: 34px; } .bps { color: var(--gold); } .bpd { color: var(--dim); font-size: 12px; flex: 1; } .bpc2 { display: flex; gap: 8px; flex-wrap: wrap; font-weight: 600; }
-#char .inner { display: flex; gap: 26px; width: min(900px, 94vw); }
-#char .col { flex: 1; } #char h3 { color: var(--gold); margin: 4px 0 10px; } #char h3 small { font: 500 11px Inter; color: var(--dim); }
-.skill, .tal { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.04); margin-bottom: 6px; }
-.si { font-size: 22px; width: 30px; text-align: center; } .sb { flex: 1; } .sr { display: flex; justify-content: space-between; } .sr em { font-style: normal; color: var(--gold); font-weight: 700; }
-.sb small { color: var(--dim); font-size: 11px; } .bar.thin { height: 5px; margin: 3px 0; } .bar.thin i, .xpf { background: linear-gradient(90deg, #b57b26, #ffd27a); }
+.bar.thin { height: 5px; margin: 3px 0; } .bar.thin i, .xpf { background: linear-gradient(90deg, #b57b26, #ffd27a); }
 .pips { display: flex; gap: 3px; margin: 4px 0; } .pips i { width: 14px; height: 5px; border-radius: 2px; background: rgba(255,255,255,.12); } .pips i.on { background: var(--gold); }
-.tal button { padding: 4px 12px; font-size: 16px; }
 #party { position: absolute; left: 24px; bottom: 150px; width: 300px; padding: 8px 14px; } #party .pm { margin: 4px 0; } #party .pm small { color: var(--dim); margin-left: 8px; }
 #foods { display: flex; gap: 6px; margin-top: 4px; }
 .food { position: relative; width: 38px; height: 38px; border-radius: 10px; background: rgba(0, 0, 0, .4); border: 1px solid var(--line); display: grid; place-items: center; font-size: 20px; overflow: hidden; }
@@ -76,24 +58,12 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #goals .gh { font: 700 12px Cinzel; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
 #goals .gi small.how { display: block; color: #b8c2ce; font-size: 12px; margin-top: 3px; line-height: 1.4; }
 #goals .gi b { color: #fff; }
-#chest .inner { display: flex; flex-wrap: wrap; gap: 18px; width: min(900px, 94vw); max-height: 84vh; overflow-y: auto; align-content: flex-start; }
-#chest .col { flex: 1 1 320px; min-width: 0; padding: 14px; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; background: rgba(255,255,255,.025); } #chest h3 { margin: 4px 0 10px; color: var(--gold); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#chest .chcapnum { color: var(--dim); font: 600 11px Inter; } #chest .chcap { height: 5px; background: rgba(255,255,255,.09); border-radius: 6px; overflow: hidden; margin: -4px 0 5px; } #chest .chcap i { display: block; height: 100%; background: linear-gradient(90deg,#6ab77c,#ffd27a); border-radius: inherit; transition: width .15s; } #chest .chhint { margin-bottom: 10px; }
-#chest .grid { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); max-height: 46vh; overflow-y: auto; padding: 2px; }
-.cell.click { cursor: pointer; } .cell.click:hover { border-color: var(--gold); background: rgba(255, 210, 122, .12); }
 #compass .mk { color: #fff; } #compass .tgt { color: var(--gold); font-size: 19px; top: 4px; text-shadow: 0 0 8px #ffb347; }
 #goals .gi { padding: 3px 0 3px 14px; position: relative; color: #dfe6ee; } #goals .gi::before { content: '◇'; position: absolute; left: 0; color: var(--gold); font-size: 10px; top: 5px; }
 #fps { position: absolute; left: 24px; top: 18px; font: 600 12px Inter; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 40; }
 #lockHint { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px; background: rgba(0, 0, 0, .55); font-size: 13px; opacity: 0; transition: opacity .3s; }
 #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 255, 255, .8); box-shadow: 0 0 4px #000; }
 #prompt { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); padding: 8px 16px; border-radius: 10px; background: rgba(0, 0, 0, .55); font-weight: 600; opacity: 0; transition: opacity .15s; }
-#chat { position: fixed; left: 24px; bottom: 330px; width: 380px; z-index: 31; pointer-events: none; }
-#chatlog > div { background: rgba(0, 0, 0, .45); padding: 4px 10px; border-radius: 8px; margin-top: 4px; font-size: 14px; transition: opacity 1s; width: fit-content; max-width: 100%; }
-#chatlog > div.sys { color: #9fd8ff; } #chatlog > div.old { opacity: 0; } #chatlog.open > div.old { opacity: 1; }
-#chatin { display: none; width: 100%; margin-top: 6px; pointer-events: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .7); color: #fff; font: inherit; }
-#coopChip { position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(34px); background: rgba(0, 0, 0, .45); padding: 4px 12px; border-radius: 10px; font-size: 13px; color: #9fd8ff; z-index: 20; pointer-events: none; }
-#coop .glass, #join .glass { width: 440px; } #coop .code { font-size: 54px; font-weight: 800; letter-spacing: 10px; text-align: center; color: var(--gold); margin: 14px 0 8px; }
-#coop code { user-select: all; font-size: 12px; } #coop #coopInfo > div { margin-top: 8px; } #coop .warn { color: #ff8a7a; }
 #toasts { position: fixed; left: 24px; bottom: 280px; display: flex; flex-direction: column-reverse; gap: 6px; pointer-events: none; z-index: 30; }
 .toast { padding: 7px 14px; border-radius: 10px; background: rgba(10, 14, 20, .72); border: 1px solid var(--line); font-weight: 500; animation: tin .25s ease-out; transition: opacity .5s, transform .5s; }
 .toast.gold { border-color: rgba(255, 210, 122, .5); color: var(--gold); } .toast.dim { color: var(--dim); font-size: 12px; } .toast.out { opacity: 0; transform: translateX(-20px); }
@@ -105,7 +75,6 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #saga { --tone: #9fd8ff; position: absolute; left: 50%; bottom: 128px; width: min(620px, 92vw); transform: translate(-50%, 12px); opacity: 0; transition: .35s; display: flex; gap: 14px; align-items: center; padding: 12px 16px; border-left: 3px solid var(--tone); pointer-events: none; }
 #saga.show { opacity: 1; transform: translate(-50%, 0); } #saga .sge { font-size: 28px; color: var(--tone); width: 40px; text-align: center; } #saga .sgb { flex: 1; } #saga b { color: var(--tone); font-size: 13px; }
 #saga p { margin: 2px 0 0; font-size: 15px; line-height: 1.45; } #saga .sgt { font: 700 10px Cinzel, serif; color: var(--dim); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 3px; } #saga .sgn { color: var(--dim); font-size: 11px; white-space: nowrap; }
-.sagad { margin-top: 14px; } .sagad summary { cursor: pointer; color: var(--gold); } .sagad h4 { margin: 10px 0 4px; color: var(--gold); } .sagad p { margin: 3px 0; font-size: 12px; line-height: 1.5; color: #cfd6e2; }
 #guide { position: absolute; left: 24px; top: 56px; width: 360px; padding: 14px 16px 14px 64px; opacity: 0; transform: translateY(-8px); transition: .4s; }
 #guide.show { opacity: 1; transform: none; }
 #guide::before { content: '✧'; position: absolute; left: 14px; top: 14px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, #cfeaff, #2a5a8a); color: #fff; font-size: 20px; box-shadow: 0 0 18px #6ab8ff; }
@@ -122,114 +91,24 @@ h1, h2, h3, .serif { font-family: Cinzel, serif; letter-spacing: .04em; }
 #buildbar { display: none; position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: max-content; max-width: min(92vw, 680px); padding: 10px 14px; }
 .btabs { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-bottom: 8px; }
 .btabs > * { padding: 4px 12px; border: 1px solid transparent; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--dim); font: 600 12px Inter; } .btabs b { color: var(--gold); }
-.btabs .sel { background: rgba(255,210,122,.2); border-color: var(--gold); color: var(--gold); } #trade .btabs { justify-content: flex-start; margin: 10px 0; } #trade .btabs button { padding: 7px 14px; font-size: 13px; cursor: pointer; }
+.btabs .sel { background: rgba(255,210,122,.2); border-color: var(--gold); color: var(--gold); }
 .bcards { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
 .bcard { position: relative; width: 76px; padding: 4px 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05); text-align: center; font-size: 11px; line-height: 1.15; }
 .bcard img { display: block; width: 46px; height: 46px; margin: 0 auto 2px; } .bcard b { position: absolute; left: 6px; top: 3px; font-size: 10px; color: var(--dim); }
 .bcard.no { opacity: .5; } .bcard.sel { opacity: 1; border-color: var(--gold); background: rgba(255,210,122,.18); }
-.bpi3 { width: 100%; height: 120px; object-fit: contain; } .bp .bps { margin: 0; }
-.bpc.sel { background: rgba(255, 210, 122, .22); outline: 1px solid var(--gold); }
-.binfo { margin-top: 10px; font-size: 13px; display: flex; align-items: center; gap: 12px; } .binfo > img { width: 64px; height: 64px; } .binfo .chip { margin-left: 4px; } .bstate { margin-left: auto; font-weight: 700; white-space: nowrap; } .bname { font-weight: 700; } .bok { color: #8fe39a; } .bbad { color: #ff7a5e; }
+.binfo { margin-top: 10px; font-size: 13px; display: flex; align-items: center; gap: 12px; } .binfo > img { width: 64px; height: 64px; } .bstate { margin-left: auto; font-weight: 700; white-space: nowrap; } .bname { font-weight: 700; } .bok { color: #8fe39a; } .bbad { color: #ff7a5e; }
 .bkeys { color: var(--dim); font-size: 11px; margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; } .bkeys b { display: inline-block; min-width: 16px; padding: 0 4px; margin-right: 3px; border-radius: 4px; background: rgba(255,255,255,.12); color: var(--txt); text-align: center; }
 #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s; z-index: 20; } #fade.on { opacity: 1; }
 .panel { display: none; position: fixed; inset: 0; z-index: 25; align-items: center; justify-content: center; background: rgba(4, 6, 10, .45); }
-.panel > .inner, .panel > .glass { position: relative; max-height: 88vh; overflow: auto; padding: 22px 26px; }
-.close { position: absolute; right: 14px; top: 12px; padding: 4px 10px; }
-#inv .inner { display: flex; gap: 22px; width: min(1180px, 94vw); }
-#inv .col { flex: 1; min-width: 0; } #inv .col.wide { flex: 1.6; }
-#inv h3 { margin: 4px 0 10px; color: var(--gold); font-size: 15px; } #inv h3 small { font: 500 11px Inter; color: var(--dim); letter-spacing: 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin-bottom: 16px; }
-.cell { position: relative; aspect-ratio: 1; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); display: grid; place-items: center; }
-.cell span { font-size: 26px; } .cell b { position: absolute; right: 5px; bottom: 2px; font-size: 12px; } .cell em { position: absolute; left: 4px; top: 2px; font-size: 8px; font-style: normal; color: var(--dim); max-width: 90%; overflow: hidden; white-space: nowrap; }
-.gear { display: flex; flex-direction: column; gap: 5px; margin-bottom: 16px; }
-.gitem { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); cursor: pointer; }
-.gitem:hover { border-color: rgba(255, 210, 122, .5); } .gitem.on { border-color: var(--gold); background: rgba(255, 210, 122, .1); }
-.gitem span { font-size: 22px; } .gitem small { display: block; color: var(--dim); } .gitem em { margin-left: auto; font-size: 10px; color: var(--gold); font-style: normal; }
-.gcat { font: 700 10px Cinzel; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; margin: 6px 0 2px; }
-.oldgear { margin: -6px 0 14px; } .oldgear summary { cursor: pointer; color: var(--dim); font-size: 12px; padding: 4px 0; } .oldgear .gitem { opacity: .7; }
-.recipes { display: flex; flex-direction: column; gap: 6px; }
-.rec { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
-.rec.can { border-color: rgba(143, 227, 154, .45); } .rec .ri { font-size: 26px; } .rec .rb { flex: 1; font-size: 13px; } .rec .rb div { margin: 2px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.panel > .inner { position: relative; max-height: 88vh; overflow: auto; padding: 22px 26px; }
 .ico { display: inline-block; vertical-align: middle; } .ico svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); } .emo { line-height: 1; vertical-align: middle; }
-.cell .ico, .cell .emo { margin-top: 4px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px; border-radius: 8px; background: rgba(0,0,0,.25); font-size: 12px; font-weight: 600; }
 .chip i { font-style: normal; font-weight: 500; opacity: .9; } .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
-.iinfo { margin: -6px 0 14px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); font-size: 12px; line-height: 1.6; min-height: 64px; }
-.iihead { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 4px; }
-.foodt { width: 100%; border-collapse: collapse; font-size: 12px; } .foodt th { color: var(--dim); font-weight: 500; text-align: left; } .foodt td { padding: 3px 4px; border-bottom: 1px solid rgba(255,255,255,.05); } .foodt tr.none td { opacity: .45; }
-/* inventory v2 */
-#inv .gitem .gb span, #inv .gitem .gb .pips { font-size: inherit; } .gitem .gi { font-size: 26px !important; }
-#inv .inner { width: min(1280px, 96vw); gap: 14px; } #inv .col:nth-child(1) { flex: .95; } #inv .col:nth-child(2) { flex: 1.25; } #inv .col.wide { flex: 1.35; }
-#inv .grid { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)) !important; } #inv .cell { height: 70px; }
-#inv .inner { background: linear-gradient(160deg, rgba(28, 32, 44, .82), rgba(14, 16, 24, .88)); }
-#inv .col { background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .05); border-radius: 14px; padding: 12px 14px; }
-#inv h3 { font-family: Cinzel, serif; letter-spacing: .06em; border-bottom: 1px solid rgba(255, 210, 122, .18); padding-bottom: 6px; }
-.bagh { font: 600 11px Inter; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 5px; }
-#inv .grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); margin-bottom: 6px; }
-#inv .cell { aspect-ratio: auto; height: 78px; padding-top: 6px; place-items: start center; background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .09), rgba(255, 255, 255, .02) 70%); transition: transform .12s, border-color .12s; }
-#inv .cell:hover { transform: translateY(-2px); border-color: rgba(255, 210, 122, .6); }
-#inv .cell b { top: 4px; right: 6px; bottom: auto; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
-#inv .cell em { position: absolute; left: 3px; right: 3px; top: auto; bottom: 4px; font-size: 10px; text-align: center; max-width: none; color: #cfd6e2; }
-.g-food .cell { border-color: rgba(143, 227, 154, .25); } .g-boss .cell { border-color: rgba(201, 164, 255, .35); background: radial-gradient(circle at 50% 35%, rgba(201, 164, 255, .16), rgba(255, 255, 255, .02) 70%); } .g-misc .cell { border-color: rgba(255, 210, 122, .3); }
-.foodd summary { cursor: pointer; color: var(--gold); font-size: 13px; margin: 6px 0; } .foodd summary small { color: var(--dim); }
-.slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
-.slotb { height: 74px; border-radius: 12px; border: 1px dashed rgba(255, 255, 255, .15); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; opacity: .55; text-align: center; cursor: pointer; }
-.slotb span { font-size: 26px; } .slotb small { font-size: 10px; color: var(--dim); padding: 0 3px; line-height: 1.15; }
-.slotb.full { opacity: 1; border: 1px solid rgba(255, 210, 122, .55); background: radial-gradient(circle at 50% 30%, rgba(255, 210, 122, .16), rgba(255, 255, 255, .02) 75%); } .slotb.full small { color: #f2e6c8; }
-#inv .gear { display: flex; flex-direction: column; gap: 6px; }
-#inv .inner { height: 88vh; overflow: hidden; padding: 16px; } #inv .col { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 210, 122, .35) transparent; }
-#inv .col.wide { display: flex; flex-direction: column; overflow: hidden; } #inv .col.wide > :not(.recipes) { flex: none; } #inv .recipes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-width: thin; scrollbar-color: rgba(255, 210, 122, .35) transparent; }
-.rtabs { flex-wrap: wrap; } .rtabs button { padding: 5px 9px; } .rtabs i { font-style: normal; opacity: .75; } .recipes .rec { flex: none; }
-@media (max-width: 820px) { #inv .inner { flex-direction: column; overflow: auto; } #inv .col, #inv .col.wide, #inv .recipes { flex: none !important; overflow: visible; } }
-#inv .gitem { align-items: flex-start; padding: 8px 10px; }
-.gitem .gi { font-size: 26px; width: 34px; text-align: center; } .gitem .gb { flex: 1; min-width: 0; } .gitem .eqd { color: var(--gold); font-size: 14px; }
-.gitem.unique { border-color: rgba(201, 164, 255, .45); background: linear-gradient(90deg, rgba(201, 164, 255, .12), rgba(255, 255, 255, .03)); }
-.gitem .tier { font-size: 11px; margin-top: 3px; } .gitem .tier.uq { color: #c9a4ff; } .gitem .next { font-size: 11px; margin-top: 3px; line-height: 1.6; } .gitem .next .upb { margin-left: 6px; }
 .pips { display: inline-flex; gap: 2px; vertical-align: middle; margin: 0 3px; } .pips i { width: 10px; height: 5px; border-radius: 2px; background: rgba(255, 255, 255, .15); } .pips i.on { background: var(--gold); box-shadow: 0 0 6px rgba(255, 210, 122, .6); }
-.btiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 5px; }
-.btile { position: relative; height: 62px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; opacity: .5; text-align: center; }
-.btile small { font-size: 9px; line-height: 1.1; padding: 0 2px; } .btile span { font-size: 22px; } .btile i { position: absolute; top: 2px; right: 4px; font-style: normal; color: #8fe39a; font-size: 11px; }
-.btile.got { opacity: 1; border-color: rgba(143, 227, 154, .5); } .btile.lord { border-style: dashed; } .btile.lord.got { border-style: solid; border-color: rgba(201, 164, 255, .6); }
-.rec.upg { border-color: rgba(255, 210, 122, .35); background: linear-gradient(90deg, rgba(255, 210, 122, .08), rgba(255, 255, 255, .03)); }
-.trophies { display: flex; flex-direction: column; gap: 4px; font-size: 13px; } .trophies div { display: flex; align-items: center; gap: 6px; }
-.tabs { display: flex; gap: 6px; margin-bottom: 8px; } .tabs button { padding: 5px 12px; font-size: 12px; } .tabs button.on { background: rgba(255,210,122,.22); border-color: var(--gold); }
-.rec small.stat { color: var(--gold); }
-.got { color: #8fe39a; } .nope { color: #ff8f7a; } .hint { color: var(--dim); font-size: 12px; line-height: 1.7; } .emptyt { grid-column: 1/-1; color: var(--dim); }
-#bigmap { background: rgba(4, 6, 10, .7); } #bigmap canvas { border-radius: 18px; border: 1px solid var(--line); box-shadow: 0 20px 80px #000; }
-#bigmap .mleg.hide { display: none; }
-#bigmap .mleg { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); width: 270px; padding: 14px 16px; font-size: 13px; line-height: 1.8; } #bigmap .mleg b { color: var(--gold); font-family: Cinzel; }
-#bigmap .mleg i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px 0 6px; vertical-align: middle; }
-#bigmap canvas { cursor: grab; touch-action: none; } #bigmap canvas:active { cursor: grabbing; }
-#bigmap .mzbar { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; padding: 8px; align-items: center; } #bigmap .mzbar button { width: 42px; height: 42px; padding: 0; font-size: 20px; } #mzoom { font: 700 12px Inter; color: var(--gold); }
-#pinbar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; max-width: 96vw; } #pinbar button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 9px; background: none; border-color: transparent; } #pinbar span { font-size: 19px; } #pinbar small { font: 600 11px Inter; color: var(--dim); white-space: nowrap; } #pinbar .on { background: rgba(255, 210, 122, .16); border-color: var(--gold); } #pinbar .on small { color: #fff; }
-#pinedit { position: fixed; display: none; flex-direction: column; gap: 8px; padding: 10px; z-index: 5; } #pinedit .pr { display: flex; gap: 6px; align-items: center; } #pinedit .pi { font-size: 22px; } #pinedit input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .5); color: #fff; font: inherit; } #pinedit button { padding: 6px 10px; font-size: 13px; }
-.rec button.track { min-width: 0; padding: 5px 7px; background: none; border-color: transparent; opacity: .35; } .rec button.track:hover { opacity: 1; } .rec button.track.on { opacity: 1; background: rgba(255, 210, 122, .2); border-color: var(--gold); }
-#pause .glass, #settings .inner, #newWorld .glass { width: 440px; }
-#pause .glass { display: flex; flex-direction: column; gap: 10px; text-align: center; } #pause h2 { margin: 0 0 8px; font-size: 30px; }
-#settings label { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; font-weight: 500; }
-#settings label:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
+.got { color: #8fe39a; } .nope { color: #ff8f7a; }
 select, input[type=text] { font: 500 14px Inter; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, .35); color: var(--txt); }
 input[type=range] { accent-color: var(--gold); } .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
-#help .glass { width: 680px; } #help table { width: 100%; border-collapse: collapse; } #help td { padding: 4px 8px; border-bottom: 1px solid rgba(255, 255, 255, .06); } #help td:first-child { white-space: nowrap; color: var(--gold); font-weight: 600; }
 kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rgba(255, 255, 255, .12); border: 1px solid var(--line); }
-#dead { background: radial-gradient(ellipse, rgba(60, 0, 0, .5), rgba(0, 0, 0, .85)); flex-direction: column; gap: 14px; text-align: center; }
-#dead h1 { font-size: 64px; margin: 0; color: #ff6a55; text-shadow: 0 0 30px #a00; }
-#clickToPlay { background: rgba(0, 0, 0, .35); flex-direction: column; gap: 10px; cursor: pointer; }
-#clickToPlay h2 { font-size: 34px; margin: 0; }
-#menu { display: none; position: fixed; inset: 0; z-index: 10; background: linear-gradient(90deg, rgba(6, 9, 14, .86) 0%, rgba(6, 9, 14, .55) 38%, rgba(6, 9, 14, 0) 65%); }
-#menu .left { width: 600px; padding: 7vh 0 0 6vw; display: flex; flex-direction: column; gap: 12px; }
-#menu .logo { font: 900 68px/1.1 Cinzel; letter-spacing: .08em; white-space: nowrap; background: linear-gradient(180deg, #fff 30%, #9fc4e8); -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 4px 24px rgba(0, 0, 0, .6)); }
-#menu .tag { color: #cfd8e3; margin: -4px 0 18px; font-size: 15px; max-width: 420px; }
-#menu .btns { display: flex; flex-direction: column; gap: 8px; width: 300px; } #menu .btns button { text-align: left; padding: 12px 18px; font-size: 15px; }
-#menu h3 { margin: 18px 0 4px; color: var(--gold); font-size: 14px; letter-spacing: .14em; }
-#menu .slots { display: flex; flex-direction: column; gap: 8px; max-height: 38vh; overflow: auto; padding-right: 6px; }
-.slotc { position: relative; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
-.slotc .sn { font: 700 16px Cinzel; } .slotc .sm { font-size: 12px; color: #c9d2dc; } .slotc .sa { position: absolute; right: 10px; top: 12px; display: flex; gap: 6px; } .slotc .sa button { padding: 5px 10px; }
-#menu .ver { position: absolute; right: 22px; bottom: 16px; color: var(--dim); font-size: 12px; }
-#diffs { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
-.diff { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); cursor: pointer; }
-.diff:has(input:checked) { border-color: var(--gold); background: rgba(255, 210, 122, .1); } .diff small { display: block; color: var(--dim); } .diff input { accent-color: var(--gold); margin-top: 3px; }
-#newWorld label, #join label, #coop label { display: block; margin: 10px 0 4px; font-weight: 600; } #newWorld input[type=text], #join input[type=text], #coop input[type=text] { width: 100%; }
 /* ---------- light HUD: no boxes, small, only what is needed now ---------- */
 #vitals { left: 26px; bottom: 24px; width: 250px; padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 #vitals .bar { margin: 0 0 6px 22px; } #hpt { top: -1px; } #herolvl { left: -12px; top: -10px; width: 34px; height: 34px; font-size: 14px; }
@@ -242,14 +121,13 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 #goals .gi { padding: 0 0 8px; } #goals .gi::before { content: none; } #goals .gi small.how { color: #dbe2ea; }
 #compass { width: 460px; height: 44px; } #compass .cp small { display: block; font: 600 10px Inter; text-align: center; margin-top: -2px; color: #e8edf3; } #compass .cp { line-height: 1.15; text-align: center; } #compass::after { height: 6px; }
 #toasts { left: 26px; bottom: 130px; } .toast { padding: 5px 12px; font-size: 13px; border-color: transparent; }
-#chat { bottom: 250px; }
 #guide { left: 26px; top: 24px; width: 320px; padding: 10px 14px; } #guide::before { content: none; } #guide .gname { display: none; }
 #banner .bt { font-size: 36px; } #biome .bn { font-size: 28px; }
 #buildbar { bottom: 22px; padding: 10px 14px 8px; max-width: min(94vw, 760px); background: rgba(12, 16, 22, .72); }
 #hud.build #hotbar { display: none; }
 #buildbar .btabs { margin-bottom: 8px; gap: 2px; } #buildbar .btabs > * { background: none; font-size: 13px; padding: 3px 10px; } #buildbar .btabs .sel { background: rgba(255, 210, 122, .16); border-color: transparent; }
 .bcard { width: 50px; height: 50px; padding: 3px; border-color: transparent; } .bcard img { width: 44px; height: 44px; margin: 0; } .bcard b { left: 4px; top: 1px; } .bcard.no { opacity: .35; }
-.binfo { justify-content: center; margin-top: 8px; gap: 10px; min-height: 24px; } .binfo .chip { margin: 0; }
+.binfo { justify-content: center; margin-top: 8px; gap: 10px; min-height: 24px; }
 .bkeys { margin-top: 6px; } .bkeys b { margin-right: 5px; }
 #hotbar .a-poison { color: #9cff3a; } #hotbar .a-frost { color: #9fe8ff; } #hotbar .a-fire { color: #ff9a4a; }
 #radial { display: none; position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 24; pointer-events: none; } @media (max-height: 640px) { #radial { zoom: .82; } }
@@ -259,48 +137,18 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 #radial .ritem { width: 68px; height: 68px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, .06); } #radial .ritem img { width: 60px; height: 60px; object-fit: contain; }
 #radial .ritem.no { opacity: .55; } #radial .ritem.sel { opacity: 1; background: rgba(255, 210, 122, .3); box-shadow: 0 0 0 2px var(--gold); transform: translate(-50%, -50%) scale(1.18) !important; z-index: 1; }
 #radial .ritem u { position: absolute; right: 2px; bottom: 0; font-size: 15px; text-decoration: none; }
-#radial .rmid { width: 128px; text-align: center; font-size: 14px; line-height: 1.25; } #radial .rmid span:not(.chip):not(.ico):not(.emo) { display: block; color: var(--dim); font-size: 11px; } #radial .rcost { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 4px; } #radial .rcost .chip { font-size: 11px; padding: 1px 6px 1px 2px; }
+#radial .rmid { width: 128px; text-align: center; font-size: 14px; line-height: 1.25; } #radial .rcost { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 4px; }
 #radial .rcur { left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #000; }
 #hitdir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; opacity: 0; } #hitdir::before { content: ''; position: absolute; left: 50%; top: 0; width: 110px; height: 26px; transform: translateX(-50%); border-radius: 50%; border-top: 7px solid #ff4a38; filter: blur(1px); } #hitdir.on { animation: hitd .7s ease-out; } @keyframes hitd { 0% { opacity: .95 } 100% { opacity: 0 } }
 .float.big { font-size: 26px; }
-.cstat { font-weight: 600; font-size: 14px; } .cstat i { font-style: normal; } .cstat .got { color: #8fe39a; } .cstat .nope { color: #ff9a8a; }
-.cleft { color: var(--gold); font-weight: 600; }
-/* bag on the left, one thing at a time on the right */
-#inv .inner { width: min(980px, 94vw); height: min(680px, 86vh); padding: 14px; gap: 12px; } #inv .col { border: 0; background: none; } #inv .col.bag { flex: 0 0 320px; } #inv .col.wide { flex: 1; background: rgba(0, 0, 0, .18); }
-#inv .slots { grid-template-columns: repeat(5, 1fr); margin-bottom: 14px; } #inv .slotb { height: 54px; } #inv .slotb small { display: none; }
-#inv .grid { grid-template-columns: repeat(5, 1fr) !important; gap: 6px; margin-bottom: 10px; } #inv .cell { height: 54px; padding: 0; place-items: center; border-color: transparent; background: rgba(255, 255, 255, .06); } #inv .cell b { top: auto; bottom: 2px; right: 5px; } #inv .cell .ico, #inv .cell .emo { margin: 0 0 6px; }
-#inv .iinfo { margin: 4px 0 8px; border: 0; }
-.itabs { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 10px; } .itabs button { font-size: 14px; padding: 8px 14px; background: none; border-color: transparent; } .itabs button.on { background: rgba(255, 210, 122, .18); border-color: transparent; color: var(--gold); } .itabs .close2 { margin-left: auto; }
-.rtabs button { background: none; border-color: transparent; color: var(--dim); } .rtabs button.on { color: var(--gold); border-color: transparent; }
-.recipes .rec { padding: 6px 10px; border-color: transparent; gap: 10px; } .rec .rb { flex: 1; } .rec .chips { margin: 0; flex-wrap: nowrap; } .rec .chip { padding: 2px 6px 2px 3px; } .rec:not(.can) { opacity: .62; } .rec button { padding: 6px 12px; font-size: 13px; } .rec.can { background: rgba(143, 227, 154, .08); }
-.gitem { border-color: transparent; } #inv .gitem { align-items: center; padding: 6px 10px; } .gitem .tier { margin: 0; }
-#inv .gearg .cell { background: rgba(255, 210, 122, .06); } #inv .gearg .cell.on { border-color: var(--gold); background: rgba(255, 210, 122, .18); } #inv .cell > span:not(.ico):not(.emo) { font-size: 26px; }
-#inv .col.wide { position: relative; padding-top: 8px; } #inv .close2 { position: absolute; right: 12px; top: 8px; z-index: 2; padding: 5px 10px; background: none; border-color: transparent; }
-#inv .recipes h3 { border: 0; margin: 8px 0 2px; font: 600 14px Inter; letter-spacing: 0; }
 .bcard.more { display: grid; place-items: center; font-weight: 600; color: var(--gold); } .bcard.more b { color: var(--gold); }
-@media (max-width: 820px) { #inv .col.bag { flex: none; } .rec .chips { flex-wrap: wrap; } }
-/* inventory: gear with its numbers and the bag on the left, crafting by category on the right */
-#inv .inner { width: min(1340px, 97vw); height: min(780px, 89vh); gap: 14px; background: rgba(15, 19, 27, .94); } #inv .col.gearc { flex: 0 0 290px; padding: 6px 8px 10px; } #inv .col.bag { flex: 0 0 310px; padding: 6px 8px 10px; } #inv .col.wide { padding: 6px 12px 10px; }
-#inv h3 { border: 0; margin: 6px 0 4px; padding: 0; font: 700 18px Inter; letter-spacing: 0; color: #fff; } #inv h3 small { font: 500 12px Inter; color: var(--dim); margin-left: 6px; }
-#inv h4 { margin: 14px 0 6px; font: 600 13px Inter; color: var(--gold); }
-.gt { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 8px; margin-bottom: 4px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid transparent; cursor: pointer; } .gt:hover { background: rgba(255, 255, 255, .1); } .gt.on { border-color: var(--gold); background: rgba(255, 210, 122, .12); }
-.gti { font-size: 24px; width: 34px; text-align: center; } .gt > div:nth-child(2) { flex: 1; min-width: 0; line-height: 1.25; } .gt small { display: block; color: var(--dim); font-size: 12px; } .gtv { text-align: right; line-height: 1.1; } .gtv b { font-size: 19px; color: #fff; } .gtv small { font-size: 11px; }
-#inv .grid { margin-bottom: 4px; grid-template-columns: repeat(4, 1fr) !important; } #inv .cell { height: 74px; padding: 5px 2px 0; place-items: start center; } #inv .cell .ico, #inv .cell .emo { margin: 2px 0 0; } #inv .cell b { top: 3px; bottom: auto; right: 6px; font-size: 13px; }
-#inv .cell em { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; left: 3px; right: 3px; top: 42px; bottom: auto; font-size: 11px; line-height: 1.2; color: #cfd6e2; }
-.rhead { display: flex; align-items: center; justify-content: space-between; } #inv .close2 { position: static; }
-.rcats { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 10px; border-bottom: 1px solid var(--line); } .rcats button { padding: 7px 12px; font-size: 13px; border-color: transparent; background: rgba(255, 255, 255, .06); } .rcats button.on { background: var(--gold); color: #1a1206; } .rcats i { font-style: normal; margin-left: 4px; color: #8fe39a; } .rcats .on i { color: inherit; }
-#inv .recipes .rec { padding: 8px 10px; background: rgba(255, 255, 255, .04); opacity: 1; border: 0; } #inv .rec.can { background: rgba(143, 227, 154, .1); } #inv .rec:not(.can) .ri, #inv .rec:not(.can) .rb { opacity: .6; } .rec .ri { width: 34px; text-align: center; }
-.rec .rb { min-width: 0; } .rec .rb > b { display: block; font-size: 14px; } .rs { font-size: 13px; color: #cfd6e2; } .rs b { color: #fff; font-size: 14px; } .rs i { font-style: normal; font-weight: 700; } .rs.dim { color: var(--dim); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.rec .chips { justify-content: flex-end; max-width: 230px; flex-wrap: wrap !important; } .rec button { min-width: 104px; } .rneed { min-width: 104px; text-align: center; font-size: 12px; line-height: 1.3; color: #ff9d8a; }
 .scrap { min-width: 0 !important; padding: 3px 6px !important; font-size: 12px !important; line-height: 1.2; opacity: .6; border-color: transparent; background: rgba(255, 255, 255, .06); } .scrap:hover { opacity: 1; } .scrap.sure { opacity: 1; background: #a8402e; color: #fff; }
-.cell .scrap { position: absolute; left: 3px; bottom: 3px; } .gt { position: relative; } .gt .scrap { position: absolute; left: 3px; bottom: 3px; padding: 1px 3px !important; font-size: 11px !important; } .gt .scrap.sure, .cell .scrap.sure { padding: 5px 8px !important; }
-#invtip { display: none; position: fixed; z-index: 60; width: 270px; padding: 12px 14px; border-radius: 12px; background: #11161f; border: 1px solid rgba(255, 210, 122, .35); box-shadow: 0 12px 40px rgba(0, 0, 0, .6); font-size: 13px; line-height: 1.5; pointer-events: none; } #invtip .tr { display: flex; justify-content: space-between; gap: 12px; } #invtip .tr span { color: var(--dim); }
-@media (max-width: 1240px) { #inv .col.gearc { flex-basis: 240px; } #inv .col.bag { flex-basis: 236px; } #inv .grid { grid-template-columns: repeat(3, 1fr) !important; } .rec .chips { max-width: 130px; } .rec button, .rneed { min-width: 92px; } }
 .paneled #toasts { left: 50%; bottom: 8px; transform: translateX(-50%); } .paneled .toast:not(:first-child) { display: none; } .paneled #guide { opacity: 0; } /* one line under the window instead of a pile over it */
 </style>
+<link href="./src/skin.css" rel="stylesheet">
 </head>
 <body>
-<div id="loading"><div class="logo">FROSTHOLM</div><div class="lt dim">Завантаження…</div><div class="lbar"><i></i></div><div id="joinWait" style="display:none;gap:10px"><button id="joinSolo">Грати поки самому</button><button id="joinMenu">У меню</button></div></div>
+<div id="loading"><div class="logo carved">FROSTHOLM</div><div class="lt dim">Завантаження…</div><div class="lbar"><i></i></div><div id="joinWait" style="display:none;gap:10px"><button id="joinSolo" class="ibtn">Грати поки самому</button><button id="joinMenu" class="ibtn">У меню</button></div></div>
 <div id="fps"></div>
 <div id="toasts"></div>
 <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="200" placeholder="Повідомлення… (Enter — надіслати, Esc — закрити)" autocomplete="off"></div>
@@ -310,19 +158,19 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
   <div id="labels"></div>
   <div id="cross"></div>
   <div id="hitdir"></div>
-  <div id="lockHint">🖱 Клацни по грі, щоб керувати камерою мишею (або тягни з затиснутою кнопкою)</div>
+  <div id="lockHint">Клацни по грі, щоб керувати камерою мишею</div>
   <div id="compass"></div>
   <div id="bossbar"><div class="bbn"></div><div class="bbb"><div class="bbf"></div></div></div>
   <div id="biome"></div>
   <div id="banner"></div>
-  <div id="saga" class="glass"></div>
-  <div id="guide" class="glass"><div class="gname">Дух-провідник</div><div class="gtext"></div></div>
-  <div id="mapbox" class="glass"><canvas id="minimap" width="360" height="360"></canvas><div id="clock"></div></div>
-  <div id="goals" class="glass"></div>
+  <div id="saga"></div>
+  <div id="guide"><div class="gname">Дух-провідник</div><div class="gtext"></div></div>
+  <div id="mapbox"><canvas id="minimap" width="360" height="360"></canvas><div id="clock"></div></div>
+  <div id="goals"></div>
   <div id="prompt"></div>
-  <div id="buildbar" class="glass"></div>
-  <div id="party" class="glass" style="display:none"></div>
-  <div id="vitals" class="glass">
+  <div id="buildbar"></div>
+  <div id="party" style="display:none"></div>
+  <div id="vitals">
     <div id="herolvl" title="Рівень героя (K)"></div>
     <div class="bar"><i id="hpf"></i><span id="hpt"></span></div>
     <div class="bar" style="height:8px"><i id="stf"></i></div>
@@ -332,93 +180,98 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 </div>
 <div id="fade"></div>
 
-<div id="inv" class="panel"><div class="inner glass"></div><div id="invtip"></div></div>
-<div id="chest" class="panel"><div class="inner glass"></div></div>
-<div id="char" class="panel"><div class="inner glass"></div></div>
+<div id="inv" class="panel win"><div class="stage"></div></div>
+<div id="chest" class="panel win"><div class="stage"></div></div>
+<div id="char" class="panel win"><div class="stage"></div></div>
+<div id="tip"></div>
 <div id="radial"></div>
-<div id="trade" class="panel"><div class="inner glass"></div></div>
-<div id="portals" class="panel"><div class="inner glass"></div></div>
-<div id="bigmap" class="panel"><canvas></canvas><div class="mzbar glass"><button data-mz="in" title="Наблизити">＋</button><span id="mzoom">1×</span><button data-mz="out" title="Віддалити">－</button><button data-mz="me" title="До мене">⌖</button><button data-mz="all" title="Весь світ">🌍</button><button data-mz="leg" title="Легенда">ℹ️</button></div><div class="mleg glass"><b>Легенда</b><div>🏠 дім · 🛏️ ліжко · 📦 скриня · 🔥 вогнище</div><div>◆ вівтар боса · ✦ руїни · ⛬ курган · ✔ зачищено</div><div>⚰️ твої речі · 📍 твоя мітка</div><div><i style="background:#e8935a"></i> мідь <i style="background:#9a6a4a"></i> залізо <i style="background:#eef2f7"></i> срібло <i style="background:#b07ae0"></i> обсидіан <i style="background:#9fe8ff"></i> кристали</div><div class="dim">Колесо миші або два пальці на трекпаді — наблизити/віддалити. Тягни карту, щоб рухати. Унизу вибери значок і клацни по карті. Клік по своїй мітці — назвати, викреслити або прибрати (правий клік прибирає одразу). Мітки спільні з друзями. Кнопка ⌖ — до тебе. На міні-карті: клавіші − та = змінюють масштаб.</div></div><div id="pinbar" class="glass"></div><div id="pinedit" class="glass"></div></div>
-<div id="pause" class="panel"><div class="glass">
-  <h2>Пауза</h2>
-  <button class="primary" data-a="resume">Продовжити</button>
-  <button data-a="save">💾 Зберегти гру (F5)</button>
-  <button data-a="full">⛶ На весь екран (клавіша P)</button>
-  <button data-a="coop">🤝 Запросити друга</button>
-  <button data-a="settings">⚙️ Налаштування</button>
-  <button data-a="help">❔ Керування й поради</button>
-  <button data-a="menu">Вийти в меню (зі збереженням)</button>
+<div id="trade" class="panel win"><div class="stage"></div></div>
+<div id="portals" class="panel win"><div class="stage"></div></div>
+<div id="bigmap" class="panel win"><div class="stage"><div class="navAt"></div><div class="mside"><h3>Мітки</h3><div id="pinbar"></div><p>Обери мітку й клацни по карті. Клац по своїй мітці відкриває її, правий клац прибирає. Мітки бачать і друзі.</p></div><div class="sheet"><canvas></canvas></div><div class="mzbar"><button data-mz="in" data-tt="Наблизити">+</button><span id="mzoom">1×</span><button data-mz="out" data-tt="Віддалити">−</button><button data-mz="me">До мене</button><button data-mz="all">Увесь світ</button></div><div class="mleg"></div></div><div id="pinedit"></div></div>
+<div id="pause" class="panel win"><div class="brd modal" style="width:500px"><h1>Пауза</h1><div class="plain">
+  <button data-a="resume">Продовжити</button>
+  <button data-a="save">Зберегти гру<kbd>F5</kbd></button>
+  <button data-a="coop">Запросити друга</button>
+  <button data-a="settings">Налаштування</button>
+  <button data-a="help">Керування й поради</button>
+  <button data-a="full">На весь екран<kbd>P</kbd></button>
+  <button data-a="menu" class="sm">Зберегти й вийти в меню</button>
+</div></div></div>
+<div id="settings" class="panel win"><div class="stage"></div></div>
+<div id="help" class="panel win"><div class="brd modal helpb"><button class="closex close"><kbd>Esc</kbd>закрити</button><h1>Керування</h1>
+  <div class="hcols"><div>
+    <h3>Рух і бій</h3>
+    <div class="hk"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>іти</div>
+    <div class="hk"><span><kbd>Shift</kbd></span>бігти</div>
+    <div class="hk"><span><kbd>Пробіл</kbd></span>стрибнути</div>
+    <div class="hk"><span><kbd>Клац</kbd></span>удар або постріл. По дереву чи каменю досить одного</div>
+    <div class="hk"><span><kbd>R</kbd></span>важкий удар</div>
+    <div class="hk"><span><kbd>V</kbd></span>тримати, щоб закритися щитом (або два пальці)</div>
+    <div class="hk"><span>двічі <kbd>W</kbd></span>перекид, коли поруч ворог. Так само A, S, D або V і Пробіл</div>
+    <div class="hk"><span><kbd>1</kbd> – <kbd>9</kbd></span>зброя. Ще раз на луку міняє стріли</div>
+    <div class="hk"><span><kbd>C</kbd><kbd>X</kbd></span>цілюще зілля, бомба</div>
+    <div class="hk"><span><kbd>G</kbd><kbd>L</kbd></span>руна боса, ліхтар</div>
+  </div><div>
+    <h3>Світ і вікна</h3>
+    <div class="hk"><span><kbd>E</kbd></span>дія</div>
+    <div class="hk"><span><kbd>F</kbd></span>поїсти</div>
+    <div class="hk"><span><kbd>Tab</kbd></span>спорядження й ремесло</div>
+    <div class="hk"><span><kbd>K</kbd><kbd>M</kbd></span>герой, карта</div>
+    <div class="hk"><span><kbd>Z</kbd><kbd>N</kbd></span>скласти речі в скрині, далі в сазі</div>
+    <div class="hk"><span><kbd>Y</kbd></span>показати друзям місце чи ворога під прицілом</div>
+    <div class="hk"><span><kbd>P</kbd><kbd>F5</kbd></span>на весь екран, зберегти</div>
+    <h3 style="margin-top:20px">Будівництво</h3>
+    <div class="hk"><span><kbd>Q</kbd></span>тримай, наведи на деталь або готову хату, відпусти</div>
+    <div class="hk"><span><kbd>B</kbd></span>увійти з останньою деталлю або вийти</div>
+    <div class="hk"><span><kbd>0</kbd><kbd>R</kbd></span>вирівняти землю, повернути деталь</div>
+    <div class="hk"><span><kbd>Z</kbd><kbd>X</kbd></span>скасувати, прибрати. Shift і X зносить усе</div>
+    <div class="hk"><span><kbd>C</kbd><kbd>T</kbd></span>взяти таку саму деталь, полагодити. Shift і T лагодить усе</div>
+  </div></div>
+  <div class="cutl"></div><h3>З чого почати</h3>
+  <p>Збери гілки й камінці, зроби верстак і сокиру, тоді хату з дахом, вогнищем і ліжком. Їж три різні страви, щоб мати більше здоров’я, і відпочивай біля вогню під дахом. Вівтарі босів видно на компасі: кожен бос відкриває інструмент для наступного краю. Краї йдуть кільцями від центру: Пагорби, Бір, Топи, Вершини, Згарища.</p>
 </div></div>
-<div id="settings" class="panel"><div class="inner glass"></div></div>
-<div id="help" class="panel"><div class="glass"><button class="close">✕</button>
-  <h2>Керування</h2>
-  <table>
-    <tr><td>WASD, Shift, Пробіл</td><td>рух, біг, стрибок</td></tr>
-    <tr><td>ЛКМ</td><td>удар, постріл, поставити деталь. По дереву чи каменю досить одного кліку</td></tr>
-    <tr><td>R</td><td>важкий удар</td></tr>
-    <tr><td>V (або два пальці)</td><td>тримати — блок, лише зі щитом у руці: гасить шкоду за витривалість</td></tr>
-    <tr><td>двічі W, A, S або D</td><td>ухилитися перекидом, коли поруч ворог (або V + Пробіл)</td></tr>
-    <tr><td>E / F / C / X</td><td>дія / поїсти / випити цілюще зілля / кинути бомбу</td></tr>
-    <tr><td>1–9</td><td>зброя; ще раз на луку — інші стріли</td></tr>
-    <tr><td>Tab</td><td>сумка, ремесло, спорядження</td></tr>
-    <tr><td>Q</td><td>будувати: тримай, наведи на деталь або готову хату, відпусти</td></tr>
-    <tr><td>B</td><td>увійти в будівництво з останньою деталлю або вийти</td></tr>
-    <tr><td>у будівництві</td><td>1–9 деталь, 0 вирівняти землю, R поворот, Z скасувати, X прибрати, C взяти таку саму деталь, Shift+X знести все, T і Shift+T ремонт</td></tr>
-    <tr><td>M / K</td><td>карта / герой, навички й виклики дня</td></tr>
-    <tr><td>G / L</td><td>руна боса / ліхтар</td></tr>
-    <tr><td>Z / N</td><td>скласти речі в скрині / далі в сазі</td></tr>
-    <tr><td>Y (або середня кнопка)</td><td>показати друзям місце чи ворога під прицілом 📣</td></tr>
-    <tr><td>P / F5 / Esc</td><td>на весь екран / зберегти / пауза</td></tr>
-  </table>
-  <h3 style="color:var(--gold)">Як грати</h3>
-  <div class="hint">Збирай ресурси → верстак → сокира → хата з дахом, вогнищем і ліжком. Їж три різні страви, щоб мати більше здоров'я. Відпочинок біля вогню під дахом дає бонус. Шукай вівтарі босів (◆ на компасі): кожен бос відкриває новий інструмент для наступного біому. Біоми йдуть кільцями від центру: Пагорби → Бір → Топи → Вершини → Згарища.</div>
-</div></div>
-<div id="dead" class="panel"><h1>Ти загинув</h1><div class="dm"></div><button class="primary">Відродитися</button></div>
-<div id="clickToPlay" class="panel"><h2>Клацни, щоб грати</h2><div class="dim">H — керування · Esc — пауза</div></div>
+<div id="dead" class="panel win"><h1 class="carved">Ти загинув</h1><div class="dm"></div><button class="ibtn warm big">Прокинутися</button></div>
+<div id="clickToPlay" class="panel"><h2>Клацни, щоб грати</h2><div class="ctp"><span><kbd>H</kbd>керування</span><span><kbd>Esc</kbd>пауза</span></div></div>
 
-<div id="menu">
-  <div class="left">
-    <div class="logo">FROSTHOLM</div>
-    <div class="tag">Виживання у суворих північних землях. П'ять біомів, п'ять босів.</div>
-    <div class="btns">
-      <button class="primary" id="btnContinue">▶ Продовжити</button>
-      <button id="btnNew">✦ Новий світ</button>
-      <button id="btnJoin">🤝 Приєднатися до друга</button>
-      <button id="btnImport">⤒ Імпортувати збереження</button>
-      <button id="btnFull">⛶ На весь екран</button>
-      <button id="btnSettings">⚙ Налаштування</button>
-      <button id="btnHelp">❔ Керування</button>
-    </div>
-    <input type="file" id="importFile" accept=".json" hidden>
-    <h3>ЗБЕРЕЖЕНІ СВІТИ</h3>
-    <div class="slots"></div>
+<div id="menu"><div class="mfit">
+  <div class="logo carved">FROSTHOLM</div>
+  <div class="plain">
+    <button id="btnContinue">Продовжити</button>
+    <button id="btnNew">Новий світ</button>
+    <button id="btnJoin">Увійти до друга</button>
+    <button id="btnSettings">Налаштування</button>
+    <button id="btnHelp">Керування</button>
+    <button id="btnFull">На весь екран</button>
+    <button id="btnImport" class="sm">Відновити збереження з файлу</button>
   </div>
-  <div class="ver">Frostholm 0.2 · Three.js</div>
-</div>
-<div id="join" class="panel"><div class="glass"><button class="close">✕</button>
-  <h2>🤝 Приєднатися до друга</h2>
-  <div class="dim">Друг запускає свій світ, натискає Esc → «Запросити друга» і каже тобі код. Код потрібен лише раз: далі заходитимеш однією кнопкою.</div>
-  <label>Твоє ім'я</label><input type="text" id="joinName" maxlength="20" placeholder="Вікінг">
-  <label>Код світу</label><input type="text" id="joinCode" maxlength="4" placeholder="K7P2" style="text-transform:uppercase;font-size:22px;letter-spacing:6px;text-align:center">
-  <div class="row"><button class="primary" id="btnJoinGo">Приєднатися</button></div>
+  <input type="file" id="importFile" accept=".json" hidden>
+  <div class="worlds"><h2>Твої світи</h2><div class="slots"></div></div>
+  <div class="ver">Frostholm 0.2</div>
 </div></div>
-<div id="coop" class="panel"><div class="glass"><button class="close">✕</button>
-  <h2>🤝 Грати з другом</h2>
-  <label>Твоє ім'я в грі</label><input type="text" id="nPlayer" maxlength="20" placeholder="Вікінг">
+<div id="join" class="panel win"><div class="brd modal" style="width:620px"><button class="closex close"><kbd>Esc</kbd>закрити</button>
+  <h1>Увійти до друга</h1>
+  <p>Друг відкриває свій світ, натискає Esc, тоді «Запросити друга», і каже тобі код. Код потрібен лише раз: далі заходитимеш однією кнопкою.</p>
+  <label class="fld">Твоє ім’я<input type="text" id="joinName" maxlength="20" placeholder="Вікінг"></label>
+  <label class="fld">Код світу<input type="text" id="joinCode" maxlength="4" placeholder="K7P2"></label>
+  <div class="acts"><button class="ibtn warm big" id="btnJoinGo">Увійти</button></div>
+</div></div>
+<div id="coop" class="panel win"><div class="brd modal" style="width:660px"><button class="closex close"><kbd>Esc</kbd>закрити</button>
+  <h1>Грати з другом</h1>
+  <label class="fld">Твоє ім’я в грі<input type="text" id="nPlayer" maxlength="20" placeholder="Вікінг"></label>
   <div id="coopInfo"></div>
 </div></div>
-<div id="coopLost" class="panel" style="z-index:40"><div class="glass" style="width:440px;text-align:center">
-  <h2>🔌 Зв’язок із другом втрачено</h2>
-  <div class="dim">Перепідключаюсь сам, нічого не натискай. Якщо друг перезавантажує гру, це може тривати до хвилини.</div>
-  <div class="row" style="justify-content:center"><button id="coopSolo">Грати далі самому</button></div>
+<div id="coopLost" class="panel win" style="z-index:40"><div class="brd modal" style="width:600px">
+  <h1>Зв’язок із другом втрачено</h1>
+  <p>Гра сама під’єднується знову, нічого не натискай. Якщо друг перезавантажує гру, це може тривати до хвилини.</p>
+  <div class="acts"><button class="ibtn" id="coopSolo">Грати далі самому</button></div>
 </div></div>
-<div id="newWorld" class="panel"><div class="glass"><button class="close">✕</button>
-  <h2>Новий світ</h2>
-  <label>Назва</label><input type="text" id="nName" value="Мій світ" maxlength="32">
-  <label>Сід світу</label><div style="display:flex;gap:8px"><input type="text" id="nSeed" style="flex:1"><button id="btnRandSeed">🎲</button></div>
-  <label>Складність</label><div id="diffs"></div>
-  <label>Тривалість дня</label><div id="dayLens" style="display:flex;gap:6px"></div>
-  <div class="row"><button class="primary" id="btnCreate">Створити світ</button></div>
+<div id="newWorld" class="panel win"><div class="brd modal" style="width:860px"><button class="closex close"><kbd>Esc</kbd>закрити</button>
+  <h1>Новий світ</h1>
+  <div class="two2"><label class="fld">Назва<input type="text" id="nName" value="Мій світ" maxlength="32"></label>
+  <label class="fld">Зерно світу<input type="text" id="nSeed"><button id="btnRandSeed" type="button">інше</button></label></div>
+  <h3>Складність</h3><div id="diffs"></div>
+  <h3>Тривалість дня</h3><div id="dayLens"></div>
+  <div class="acts"><button class="ibtn warm big" id="btnCreate">Створити світ</button></div>
 </div></div>
 
 <script type="module" src="src/main.js"></script>

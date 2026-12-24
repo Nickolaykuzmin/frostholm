@@ -1,40 +1,39 @@
-// Hand-drawn SVG icons for materials (emoji were too vague for copper, iron, leather…).
-import { ITEMS } from './config.js';
+// Pictures for the interface. Items and gear are small 3D renders (studio.js), signs are one-colour drawings: no emoji on screen.
+import { ITEMS, EQUIP } from './config.js';
+import { has, iconBlob } from './studio.js';
 
-const svg = (body, vb = '0 0 48 48') => `<svg viewBox="${vb}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
-const ingot = (top, front, side, shine) => svg(`
-  <polygon points="10,30 38,30 44,40 4,40" fill="${front}"/>
-  <polygon points="14,20 34,20 38,30 10,30" fill="${top}"/>
-  <polygon points="34,20 38,30 44,40 40,28" fill="${side}" opacity=".7"/>
-  <polygon points="16,22 24,22 22,27 14,27" fill="${shine}" opacity=".8"/>
-  <polygon points="10,30 38,30 44,40 4,40" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>
-  <polygon points="14,20 34,20 38,30 10,30" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="1"/>`, '2 12 44 32');
-const ore = (vein, shine) => svg(`<polygon points="7,33 11,18 23,9 36,13 43,27 35,39 16,41" fill="#6f6860"/><polygon points="11,18 23,9 30,15 20,22" fill="#948c82"/><polygon points="14,29 21,24 26,29 21,35" fill="${vein}"/><polygon points="28,17 35,18 36,25 30,26" fill="${vein}"/><polygon points="28,32 34,30 35,35 30,37" fill="${vein}"/><polygon points="16,28 21,25 22,28" fill="${shine}"/><polygon points="29,18 33,19 31,22" fill="${shine}"/><polygon points="7,33 11,18 23,9 36,13 43,27 35,39 16,41" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1.4"/>`);
-const crown = (c, gem) => svg(`<polygon points="6,36 9,14 18,24 24,10 30,24 39,14 42,36" fill="${c}" stroke="rgba(0,0,0,.4)" stroke-width="1.4"/><rect x="6" y="34" width="36" height="6" rx="2" fill="${c}" stroke="rgba(0,0,0,.4)"/><circle cx="24" cy="29" r="4" fill="${gem}"/>`);
-const ICONS = {
-  wood: svg(`<g transform="rotate(-20 24 24)"><rect x="6" y="17" width="32" height="14" rx="3" fill="#8a5a32"/><rect x="6" y="17" width="32" height="4" fill="#a8743f"/><ellipse cx="38" cy="24" rx="5" ry="7" fill="#d8b07a" stroke="#6a4424" stroke-width="1.2"/><ellipse cx="38" cy="24" rx="2.5" ry="3.5" fill="none" stroke="#9a6a3a"/></g>`),
-  stone: svg(`<polygon points="8,34 12,18 24,10 36,14 42,28 34,38 16,40" fill="#8d8c86"/><polygon points="12,18 24,10 30,16 20,22" fill="#b1b0aa"/><polygon points="8,34 12,18 20,22 18,36" fill="#6e6d68"/><polygon points="8,34 12,18 24,10 36,14 42,28 34,38 16,40" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1.2"/>`),
-  copper: ingot('#e8935a', '#c2652e', '#8e4520', '#ffd0a8'),
-  iron: ingot('#a7adb4', '#7c838b', '#5a6068', '#e6eaee'),
-  silver: ingot('#eef2f7', '#c9d0d8', '#9aa3ad', '#ffffff'),
-  copper_ore: ore('#e8935a', '#ffd0a8'), iron_ore: ore('#a5522e', '#d98a5c'), silver_ore: ore('#e6ecf3', '#ffffff'),
-  obsidian: svg(`<polygon points="24,4 36,20 30,44 16,42 12,18" fill="#3a1f4a"/><polygon points="24,4 30,20 24,44 16,42 12,18" fill="#5b2f78"/><polygon points="24,4 28,16 22,22 16,16" fill="#b07ae0" opacity=".8"/><polygon points="24,4 36,20 30,44 16,42 12,18" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="1.2"/>`),
-  crystal: svg(`<polygon points="24,4 30,16 28,42 20,42 18,16" fill="#9fe8ff"/><polygon points="24,4 30,16 24,42 20,42" fill="#d8f6ff"/><polygon points="12,18 17,26 16,42 10,42 8,26" fill="#7fd0f0"/><polygon points="36,16 40,26 38,42 32,42 32,24" fill="#7fd0f0"/>`),
-  leather: svg(`<path d="M14 8 Q24 12 34 8 Q38 14 42 14 Q38 24 40 34 Q34 36 32 42 Q24 38 16 42 Q14 36 8 34 Q10 24 6 14 Q10 14 14 8Z" fill="#8a5a36" stroke="#5a3a22" stroke-width="1.5"/><path d="M16 16 Q24 20 32 16 M14 26 Q24 30 34 26" stroke="#a87448" stroke-width="2" fill="none"/>`),
-  tusk: svg(`<path d="M10 40 Q12 18 34 8 Q40 6 40 10 Q26 18 20 40 Z" fill="#f2ead6" stroke="#b8ab8a" stroke-width="1.5"/><path d="M14 36 Q18 22 32 12" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/>`),
-  bone: svg(`<g transform="rotate(-35 24 24)"><rect x="12" y="21" width="24" height="6" fill="#ece4cf"/><circle cx="11" cy="19" r="5" fill="#ece4cf"/><circle cx="11" cy="29" r="5" fill="#ece4cf"/><circle cx="37" cy="19" r="5" fill="#ece4cf"/><circle cx="37" cy="29" r="5" fill="#ece4cf"/></g>`),
-  gland: svg(`<ellipse cx="24" cy="27" rx="14" ry="13" fill="#7a2a3a"/><ellipse cx="20" cy="22" rx="5" ry="4" fill="#c25a6a" opacity=".7"/><path d="M24 4 L24 14 M10 10 L18 18 M38 10 L30 18" stroke="#ddd" stroke-width="1.5"/><circle cx="28" cy="30" r="2" fill="#ffd0d8"/>`),
-  slime: svg(`<path d="M24 6 Q36 22 36 30 A12 12 0 0 1 12 30 Q12 22 24 6Z" fill="#7cc23a" stroke="#4a8a1a" stroke-width="1.5"/><ellipse cx="19" cy="28" rx="3" ry="5" fill="#d8ff9a" opacity=".7"/>`),
-  iceheart: svg(`<path d="M24 42 L8 24 A8 8 0 0 1 24 14 A8 8 0 0 1 40 24 Z" fill="#7fd6ff" stroke="#3a8ab8" stroke-width="1.5"/><polygon points="24,14 24,42 8,24" fill="#bfeeff" opacity=".6"/>`),
-  totem: svg(`<rect x="15" y="6" width="18" height="36" rx="3" fill="#8a5a32" stroke="#5a3a22" stroke-width="1.5"/><circle cx="20" cy="16" r="2.5" fill="#ff6a2a"/><circle cx="28" cy="16" r="2.5" fill="#ff6a2a"/><rect x="19" y="24" width="10" height="3" fill="#3a2414"/><path d="M15 34 H33" stroke="#e8c088" stroke-width="2"/>`),
-  t1: svg(`<path d="M10 40 Q12 18 34 8 Q40 6 40 10 Q26 18 20 40 Z" fill="#f2ead6"/><polygon points="30,14 22,26 28,26 20,40 34,22 27,22" fill="#7fd8ff" stroke="#2a7aa8"/>`),
-  t2: crown('#d8d0c8', '#c22a2a'),
-  t3: svg(`<ellipse cx="24" cy="24" rx="18" ry="12" fill="#f0e8a8" stroke="#8a7a2a" stroke-width="1.5"/><circle cx="24" cy="24" r="8" fill="#9cff3a"/><ellipse cx="24" cy="24" rx="2.5" ry="7" fill="#1a2a0a"/>`),
-  t4: crown('#bfe8ff', '#3a8ad8'),
-  t5: crown('#ff8a3a', '#ffe066'),
-};
-// html for an item icon: SVG when we have one, else the emoji
+const queue = [], asked = new Set(); let timer = null;
+// a picture is ordered the first time it is needed; the page shows it as soon as its variable is set
+function want(id) { if (asked.has(id)) return; asked.add(id); queue.push(id); timer ||= setTimeout(next, 0); }
+function draw(id) { try { document.documentElement.style.setProperty('--i-' + id, `url(${iconBlob(id)})`); } catch (e) { console.warn('icon', id, e); } }
+function next() { timer = null; const id = queue.shift(); if (!id) return; draw(id); if (queue.length) timer = setTimeout(next, 25); }
+export async function drawIcons(ids, ms = 2500) { const t = performance.now(); for (const id of ids) { if (asked.has(id) || !has(id)) continue; if (performance.now() - t > ms) { want(id); continue; } asked.add(id); draw(id); if (performance.now() - t > 30) await new Promise(r => setTimeout(r)); } }
+// html for an item or a piece of gear
 export function icon(id, size = 26) {
-  const s = ICONS[id];
-  return s ? `<span class="ico" style="width:${size}px;height:${size}px">${s}</span>` : `<span class="emo" style="font-size:${size * .85}px">${ITEMS[id]?.i ?? '?'}</span>`;
+  if (has(id)) { want(id); return `<span class="ico" style="width:${size}px;height:${size}px;background-image:var(--i-${id})"></span>`; }
+  return `<span class="emo" style="font-size:${size * .85}px">${(ITEMS[id] || EQUIP[id])?.i ?? '?'}</span>`;
 }
+
+// ---------- signs ----------
+export const GLYPH = {
+  heart: 'M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z', shield: 'M12 2l9 3v7c0 5-4 8-9 10-5-2-9-5-9-10V5zM12 5v14c3-1.5 6-3.5 6-7V7z', sword: 'M21 2l-1 5-9.5 9.5-3-3L17 4zM5.5 13l5.5 5.5-1.5 1.5-2-2-3.5 4-2-2 4-3.5-2-2z', axe: 'M5 22l-2-2L14 9l2 2zM12 5c3-3 6-3 9-3 0 5 0 8-4 11-1-3-3-5-5-8z',
+  pick: 'M4 22l-2-2L13 9l2 2zM8 4c6-3 13 1 14 12-3-5-7-8-14-12z', bolt: 'M14 1L4 14h6l-2 9L20 9h-7z', boot: 'M7 2h7v9l6 4c2 1 2 3 2 5H6zM5 21h17v2H5z', wave: 'M1 9c3-4 5-4 8 0s5 4 8 0 4-3 6-1v3c-2-2-3-1-5 1-4 4-7 3-10-1-2-3-4-2-7 1zM1 17c3-4 5-4 8 0s5 4 8 0 4-3 6-1v3c-2-2-3-1-5 1-4 4-7 3-10-1-2-3-4-2-7 1z',
+  jump: 'M12 2l8 9h-5v6H9v-6H4zM5 20h14v2H5z', hammer: 'M3 3h13l4 5h-6v3h-3v11H7V11H3z', home: 'M12 2L1 12h3v10h6v-7h4v7h6V12h3z', skull: 'M12 2c6 0 9 4 9 9 0 3-1 5-4 6v5h-3v-3h-1v3h-2v-3h-1v3H7v-5c-3-1-4-3-4-6 0-5 3-9 9-9zM8 9a2.3 2.3 0 1 0 .1 0zM16 9a2.3 2.3 0 1 0 .1 0z', chest: 'M4 4h16l2 6h-8V8h-4v2H2zM2 12h8v3h4v-3h8v9H2z',
+  leaf: 'M21 3C9 3 3 8 4 17l-2 4 2 1 2-4c9 1 15-4 15-15zM7 15c2-4 5-6 9-8-3 3-6 5-9 8z', warn: 'M12 2l11 20H1zM11 9v6h2V9zM11 17v2h2v-2z', sun: 'M12 7a5 5 0 1 0 .1 0zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4 5l1.5-1.500L8 6 6.5 7.500zM16 18l1.5-1.500L20 19l-1.5 1.500zM4 19l2.5-2.500L8 18l-2.5 2.500zM16 6l2.5-2.500L20 5l-2.5 2.500z',
+  flame: 'M13 1c1 5 7 8 7 14a8 8 0 0 1-16 0c0-4 3-6 3-9 2 1 3 3 3 5 2-2 3-5 3-10zM12 21c2 0 3-1 3-3s-2-3-3-5c-1 2-3 3-3 5s1 3 3 3z', altar: 'M12 1l5 7-5 7-5-7zM4 17h16v2H4zM2 20h20v2H2z', me: 'M12 1l8 21-8-6-8 6z', flag: 'M5 1h2v22H5zM8 3l12 1-4 5 4 5H8z', check: 'M3 12l3-3 4 5L19 3l3 3-12 15z', pot: 'M9 2h6v5l5 9c1 3-1 6-4 6H8c-3 0-5-3-4-6l5-9zM8 14h8l-2-4h-4z', bow: 'M4 2c14 0 18 6 18 18h-2C19 10 14 5 4 4zM3 21L15 9l-2-2 6-2-2 6-2-1L5 23z', torso: 'M7 2l3 2h4l3-2 6 4-3 5-2-1v12H6V10l-2 1-3-5z', cape: 'M8 2h8l5 19c-3 2-4-1-6 0s-4 1-6 0-3 2-6 0zM11 5h2v13h-2z', lamp: 'M10 1h4v3h3l1 3H6l1-3h3zM7 9h10v9H7zM5 19h14v3H5z', ruin: 'M2 21V7h4v3h3V5h5v6h3V8h5v13zM10 21h4v-5h-4z', snow: 'M11 1h2v22h-2zM2 6l1-2 19 11-1 2zM1 16L20 4l1 2L3 18z',
+  moon: 'M15 2a10 10 0 1 0 7 15A9 9 0 0 1 15 2z', drop: 'M12 1c4 6 7 9 7 14a7 7 0 0 1-14 0c0-5 3-8 7-14z', star: 'M12 1l3 8h8l-6 5 2 9-7-5-7 5 2-9-6-5h8z', bed: 'M1 5h3v7h7V8h8c3 0 4 2 4 4v8h-3v-3H4v3H1z', tomb: 'M5 22V9a7 7 0 0 1 14 0v13zM11 7v3H9v2h2v6h2v-6h2v-2h-2V7z',
+  portal: 'M12 1a11 11 0 1 0 .1 0zM12 5a7 7 0 1 1-.1 0zM12 9a3 3 0 1 0 .1 0z', man: 'M12 2a5 5 0 1 0 .1 0zM3 22c0-6 4-9 9-9s9 3 9 9z', horn: 'M2 9l13-6v16L8 16v5H5v-6l-3-1zM18 7l4-2v2l-4 2zM18 11h4v2h-4zM18 15l4 2v2l-4-2z', ask: 'M7 8a5 5 0 1 1 7 5c-1 1-1 1-1 3h-3c0-3 0-4 2-5s2-4 0-4-2 0-2 1zM10 18h3v3h-3z', boat: 'M2 14h20c-1 5-4 7-6 7H8c-3 0-5-3-6-7zM11 2v10H4c3-3 6-6 7-10zM13 3c4 2 6 5 6 9h-6z',
+  meteor: 'M9 9a7 7 0 1 0 6 6L23 1zM7 13a2 2 0 1 0 .1 0z', lock: 'M6 10V7a6 6 0 0 1 12 0v3h2v12H4V10zM9 10h6V7a3 3 0 0 0-6 0z', up: 'M12 2l9 10h-6v10H9V12H3z', web: 'M12 1l2 6 7-3-3 7 5 1-5 1 3 7-7-3-2 6-2-6-7 3 3-7-5-1 5-1-3-7 7 3zM12 9a3 3 0 1 0 .1 0z', rain: 'M6 12a4 4 0 0 1 1-8 6 6 0 0 1 11 1 4 4 0 0 1 0 7zM7 14h2l-2 6H5zM12 14h2l-2 6h-2zM17 14h2l-2 6h-2z', wind: 'M1 8h13a2 2 0 1 0-2-3h-2a4 4 0 1 1 4 5H1zM1 12h18a3 3 0 1 1-3 4h2a1 1 0 1 0 1-2H1zM1 16h9a3 3 0 1 1-3 4h2a1 1 0 1 0 1-2H1z', paw: 'M12 11c4 0 7 4 7 7 0 4-4 4-7 3-3 1-7 1-7-3 0-3 3-7 7-7zM4 7a2.5 3 0 1 0 .1 0zM9 2a2.5 3 0 1 0 .1 0zM15 2a2.5 3 0 1 0 .1 0zM20 7a2.5 3 0 1 0 .1 0z', pin: 'M12 1a8 8 0 0 1 8 8c0 5-5 9-8 14-3-5-8-9-8-14a8 8 0 0 1 8-8zM12 6a3 3 0 1 0 .1 0z', basket: 'M2 10h3l5-8 2 1-4 7h8l-4-7 2-1 5 8h3l-3 12H5z', cross: 'M4 7l3-3 5 5 5-5 3 3-5 5 5 5-3 3-5-5-5 5-3-3 5-5z', bag: 'M8 6a4 4 0 0 1 8 0h2c3 3 4 8 3 13-1 3-3 3-4 3H7c-1 0-3 0-4-3C2 14 3 9 6 6zM10 6h4a2 2 0 0 0-4 0z', scroll: 'M4 2h14c3 0 4 2 4 5h-4v11c0 3-1 4-4 4H5c-3 0-4-2-4-5h3zM7 7v2h8V7zM7 11v2h8v-2z', food: 'M4 2v7c0 2 1 3 2 3v10h3V12c1 0 2-1 2-3V2H9v6H8V2H7v6H6V2zM17 2c-3 1-4 5-4 11h3v9h3V2z'
+};
+{ const s = document.createElement('div'); s.innerHTML = `<svg style="position:absolute;width:0;height:0">${Object.entries(GLYPH).map(([k, d]) => `<symbol id="g-${k}" viewBox="0 0 24 24"><path fill-rule="evenodd" d="${d}"/></symbol>`).join('')}</svg>`; document.body.append(s.firstChild); }
+export const glyph = k => `<svg class="g"><use href="#g-${k}"/></svg>`;
+// texts of the game still carry emoji: on screen each one becomes a sign or the picture of that thing, the rest disappear
+const SIGN = { '⚔': 'sword', '🗡': 'sword', '🛡': 'shield', '❤': 'heart', '⚡': 'bolt', '⛏': 'pick', '🪓': 'axe', '🔨': 'hammer', '🏠': 'home', '🏡': 'home', '💀': 'skull', '☠': 'skull', '📦': 'chest', '👑': 'star', '🌿': 'leaf', '🌾': 'leaf', '❗': 'warn', '⚠': 'warn', '☀': 'sun', '🌻': 'sun', '🌅': 'sun', '🔥': 'flame', '♨': 'flame', '❄': 'snow', '🌨': 'snow', '🥶': 'snow', '🧊': 'snow', '🌧': 'rain', '⛈': 'rain', '🌫': 'wind', '💨': 'wind', '🌪': 'wind', '🌬': 'wind', '🍂': 'leaf', '🌱': 'leaf', '🌙': 'moon', '🌑': 'moon', '💤': 'moon', '😌': 'moon', '💧': 'drop', '🩸': 'drop', '💚': 'drop', '🕸': 'web', '🍽': 'food', '✨': 'star', '⭐': 'star', '🏆': 'star', '🛏': 'bed', '⚰': 'tomb', '🪦': 'tomb', '🌀': 'portal', '🧔': 'man', '🧑': 'man', '📣': 'horn', '❔': 'ask', '❓': 'ask', '⛵': 'boat', '☄': 'meteor', '🔒': 'lock', '⬆': 'up', '📈': 'up', '🐺': 'paw', '🐗': 'paw', '📍': 'pin', '📌': 'pin', '🚩': 'flag', '🧺': 'basket', '🎪': 'basket', '🎒': 'bag', '📜': 'scroll', '📖': 'scroll', '🗺': 'scroll', '🏮': 'lamp', '🏹': 'bow', '✔': 'check', '✅': 'check', '✖': 'cross', '🏚': 'ruin', '🏰': 'ruin', '🏃': 'boot', '🏊': 'wave', '🦘': 'jump', '♻': 'hammer', '🔧': 'hammer', '🕊': 'flag', '🔄': 'portal', '💪': 'sword', '🍀': 'leaf', '🗣': 'horn', '⏳': 'moon', '🔌': 'cross' };
+const THING = {}; for (const [k, v] of [...Object.entries(ITEMS), ...Object.entries(EQUIP)]) { const e = v.i.replace(/\uFE0F/g, ''); if (!SIGN[e] && !THING[e] && has(k)) THING[e] = k; }
+export const signOf = e => SIGN[e.replace(/\uFE0F/g, '')];
+const EMO = /(?:\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)/gu, KEEP = new Set(['↩', '▶', '©', '®', '™', '↔', '↗']);
+export const pretty = html => String(html).replace(EMO, m => { const e = m.replace(/\uFE0F/g, ''); return SIGN[e] ? glyph(SIGN[e]) : THING[e] ? icon(THING[e], 24) : KEEP.has(e) ? m : ''; });
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const paths = {};
+// the same signs on the maps
+export function drawSign(ctx, k, x, y, size, fill = '#e4dac6', edge = 'rgba(12,9,7,.85)') { const s = size / 24; ctx.save(); ctx.translate(x - size / 2, y - size / 2); ctx.scale(s, s); const p = paths[k] ||= new Path2D(GLYPH[k]); ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = edge; ctx.stroke(p); ctx.fillStyle = fill; ctx.fill(p, 'evenodd'); ctx.restore(); }

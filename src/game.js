@@ -2668,12 +2668,12 @@ export function createGame(ctx) {
       const id = 'r' + i, gone = o.sold ? 'Продано' : '';
       if (o.k.startsWith('rune:')) {
         const r = RUNES[o.k.slice(5)], w = st.equip.weapon, okW = runeable(w);
-        return { id, i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Назавжди ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Замінить: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву або сокиру без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
+        return { id, pic: 'rune_' + o.k.slice(5), i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Назавжди ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Замінить: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву або сокиру без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
       }
       const g = gearOf(o.k), e = g.def, cur = st.equip[e.slot], own = cur && cur !== 'fists' && EQUIP[cur];
       const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : Math.round((q.block ? blockAt(q, L) : armorAt(q, L)) * 100);
       const v = val(e, g.L), dv = own ? v - val(own, lvlOf(cur)) : 0, u = e.dmg != null ? 'шкоди' : e.block ? '%блок' : '%захист';
-      return { id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (!rareGain(g) ? 'У тебе вже є не гірше' : stepNeeds(g.id) ? `Спершу: ${EQUIP[stepNeeds(g.id)].n} +3` : '') };
+      return { id, pic: g.id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (!rareGain(g) ? 'У тебе вже є не гірше' : stepNeeds(g.id) ? `Спершу: ${EQUIP[stepNeeds(g.id)].n} +3` : '') };
     });
   }
   function buyRare(i) {

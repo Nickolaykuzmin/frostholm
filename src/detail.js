@@ -46,6 +46,9 @@ function tex(k) { // built on first use
 }
 
 let ENV = null;
+// pictures of items are drawn by a second renderer, which needs its own reflections: materials made inside fn use them
+const envs = new WeakMap();
+export function withEnv(renderer, fn) { const main = ENV; try { if (!envs.has(renderer)) { initDetail(renderer); envs.set(renderer, ENV); } ENV = envs.get(renderer); return fn(); } finally { ENV = main; } }
 export function initDetail(renderer) { // a tiny sky to reflect in metal, ice and slime
   const es = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
   es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',

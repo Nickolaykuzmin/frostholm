@@ -9,6 +9,9 @@ import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { listSlots, loadSlot, saveSlot, deleteSlot, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
 import * as NET from './net.js';
+import { forge, relief } from './forge.js';
+import { drawIcons, pretty, esc } from './icons.js';
+import { say, ask } from './dialog.js';
 import { LOOK, randomLook, applyLook, dressPlayer } from './actors.js';
 
 const $ = s => document.querySelector(s);
@@ -26,6 +29,11 @@ const seedOf = s => { if (/^\d+$/.test(String(s))) return +s % 2147483647; let h
 let slot = null, mode = 'menu';
 if (params.get('play')) { slot = loadSlot(params.get('play')); if (slot) mode = 'play'; }
 if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: 'Demo', seed: seedOf(params.get('seed') || 'frostholm'), diff: 'normal', t: .3, day: 3, fresh: false, demo: true }; }
+// the materials of the interface come first: the loading screen is made of them too
+await new Promise(r => setTimeout(r, 30)); forge();
+await Promise.race([Promise.all(['900 100px Cinzel', '400 100px Forum'].map(f => document.fonts.load(f, 'FЗ'))), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
+{ const carve = (sel, cv) => document.querySelectorAll(sel).forEach(e => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); e.setAttribute('aria-label', e.textContent); e.textContent = ''; e.append(c); });
+  carve('.logo.carved', relief('FROSTHOLM')); carve('#dead .carved', relief('Ти загинув', { font: '400 190px Forum', w: 1000, h: 240, c0: [70, 18, 12], c1: [168, 52, 36], track: '8px' })); }
 // joining a friend: connect first, then build the same world from the host's seed
 let hello = null;
 if (params.get('join')) {
@@ -36,7 +44,7 @@ if (params.get('join')) {
   while (!hello) {
     try { hello = await NET.join(code, settings.playerName || 'Друг'); }
     catch (e) {
-      if (e.stop) { alert('Не вдалося приєднатися: ' + e.message); await menu(); }
+      if (e.stop) { await say('Не вдалося приєднатися: ' + e.message); await menu(); }
       $('#loading .lt').textContent = known ? `${known.name}: друг ще не відкрив світ. Зайду сам, щойно він з'явиться…` : `Світ із кодом ${code} зараз не відкрито. Зайду сам, щойно він з'явиться…`;
       $('#joinWait').style.display = 'flex'; await new Promise(r => setTimeout(r, 4000));
     }
@@ -49,7 +57,7 @@ if (params.get('join')) {
     if (hello.world) Object.assign(slot, { planted: hello.world.planted || [], ground: hello.world.ground || [], removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests, pins: hello.world.pins || [], fog: hello.world.fog, boats: hello.world.boats || [] }); // host world state
     if (hello.yourName) hello.renamed = hello.yourName !== (settings.playerName || 'Друг');
     Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx, join: code }); saveSlot(slot); mode = 'play';
-  } catch (e) { alert('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }
+  } catch (e) { await say('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }
 }
 if (!slot) slot = { v: 2, id: 'menu', seed: seedOf('frostholm'), diff: 'peaceful', t: .3, day: 1, menu: true };
 
@@ -93,11 +101,11 @@ function crash(err, where) {
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); crash(new Error('графіку скинуто, відновлюю'), 'webgl'); });
 const game = createGame({ renderer, scene, camera, world, post, sky, water, weather, grassRef, settings, slot });
 game.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
-UI.init(game, world); UI.bindInv(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels());
+UI.init(game, world); UI.bindInv(); UI.bindTips(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels());
 game.onCrash = crash; game.openPanel = openPanel; game.closePanels = () => closePanels();
 // hero look (each player gets a random one the first time, so friends don't look the same)
 if (!settings.look) { settings.look = randomLook(); saveSettings(settings); }
-function refreshLook() { applyLook(game.P.obj, settings.look); dressPlayer(game.P.obj, game.st.equip, EQUIP); NET.net.look = settings.look; }
+function refreshLook() { applyLook(game.P.obj, settings.look); dressPlayer(game.P.obj, game.st.equip, EQUIP); NET.net.look = settings.look; UI.setLook(settings.look); }
 refreshLook();
 // ---------- co-op ----------
 NET.net.scene = scene;
@@ -106,7 +114,7 @@ const chatLog = $('#chatlog'), chatIn = $('#chatin');
 NET.net.onChat = (who, text, color) => {
   const line = document.createElement('div');
   if (who) { const b = document.createElement('b'); b.textContent = who + ': '; b.style.color = color || '#fff'; line.append(b, document.createTextNode(text)); }
-  else { line.className = 'sys'; line.textContent = '🤝 ' + text; }
+  else { line.className = 'sys'; line.textContent = text; }
   chatLog.append(line); while (chatLog.children.length > 8) chatLog.firstChild.remove();
   setTimeout(() => line.classList.add('old'), 14000);
   if (who && who !== NET.net.name) AU.sfx('ui');
@@ -139,7 +147,7 @@ NET.net.onProgress = (name, data) => { if (!data || typeof data !== 'object') re
 function pushProgress() { if (NET.net.role === 'guest' && !NET.net.lost && !game.st.dead) { const s = game.serialize(); NET.sendProgress(Object.fromEntries(PROG_KEYS.map(k => [k, s[k]]))); } }
 setInterval(pushProgress, 15000);
 addEventListener('beforeunload', pushProgress, { capture: true });
-function updateCoopChip() { const c = $('#coopChip'); c.style.display = NET.net.active ? '' : 'none'; c.textContent = NET.net.role === 'host' ? `🤝 Код: ${NET.net.code} · гравців ${NET.net.count}` : NET.net.lost ? '🔌 Зв’язок втрачено, перепідключаюсь…' : NET.stall() === 'link' ? '⏳ Зв’язок із хостом переривається…' : NET.stall() === 'host' ? '⏳ Гра хоста не відповідає…' : `🤝 У гостях · гравців ${NET.net.count}${NET.net.ping != null ? ` · ${NET.net.ping} мс` : ''}`; }
+function updateCoopChip() { const c = $('#coopChip'); c.style.display = NET.net.active ? '' : 'none'; c.innerHTML = pretty(esc(NET.net.role === 'host' ? `🤝 Код: ${NET.net.code} · гравців ${NET.net.count}` : NET.net.lost ? '🔌 Зв’язок втрачено, перепідключаюсь…' : NET.stall() === 'link' ? '⏳ Зв’язок із хостом переривається…' : NET.stall() === 'host' ? '⏳ Гра хоста не відповідає…' : `🤝 У гостях · гравців ${NET.net.count}${NET.net.ping != null ? ` · ${NET.net.ping} мс` : ''}`)); }
 setInterval(() => NET.net.active && updateCoopChip(), 700);
 function openChat() { if (!NET.net.active) return; game.releaseKeys(); chatIn.style.display = 'block'; chatIn.value = ''; chatIn.focus(); chatLog.classList.add('open'); }
 function closeChat() { chatIn.style.display = 'none'; chatIn.blur(); chatLog.classList.remove('open'); }
@@ -165,7 +173,7 @@ function showCoop() {
   $('#coop').style.display = 'flex';
   const link = `${location.protocol === 'app:' ? 'https://nickolaykuzmin.github.io/frostholm/' : location.origin + location.pathname}?join=${NET.net.code}`; // the desktop app has no address of its own
   $('#coopInfo').innerHTML = `<div class="code">${NET.net.code}</div>
-    <div>Код потрібен лише першого разу: друг відкриває гру → «🤝 Приєднатися до друга» → вводить код. Далі він заходить кнопкою «Зайти», а твій світ відкривається для нього сам.</div>
+    <div>Код потрібен лише першого разу: друг відкриває гру, натискає «Увійти до друга» і вводить код. Далі він заходить кнопкою «Зайти», а твій світ відкривається для нього сам.</div>
     <div class="dim">Або посилання: <code>${link}</code></div>
     ${['localhost', '127.0.0.1', '::1'].includes(location.hostname) ? '<div class="warn">Гра відкрита лише на цьому пристрої. Для кооперативу обом потрібне посилання на опубліковану HTTPS версію гри; localhost-посилання другові не працюватиме.</div>' : ''}
     <div class="dim">Гравців зараз: ${NET.net.count} з 4. Поки друг у світі, гра не стає на паузу.</div>`;
@@ -223,6 +231,7 @@ function closePanels(keep) {
 }
 document.addEventListener('pointerlockchange', () => { if (!locked() && mode === 'play' && !panel && !game.st.dead) openPanel('pause'); });
 addEventListener('keydown', e => {
+  if (mode === 'menu' && e.code === 'Escape') { ['#join', '#newWorld', '#settings', '#help', '#coop'].forEach(s => $(s).style.display = 'none'); return; }
   if (mode !== 'play') return;
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if ((panel === 'chest' || panel === 'trade' || panel === 'portals') && (e.code === 'KeyE' || e.code === 'Tab' || e.code === 'Escape')) { closePanels(); return; }
@@ -265,54 +274,43 @@ $('#dead button').addEventListener('click', () => { $('#dead').style.display = '
 document.querySelectorAll('.close').forEach(b => b.addEventListener('click', () => mode === 'play' ? closePanels() : (b.closest('.panel').style.display = 'none')));
 
 function fillSettings() {
-  const s = $('#settings .inner');
-  s.innerHTML = `<h2>Налаштування</h2>
-    <label>Якість графіки <select id="setQ">${QUALITY_ORDER.map(k => `<option value="${k}" ${k === settings.quality ? 'selected' : ''}>${QUALITY[k].n}</option>`).join('')}</select></label>
-    <label><input type="checkbox" id="setAuto" ${settings.autoQ ? 'checked' : ''}> Автоматично знижувати якість, якщо FPS < 45</label>
-    <label>Чутливість миші <input type="range" id="setSens" min=".3" max="2.5" step=".05" value="${settings.sens}"></label>
-    <label>Поле зору (FOV) <input type="range" id="setFov" min="50" max="90" step="1" value="${settings.fov}"></label>
-    <label>Музика <input type="range" id="setMus" min="0" max="1" step=".05" value="${settings.musicVol}"></label>
-    <label>Звуки <input type="range" id="setSfx" min="0" max="1" step=".05" value="${settings.sfxVol}"></label>
-    <label><input type="checkbox" id="setFps" ${settings.showFps ? 'checked' : ''}> Показувати FPS</label>
-    <label><input type="checkbox" id="setSaga" ${settings.saga !== false ? 'checked' : ''}> Показувати сагу (репліки й цілі сюжету)</label>
-    <label>Обмеження FPS <select id="setCap">${[[30, '30'], [60, '60'], [120, '120'], [0, 'Без обмеження']].map(([v, n]) => `<option value="${v}" ${settings.fpsCap === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <h3 style="margin:14px 0 4px">🧔 Зовнішність героя</h3>
-    <label>Шкіра <select id="lkSkin">${LOOK.skinN.map((n, i) => `<option value="${i}" ${settings.look.skin === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label>Волосся й борода <select id="lkHair">${LOOK.hairN.map((n, i) => `<option value="${i}" ${settings.look.hair === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label>Туніка <select id="lkTunic">${LOOK.tunicN.map((n, i) => `<option value="${i}" ${settings.look.tunic === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label><input type="checkbox" id="lkHelm" ${settings.look.helm !== false ? 'checked' : ''}> Рогатий шолом</label>
-    <label><input type="checkbox" id="lkBeard" ${settings.look.beard !== false ? 'checked' : ''}> Борода</label>
-    <div class="row"><button data-back>Готово</button></div>`;
-  s.querySelector('#setQ').onchange = e => applyQuality(e.target.value);
-  s.querySelector('#setAuto').onchange = e => { settings.autoQ = e.target.checked; saveSettings(settings); };
-  s.querySelector('#setSens').oninput = e => { settings.sens = +e.target.value; saveSettings(settings); };
-  s.querySelector('#setFov').oninput = e => { settings.fov = +e.target.value; camera.fov = settings.fov; camera.updateProjectionMatrix(); saveSettings(settings); };
-  s.querySelector('#setMus').oninput = e => { settings.musicVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
-  s.querySelector('#setSfx').oninput = e => { settings.sfxVol = +e.target.value; AU.setVolume(settings.musicVol, settings.sfxVol); saveSettings(settings); };
-  s.querySelector('#setFps').onchange = e => { settings.showFps = e.target.checked; $('#fps').style.display = settings.showFps ? '' : 'none'; saveSettings(settings); };
-  s.querySelector('#setSaga').onchange = e => { settings.saga = e.target.checked; saveSettings(settings); };
-  s.querySelector('#setCap').onchange = e => { settings.fpsCap = +e.target.value; saveSettings(settings); };
-  const setLook = (k, v) => { settings.look[k] = v; saveSettings(settings); refreshLook(); };
-  s.querySelector('#lkSkin').onchange = e => setLook('skin', +e.target.value);
-  s.querySelector('#lkHair').onchange = e => setLook('hair', +e.target.value);
-  s.querySelector('#lkTunic').onchange = e => setLook('tunic', +e.target.value);
-  s.querySelector('#lkHelm').onchange = e => setLook('helm', e.target.checked);
-  s.querySelector('#lkBeard').onchange = e => setLook('beard', e.target.checked);
-  s.querySelector('[data-back]').onclick = () => mode === 'play' ? openPanel('pause') : ($('#settings').style.display = 'none');
+  const s = $('#settings .stage'), L = settings.look, save = () => saveSettings(settings), setLook = (k, v) => { L[k] = v; save(); refreshLook(); UI.showMirror(s.querySelector('.mirAt'), L); };
+  // [name, values, current index, what to do]
+  const pickers = [], ranges = [];
+  const pickH = (n, list, i, f) => { pickers.push([list, i, f]); return `<div class="setr"><span>${n}</span><div class="opt" data-p="${pickers.length - 1}"><button data-d="-1" aria-label="Назад">‹</button><b>${list[i]}</b><button data-d="1" aria-label="Далі">›</button></div></div>`; };
+  const yes = (n, on, f) => pickH(n, ['Ні', 'Так'], on ? 1 : 0, i => f(!!i)), pct = (v, a, b) => Math.round((v - a) / (b - a) * 100);
+  const rangeH = (n, a, b, step, v, f, show) => { ranges.push([f, show, a, b]); return `<label class="setr"><span>${n}</span><input type="range" data-r="${ranges.length - 1}" min="${a}" max="${b}" step="${step}" value="${v}" style="--v:${pct(v, a, b)}%"><b>${show(v)}</b></label>`; };
+  const caps = [30, 60, 120, 0], part = v => Math.round(v * 100);
+  s.innerHTML = `<div class="brd setl"><h1>Налаштування</h1><div class="scr">
+      ${pickH('Якість графіки', QUALITY_ORDER.map(k => QUALITY[k].n), Math.max(0, QUALITY_ORDER.indexOf(settings.quality)), i => applyQuality(QUALITY_ORDER[i]))}
+      ${yes('Знижувати якість, якщо гра гальмує', settings.autoQ, v => { settings.autoQ = v; save(); })}
+      ${pickH('Межа кадрів', caps.map(v => v ? String(v) : 'Без межі'), Math.max(0, caps.indexOf(settings.fpsCap)), i => { settings.fpsCap = caps[i]; save(); })}
+      ${yes('Показувати кадри за секунду', settings.showFps, v => { settings.showFps = v; $('#fps').style.display = v ? '' : 'none'; save(); })}
+      ${rangeH('Чутливість миші', .3, 2.5, .05, settings.sens, v => { settings.sens = v; save(); }, v => (+v).toFixed(2))}
+      ${rangeH('Кут огляду', 50, 90, 1, settings.fov, v => { settings.fov = v; camera.fov = v; camera.updateProjectionMatrix(); save(); }, v => v + '°')}
+      ${rangeH('Музика', 0, 1, .05, settings.musicVol, v => { settings.musicVol = v; AU.setVolume(settings.musicVol, settings.sfxVol); save(); }, part)}
+      ${rangeH('Звуки', 0, 1, .05, settings.sfxVol, v => { settings.sfxVol = v; AU.setVolume(settings.musicVol, settings.sfxVol); save(); }, part)}
+      ${yes('Показувати сагу', settings.saga !== false, v => { settings.saga = v; save(); })}
+    </div><div class="acts"><button class="ibtn warm big" data-back>Готово</button></div></div>
+    <div class="mirAt"></div><div class="brd setl rr"><h1>Твій герой</h1>
+      ${pickH('Шкіра', LOOK.skinN, L.skin, i => setLook('skin', i))}${pickH('Волосся', LOOK.hairN, L.hair, i => setLook('hair', i))}${pickH('Туніка', LOOK.tunicN, L.tunic, i => setLook('tunic', i))}
+      ${yes('Рогатий шолом', L.helm !== false, v => setLook('helm', v))}${yes('Борода', L.beard !== false, v => setLook('beard', v))}</div>`;
+  s.onclick = e => {
+    if (e.target.closest('[data-back]')) return mode === 'play' ? openPanel('pause') : ($('#settings').style.display = 'none');
+    const b = e.target.closest('[data-d]'); if (!b) return; const o = b.parentNode, p = pickers[+o.dataset.p]; p[1] = (p[1] + +b.dataset.d + p[0].length) % p[0].length; o.children[1].textContent = p[0][p[1]]; p[2](p[1]);
+  };
+  s.oninput = e => { const r = ranges[+e.target.dataset.r]; if (!r) return; const v = +e.target.value; e.target.style.setProperty('--v', pct(v, r[2], r[3]) + '%'); e.target.nextElementSibling.textContent = r[1](v); r[0](v); };
+  UI.showMirror(s.querySelector('.mirAt'), L);
 }
 
 // ---------- main menu ----------
 function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} год ${m} хв` : `${m} хв`; }
 function renderMenu() {
   const slots = listSlots();
-  $('#menu .slots').innerHTML = slots.length ? slots.map(s => `
-    <div class="slotc" data-id="${s.id}">
-      <div class="sn">${s.name}</div>
-      <div class="sm">День ${s.day} · ${DIFFS[s.diff]?.n || s.diff} · босів ${s.bosses}/5 · ${fmtTime(s.playTime)}</div>
-      <div class="sm dim">Сід ${s.seed} · ${new Date(s.updated).toLocaleString('uk-UA')}</div>
-      <div class="sa">${s.join ? '<button data-join>🤝 Зайти</button><button data-play title="Грати самому у своїй копії світу">Сам</button>' : '<button data-play>Грати</button>'}<button data-exp title="Експорт у файл">⤓</button><button data-del title="Видалити">✕</button></div>
-    </div>`).join('') : '<div class="dim">Ще немає збережених світів — створи новий!</div>';
-  $('#btnContinue').style.display = slots.length ? '' : 'none'; $('#btnContinue').textContent = slots[0]?.join ? `▶ Зайти: ${slots[0].name.replace('🤝 ', '')}` : '▶ Продовжити';
+  const nameOf = s => esc(s.name.replace('🤝 ', ''));
+  $('#menu .slots').innerHTML = slots.map(s => `<div class="slotc" data-id="${esc(s.id)}"><div class="sn">${nameOf(s)}</div><div class="sm">День ${s.day}, ${(DIFFS[s.diff]?.n || s.diff).toLowerCase()} складність. Босів ${s.bosses} з 5, зіграно ${fmtTime(s.playTime)}</div>
+      <div class="sa"><button data-del>Видалити</button><button data-exp>У файл</button>${s.join ? '<button data-play>Самому</button><button data-join class="go">Зайти</button>' : '<button data-play class="go">Грати</button>'}</div></div>`).join('');
+  $('#menu .worlds').style.display = slots.length ? '' : 'none'; $('#btnContinue').style.display = slots.length ? '' : 'none';
 }
 function showMenu() {
   $('#menu').style.display = 'flex'; $('#hud').style.display = 'none';
@@ -326,7 +324,7 @@ $('#menu').addEventListener('click', e => {
   if (c && e.target.closest('[data-play]')) location.search = '?play=' + c.dataset.id;
   if (c && e.target.closest('[data-join]')) location.search = '?join=' + listSlots().find(s => s.id === c.dataset.id).join;
   if (c && e.target.closest('[data-exp]')) exportSlot(c.dataset.id);
-  if (c && e.target.closest('[data-del]') && confirm('Видалити цей світ назавжди?')) { deleteSlot(c.dataset.id); renderMenu(); }
+  if (c && e.target.closest('[data-del]')) ask(`Видалити «${listSlots().find(s => s.id === c.dataset.id)?.name.replace('🤝 ', '')}» назавжди? Повернути світ буде неможливо.`, 'Видалити').then(ok => { if (ok) { deleteSlot(c.dataset.id); renderMenu(); } });
 });
 $('#btnContinue').onclick = () => { const s = listSlots()[0]; if (s) location.search = s.join ? '?join=' + s.join : '?play=' + s.id; };
 $('#btnNew').onclick = () => { $('#newWorld').style.display = 'flex'; };
@@ -340,12 +338,12 @@ $('#btnCreate').onclick = () => {
 };
 $('#btnRandSeed').onclick = () => $('#nSeed').value = Math.floor(Math.random() * 1e9);
 $('#btnImport').onclick = () => $('#importFile').click();
-$('#importFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await importFile(f); renderMenu(); UI.toast('Світ імпортовано'); } catch (err) { alert(err.message); } };
+$('#importFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await importFile(f); renderMenu(); UI.toast('Світ імпортовано'); } catch (err) { say(err.message); } };
 $('#btnSettings').onclick = () => { $('#settings').style.display = 'flex'; fillSettings(); };
 $('#btnJoin').onclick = () => { $('#joinName').value = settings.playerName || ''; $('#join').style.display = 'flex'; $('#joinCode').focus(); };
 $('#btnJoinGo').onclick = () => {
   const code = $('#joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), name = $('#joinName').value.trim().slice(0, 20);
-  if (code.length !== 4) return alert('Код складається з 4 символів, наприклад K7P2');
+  if (code.length !== 4) return say('Код складається з 4 символів, наприклад K7P2');
   if (name) { settings.playerName = name; saveSettings(settings); }
   location.search = '?join=' + code;
 };
@@ -472,6 +470,7 @@ function frame() {
   if (settings.fpsCap) { const now = performance.now(); capAcc += now - capLast; capLast = now; const step = 1000 / settings.fpsCap; if (capAcc < step - 1) return; capAcc = Math.min(capAcc - step, step); }
   const dt = Math.min(clock.getDelta(), 1 / 20);
   if (mode === 'menu') {
+    if ($('#settings').style.display === 'flex') UI.tickMirror();
     game.st.t = .3 + Math.sin(performance.now() / 60000) * .02;
     game.updateVisuals(dt);
     menuA += dt * .03;
@@ -479,8 +478,9 @@ function frame() {
     camera.lookAt(0, world.groundY(0, 0) + 4, 0);
     sky.mesh.position.copy(camera.position);
   } else {
+    if (panel === 'settings') UI.tickMirror();
     simulate(dt);
-    if (panel === 'inv') UI.renderInv();
+    if (panel === 'inv') UI.renderInv(); else if (panel === 'char') UI.tickChar();
     const hint = !DEMO && !panel && !locked() && !game.st.dead && $('#clickToPlay').style.display !== 'flex'; if ($('#lockHint')._v !== hint) { $('#lockHint')._v = hint; $('#lockHint').style.opacity = hint ? 1 : 0; }
   }
   renderer.shadowMap.needsUpdate = (frameN++ % Q.shadowEvery) === 0; // shadows don't need a full redraw every frame
@@ -497,6 +497,10 @@ function frame() {
   }
 }
 
+if (mode === 'play') { // pictures of what the hero has first, the rest is drawn while playing
+  $('#loading .lt').textContent = 'Розкладаю речі…'; const st = game.st;
+  await drawIcons([...Object.values(st.equip).filter(Boolean), ...st.owned, ...Object.keys(st.inv).filter(k => st.inv[k] > 0), ...st.foods.map(f => f.id), 'coin', 'wood', 'stone']);
+}
 $('#fps').style.display = settings.showFps ? '' : 'none';
 $('#loading').style.display = 'none';
 if (mode === 'menu') { showMenu(); if (DEMO === 'menu') { /* screenshot */ } }
