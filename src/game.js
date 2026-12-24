@@ -1414,7 +1414,7 @@ export function createGame(ctx) {
   async function readPlan(k) { // three to choose from, the finest metal of the scroll first
     const t = +k.slice(4), l = hidden(t).sort(() => Math.random() - .5).sort((a, b) => planTier(b) - planTier(a)).slice(0, 3); if (!has(k)) return;
     if (!l.length) { st.inv[k]--; give('dust', 2, true); UI.markDirty(); return UI.toast('Усе з цього рецепта ти вже знаєш: +2 рунного пилу', 'gold'); }
-    const v = l.length === 1 ? l[0] : await choose('Що вивчити? Решта трапиться в інших сувоях.', l.map(id => { const e = EQUIP[id], c = RECIPES.find(q => q.id === id).cost; return [id, (e || ITEMS[id]).n, `${e ? e.dmg != null ? `Шкода ${strike(id, 0).hit}` : (q => q ? `${q.u} ${q.v}${q.p}` : 'Захищає від холоду')(gearStat(e)) : 'Швидкий корабель'}. Потрібно: ${Object.entries(c).map(([i, n]) => `${ITEMS[i].n.toLowerCase()} ${n}`).join(', ')}`]; }));
+    const v = l.length === 1 ? l[0] : await choose('Що вивчити? Решта трапиться в інших сувоях.', l.map(id => { const e = EQUIP[id], c = RECIPES.find(q => q.id === id).cost; return [id, (e || ITEMS[id]).n, `${e ? e.dmg != null ? `Шкода ${strike(id, 0).hit}` : (q => q ? `${q.u} ${q.v}${q.p}` : 'Захищає від холоду')(gearStat(e)) : 'Швидкий корабель'}`, { id, cost: Object.entries(c).map(([i, n]) => [i, ITEMS[i].n, n, stock(i)]) }]; }));
     if (!v || !has(k)) return; st.inv[k]--; learn(v); if (NW.role) NW.send({ t: 'rcp', k: v, n: NW.myName?.() }); saveGame(true); UI.markDirty();
   }
   // a scroll with nothing left to teach turns into rune dust while still in the chest
