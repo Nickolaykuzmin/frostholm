@@ -786,7 +786,7 @@ export function createGame(ctx) {
     if (e.mini) minibossLoot(e);
     if (e.champion) championDown(e);
     if (e.guardian && D) guardianDown();
-    if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(rollLoot(D.site.tier, Math.random, true, earned())); }
+    if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(freshPlans(rollLoot(D.site.tier, Math.random, true, earned()))); }
     if (Math.random() < .55) give('coin', Math.ceil(rand(1, 3) * BIOMES[Math.min(4, P.biome)].tier * (e.stars + 1) * (blessed('gold') ? 2 : 1)));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) give(it, Math.round(rand(a, b + .99) - .49) * mult * (lucky() ? 2 : 1));
@@ -1418,7 +1418,18 @@ export function createGame(ctx) {
     if (!v || !has(k)) return; st.inv[k]--; learn(v); if (NW.role) NW.send({ t: 'rcp', k: v, n: NW.myName?.() }); saveGame(true); UI.markDirty();
   }
   // a scroll with nothing left to teach turns into rune dust while still in the chest
-  function freshPlans(items) { for (let t = 1; t <= 5; t++) if (items['plan' + t] && !hidden(t).length) { items.dust = (items.dust || 0) + 2 * items['plan' + t]; delete items['plan' + t]; } return items; }
+  // A rune you have already found gives way to one you have not. With nothing new left it is mostly rune dust, so chests do not fill the bag with the same rune.
+  function freshRune(items) {
+    const k = Object.keys(items).find(q => q.startsWith('rune_')); if (!k) return; const seen = st.flags.seen || {}; if (!seen[k]) return;
+    const T = earned(), rest = Object.keys(RUNES).filter(q => RUNES[q].need < T && !seen['rune_' + q]); if (!rest.length && Math.random() < .25) return;
+    delete items[k]; if (rest.length) items['rune_' + pick(rest)] = 1; else items.dust = (items.dust || 0) + 2;
+  }
+  function freshPlans(items) { freshRune(items); if (items.treasure_map && has('treasure_map')) { delete items.treasure_map; items.coin = (items.coin || 0) + 15; } /* one unused map is enough */ for (let t = 1; t <= 5; t++) { // scrolls waiting in the bag count too: no more of them than there are recipes left
+      const k = 'plan' + t; if (!items[k]) continue; let held = 0; for (let j = 1; j <= 5; j++) held += st.inv['plan' + j] || 0;
+      const extra = items[k] - clamp(hidden(t).length - held, 0, items[k]); if (!extra) continue; if (!(items[k] -= extra)) delete items[k];
+      if (t < 5 && Math.random() < .15 && hidden(t + 1).length > held + (items[k] || 0) + (items['plan' + (t + 1)] || 0)) { items['plan' + (t + 1)] = (items['plan' + (t + 1)] || 0) + 1; break; } // now and then a recipe of the next land instead
+      items.dust = (items.dust || 0) + extra; items.coin = (items.coin || 0) + 6 * t * extra;
+    } return items; }
   function craft(id) {
     const r = RECIPES.find(x => x.id === id); if (!r) return;
     if (!knows(id)) return UI.toast('Рецепта ще немає: шукай сувої в руїнах, курганах і таборах');
@@ -3706,7 +3717,7 @@ export function createGame(ctx) {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     scenery, warmList: () => { const c = makeCampVisual(0, 0).g; scene.remove(c); c.position.set(0, 0, 0); return [c]; }, // things that turn up later in the game, for the warm-up behind the loading screen
-    knows, hiddenRecipes: () => hidden(5).length, learn, readPlan, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    knows, hiddenRecipes: () => hidden(5).length, learn, readPlan, freshPlans, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,

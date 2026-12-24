@@ -9,13 +9,13 @@ import { RUNES } from './config.js';
 // Few things, but each worth the walk: coins and one to three prizes, never plain wood, stone or berries.
 // q: 0 = a small chest, 1 = ruins, 2 = a big or rich chest, 3 = a legendary one.
 const PRIZES = { // [item, from, to, weight]
-  1: [['potion_heal', 1, 2, 3], ['bomb', 2, 3, 3], ['tusk', 1, 2, 3], ['treasure_map', 1, 1, 2], ['leather', 3, 5, 2], ['mead', 2, 2, 1]],
-  2: [['potion_heal', 2, 2, 3], ['arrow_poison', 12, 18, 3], ['bomb', 3, 4, 2], ['gland', 1, 2, 3], ['web_ragout', 1, 2, 2], ['treasure_map', 1, 1, 2], ['copper', 4, 6, 2]],
-  3: [['potion_anti', 1, 2, 3], ['potion_heal', 2, 3, 3], ['bomb', 4, 6, 3], ['slime', 1, 2, 3], ['bog_soup', 1, 2, 2], ['treasure_map', 1, 1, 2], ['iron', 3, 5, 2]],
+  1: [['potion_heal', 1, 2, 3], ['bomb', 2, 3, 3], ['tusk', 1, 2, 3], ['treasure_map', 1, 1, .5], ['leather', 3, 5, 2], ['mead', 2, 2, 1]],
+  2: [['potion_heal', 2, 2, 3], ['arrow_poison', 12, 18, 3], ['bomb', 3, 4, 2], ['gland', 1, 2, 3], ['web_ragout', 1, 2, 2], ['treasure_map', 1, 1, .5], ['copper', 4, 6, 2]],
+  3: [['potion_anti', 1, 2, 3], ['potion_heal', 2, 3, 3], ['bomb', 4, 6, 3], ['slime', 1, 2, 3], ['bog_soup', 1, 2, 2], ['treasure_map', 1, 1, .5], ['iron', 3, 5, 2]],
   4: [['arrow_frost', 15, 22, 3], ['potion_warm', 1, 2, 2], ['potion_heal', 2, 3, 3], ['crystal', 2, 3, 3], ['iceheart', 1, 1, 3], ['peak_roast', 1, 2, 2], ['silver', 3, 4, 2]],
   5: [['totem', 1, 1, 3], ['obsidian', 2, 4, 3], ['ash_feast', 1, 2, 3], ['potion_heal', 3, 4, 3], ['arrow_frost', 20, 30, 2], ['iceheart', 1, 2, 2]],
 };
-const RUNE_CH = [.03, .12, .4, 1], PLAN_CH = [.05, .2, .5, 1]; // chance of a rune, of a decor blueprint
+const RUNE_CH = [.02, .08, .2, 1], PLAN_CH = [.05, .2, .5, 1]; // chance of a rune, of a decor blueprint
 // `cap`: the highest tier the heroes have earned (main bosses beaten + 1). A rich land gives nothing above it.
 // Finished weapons and armour are never found: they are forged. A chest gives what they are made of.
 export function rollLoot(tier, rng, quality = 0, cap = 5) {
@@ -27,7 +27,7 @@ export function rollLoot(tier, rng, quality = 0, cap = 5) {
     const [id, a, b] = pool.splice(k, 1)[0]; out[id] = int(a, b);
   }
   if (rng() < PLAN_CH[Q]) out.blueprint = 1;
-  { const n = [rng() < .3 ? 1 : 0, 1, 2, 2][Q]; if (n) out['plan' + T] = n + (T === 4 && Q ? 1 : 0); } // recipes: the only way to learn finer gear
+  { const n = [rng() < .3 ? 1 : 0, 1, T < 3 ? 1 : 2, 2][Q]; if (n) out['plan' + T] = n + (T === 4 && Q ? 1 : 0); } // recipes: the only way to learn finer gear
   if (rng() < [.15, .35, .7, 1][Q]) out.dust = int(1, 1 + Q); // for boots and amulets
   return out;
 }
