@@ -13,6 +13,7 @@ import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { createWild } from './wild.js';
 import { createSiege } from './siege.js';
+import { createHerd, TROUGH_MAX } from './herd.js';
 import { createScenery } from './scenery.js';
 import { choose } from './dialog.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
@@ -1231,7 +1232,7 @@ export function createGame(ctx) {
       if (!e.bossDef) {
         const near = world.query(p.x, p.z, 2.5, qbuf);
         for (const r of near) { if (!r.r || RES[r.kind].pickup || RES[r.kind].bush) continue; const dx = p.x - r.x, dz = p.z - r.z, mn = r.r + .4 * e.size, dd = Math.hypot(dx, dz); if (dd < mn && dd > 1e-3) { p.x += dx / dd * (mn - dd); p.z += dz / dd * (mn - dd); } }
-        tmpV.set(p.x, p.y, p.z); builder.collide(tmpV, .45 * e.size); p.x = tmpV.x; p.z = tmpV.z;
+        if (!(e.leapT > 0)) { tmpV.set(p.x, p.y, p.z); builder.collide(tmpV, .45 * e.size); p.x = tmpV.x; p.z = tmpV.z; }
       }
       const gh = gY(p.x, p.z);
       if (!e.sea && gh < (def.shape === 'blob' || def.shape === 'frog' || e.bossDef ? -1.4 : -.7)) { p.x = ox; p.z = oz; }
@@ -1246,7 +1247,7 @@ export function createGame(ctx) {
       const committed = e.atk && atkK > .72 && atkK < 1.3 && e.atk.k !== 'breath';
       if (!committed) e.g.rotation.y += angDiff(e.g.rotation.y, face) * Math.min(1, dt * (e.atk?.k === 'breath' && atkK >= 1 ? 1.4 : 7));
       e.netSp = dir && sp ? sp : 0; e.netAtk = atkK; e.g.userData.stun = e.stun > 0;
-      animateCreature(e.g, dt, dir && sp ? sp : 0, atkK, clock, e.clip); pose(e, dt);
+      animateCreature(e.g, dt, dir && sp ? sp : 0, atkK, clock, e.clip); pose(e, dt); if (e.tame) herd.pose(e, dt, clock);
       if (def.shape === 'serpent') { e.trail.unshift(p.clone()); if (e.trail.length > 70) e.trail.pop(); updateSerpentTrail(e.g, e.trail); }
       } catch (err) { // one broken foe must not stop the whole game: report it, and remove it if it keeps failing
         crash(err, `enemy ${e.type}`);
@@ -1509,6 +1510,7 @@ export function createGame(ctx) {
         else if (stg === 2) res.push({ d, text: 'зібрати врожай 🧺', act: () => { for (const k in CROPS[p.crop.type].yield) give(k, CROPS[p.crop.type].yield[k]); p.crop = null; p._stg = null; AU.sfx('pickup'); heroXp(4); } });
         else res.push({ d, text: `росте… ${Math.round((absT() - p.crop.at) / CROPS[p.crop.type].grow * 100)}%`, act: () => {} });
       }
+      if (p.id === 'trough') { const n = p.items?.hay || 0, own = Math.min(st.inv.hay || 0, TROUGH_MAX - n); res.push({ d, text: own ? `покласти сіно: ${own} (у годівниці ${n})` : n ? `у годівниці ${n} сіна` : 'годівниця порожня: сіно ріжуть з очерету біля води', act: () => { if (!own) return; st.inv.hay -= own; p.items = setItems(p.items || {}, { hay: n + own }); pieceT = 0; AU.sfx('place', { pitch: 1.4, vol: .6 }); updateGardens(); UI.markDirty(); } }); }
       if (p.id === 'chest') res.push({ d, text: `відкрити скриню${p.label ? ' «' + p.label + '»' : ''} 📦`, act: () => { p.items ||= {}; openChestUI(p.label || 'Скриня', p.items, p.g.userData.chest, null, p); } });
       if (p.id === 'wstand' || p.id === 'astand') standInteract(p, d, res);
       if (p.id === 'smelter') res.push({ d, text: `плавильня ${smeltText(p)}`, act: () => openSmelter(p) });
@@ -2628,6 +2630,7 @@ export function createGame(ctx) {
   function cropStage(p) { if (!p.crop) return -1; const k = (absT() - p.crop.at) / CROPS[p.crop.type].grow; return k >= 1 ? 2 : k >= .4 ? 1 : 0; }
   function updateGardens() {
     for (const p of builder.pieces) {
+      if (p.id === 'trough' && p.g.userData.hay) { const n = p.items?.hay || 0, m = p.g.userData.hay; m.visible = n > 0; m.scale.y = .25 + .5 * Math.min(1, n / 25); continue; }
       if (p.id !== 'garden') continue;
       const stg = cropStage(p); if (p._stg === stg) continue; p._stg = stg;
       const grp = p.g.userData.crops; while (grp.children.length) grp.remove(grp.children[0]);
@@ -2642,12 +2645,14 @@ export function createGame(ctx) {
   }
   // ---- taming ----
   const TAME = { boar: { food: ['berries', 'carrot', 'mushroom'], need: 3 }, shade: { food: ['meat', 'cooked', 'fish'], need: 2, needStun: true }, icewolf: { food: ['meat', 'cooked', 'fish'], need: 3, needStun: true } };
-  const PET_NAMES = ['Бурко', 'Сірко', 'Хрюша', 'Вітер', 'Тінь', 'Клик', 'Мох', 'Іскра', 'Грім', 'Рудь'];
+  const PET_NAMES = ['Бурко', 'Сірко', 'Хрюша', 'Вітер', 'Тінь', 'Клик', 'Мох', 'Іскра', 'Грім', 'Рудь', 'Пеньок', 'Жолудь', 'Бурчик', 'Каштан', 'Полин', 'Вуглик', 'Реп’ях', 'Буря', 'Щетинка', 'Горіх'];
+  const herd = createHerd({ world, builder, enemies, RES, NW, snd: (...a) => snd(...a), heart: e => { if (e.g.position.distanceTo(P.pos) < 30) UI.floatText(e.g.position.clone().add(new V3(0, 1.8, 0)), '❤', '#ff9db0'); } });
   function tameIt(e, quiet, name, hx, hz) {
     e.tame = true; e.aggro = false; e.atk = null; e.stun = 0; e.returning = false;
-    e.petName = name || pick(PET_NAMES);
+    { const used = new Set(enemies.filter(o => o.tame).map(o => o.petName)), left = PET_NAMES.filter(n => !used.has(n)); e.petName = name || pick(left.length ? left : PET_NAMES); }
     e.def = { ...e.def, beh: 'pet', night: false, fearFire: false };
     const bench = piecesOf('bench')[0];
+    { const own = !quiet && e.type === 'boar' && herd.homeFor(e.g.position); if (own) { hx = own.x; hz = own.z; } }
     e.home = new V3(hx ?? (e.type === 'boar' && bench ? bench.x + 4 : e.g.position.x), 0, hz ?? (e.type === 'boar' && bench ? bench.z + 4 : e.g.position.z));
     e.produceT = 240; e.cd = 0;
     e.maxHp = Math.max(e.maxHp, 60 + st.bosses.size * 25); e.hp = e.maxHp; e.order = e.type === 'boar' ? 'home' : 'follow';
@@ -2657,10 +2662,12 @@ export function createGame(ctx) {
     const p = e.g.position;
     if (e.trader) { e.leaveT -= dt; if (e.leaveT <= 0) { e.trader = false; e.hp = 0; UI.toast(e.wanderer ? '🧔 Мандрівник пішов далі' : '🧺 Торговець пішов далі'); drop(e.g); enemies.splice(enemies.indexOf(e), 1); } return { dir: null, sp: 0 }; }
     // all pets obey orders: home (boar only) / follow / fight / wait
-    e.produceT -= dt; if (e.produceT <= 0 && !e.produceReady) e.produceReady = true;
+    e.produceT -= dt * (e.def.shape === 'wolf' || e.fed > 0 ? 1 : .5); if (e.produceT <= 0 && !e.produceReady) e.produceReady = true;
     const ord = e.order || 'follow';
     let guard = null; // at home a wolf keeps watch over the base
     if (ord === 'home' && e.def.shape === 'wolf') { let bd = 26; for (const o of enemies) if (o !== e && !o.tame && !o.trader && (o.aggro || o.def.beh === 'hostile')) { const od = Math.hypot(o.g.position.x - e.home.x, o.g.position.z - e.home.z); if (od < bd) { bd = od; guard = o; } } }
+    if (ord !== 'home') e.grazing = false;
+    if (ord === 'home' && e.def.shape !== 'wolf' && !D) return herd.ai(e, dt);
     if (ord === 'home' && !guard) {
       const hx = e.home.x - p.x, hz = e.home.z - p.z, hd = Math.hypot(hx, hz);
       if (hd > 9) return { dir: new V3(hx / hd, 0, hz / hd), sp: e.def.speed * (hd > 40 ? 1 : .5) };
@@ -2680,13 +2687,13 @@ export function createGame(ctx) {
       const v = new V3(tgt.g.position.x - p.x, 0, tgt.g.position.z - p.z), dd = v.length(); v.divideScalar(dd || 1);
       e.cd -= dt;
       if (dd < 1.6 + tgt.size * .6) { if (e.cd <= 0) { e.cd = 1.1; damageEnemy(tgt, e.dmg * 1.3 + 5, p); snd('growl', p, { pitch: e.def.shape === 'boar' ? .8 : 1.4, vol: .5 }); } return { dir: v, sp: 0, atkK: e.cd > .5 ? .85 + (1.1 - e.cd) * 1.9 : 0 }; }
-      return { dir: v, sp: e.def.speed * 1.2 };
+      return D ? { dir: v, sp: e.def.speed * 1.2 } : herd.reach(e, tgt.g.position.x, tgt.g.position.z, e.def.speed * 1.2, dt);
     }
     if (ord === 'wait') {
       const wx = e.waitAt.x - p.x, wz = e.waitAt.z - p.z, wd = Math.hypot(wx, wz);
-      return wd > 1.5 ? { dir: new V3(wx / wd, 0, wz / wd), sp: e.def.speed * .6 } : { dir: null, sp: 0 };
+      return wd > 1.5 ? D ? { dir: new V3(wx / wd, 0, wz / wd), sp: e.def.speed * .6 } : herd.reach(e, e.waitAt.x, e.waitAt.z, e.def.speed * .6, dt) : { dir: null, sp: 0 };
     }
-    if (d > 4.5) return { dir: toP, sp: e.def.speed * (d > 14 ? 1.5 : 1) };
+    if (d > 4.5 || e.leapT > 0) return D ? { dir: toP, sp: e.def.speed * (d > 14 ? 1.5 : 1) } : herd.reach(e, P.pos.x, P.pos.z, e.def.speed * (d > 14 ? 1.5 : 1), dt, 3.5);
     return { dir: null, sp: 0 };
   }
   // ---- traders, enemy camps, meteors, blood moon ----
@@ -3226,6 +3233,7 @@ export function createGame(ctx) {
     UI.toast('🐺 Зграя вовків вийшла на полювання!', ''); AU.sfx('howl', { vol: .7 });
   }
   // ---- pets: orders & damage ----
+  const petOrder = (e, o = e.order) => o === 'home' && e.def.shape !== 'wolf' ? 'пасись удома' : PET_ORDERS[o];
   const PET_ORDERS = { follow: 'за мною', wait: 'чекай тут', fight: 'бийся', home: 'стережи базу' };
   const PET_SEQ = { wolf: ['follow', 'fight', 'wait', 'home'], boar: ['home', 'follow', 'fight', 'wait'] };
   function updatePets(dt) {
@@ -3239,11 +3247,15 @@ export function createGame(ctx) {
       if (p.hp <= 0) { enemies.splice(enemies.indexOf(p), 1); dying.push({ g: p.g, t: 0, side: 1 }); UI.banner(`💀 ${p.petName} загинув`, 'Приручи нового звіра — нагодуй його', '#ff7a5e'); AU.sfx('death'); }
     }
   }
+  function herdRow() { // boars at home take one line, not one each
+    const l = enemies.filter(e => e.tame && !e.remote && e.order === 'home' && e.def.shape !== 'wolf'); if (!l.length) return []; const fed = l.filter(e => e.fed > 0).length, gifts = l.filter(e => e.produceReady).length;
+    return [{ name: `🐗 ${l.length > 1 ? 'Кабани: ' + l.length : l[0].petName}`, hp: l.reduce((a, e) => a + e.hp / e.maxHp, 0) / l.length, order: `ситих ${fed} з ${l.length}${gifts ? `, дарів ${gifts}` : ''}` }];
+  }
   function petInteract(e, dd, res) {
     if (e.remote) return;
     if (e.produceReady) res.push({ d: dd, text: `забрати дари від ${e.petName} 🥩🟫`, act: () => { e.produceReady = false; e.produceT = 240; give('meat', 2); give('leather', 1); } });
     const seq = PET_SEQ[e.def.shape === 'wolf' ? 'wolf' : 'boar'], next = seq[(seq.indexOf(e.order) + 1) % seq.length];
-    res.push({ d: dd + .01, text: `${e.petName}: «${PET_ORDERS[e.order]}» → «${PET_ORDERS[next]}»`, act: () => { e.order = next; e.waitAt = e.g.position.clone(); if (next === 'home') { const b = piecesOf('bench')[0]; e.home = b ? new V3(b.x + 4, 0, b.z + 4) : e.g.position.clone(); } UI.floatText(e.g.position.clone().add(new V3(0, 2, 0)), `«${PET_ORDERS[next]}»`, '#ff9db0'); AU.sfx('ui'); } });
+    res.push({ d: dd + .01, text: `${e.petName}: «${petOrder(e)}» → «${petOrder(e, next)}»`, act: () => { e.order = next; e.waitAt = e.g.position.clone(); if (next === 'home') { const b = piecesOf('bench')[0]; e.home = e.def.shape !== 'wolf' && herd.homeFor(e.g.position) || (b ? new V3(b.x + 4, 0, b.z + 4) : e.g.position.clone()); } UI.floatText(e.g.position.clone().add(new V3(0, 2, 0)), `«${petOrder(e, next)}»`, '#ff9db0'); AU.sfx('ui'); } });
   }
 
   // ================= SEA: boats, island discovery, sea serpents =================
@@ -3425,7 +3437,7 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt); safe('wild', wild.update, dt); safe('siege', siege.update, dt);
+    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('herd', herd.tick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt); safe('wild', wild.update, dt); safe('siege', siege.update, dt);
     safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt); safe('zones', updateZones, dt);
     if (raid && raid.waves > 0 && !D) { const was = raid.nextWave; raid.nextWave -= dt; if (raid.first) raidRemind(was, raid.nextWave); if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) raidEnd('dawn');
@@ -3673,7 +3685,7 @@ export function createGame(ctx) {
     for (const e of enemies) {
       if (e.bossDef) continue;
       const d = e.g.position.distanceTo(P.pos);
-      if (d < 28 && (e.aggro || e.hitT > 0 || e.tame || e.trader || e.mini)) nearE.push({ pos: e.g.position.clone().add(new V3(0, e.size * 1.9 + .4, 0)), name: e.tame ? `❤ ${e.petName}` : e.wanderer ? '🧔 Мандрівний вікінг (E — найняти)' : e.trader ? '🧺 Торговець (E)' : (e.mini ? `👑 ${e.def.n}` : e.def.n) + (weakOf(e) ? ' ' + weakOf(e) : ''), stars: e.tame || e.trader ? 0 : e.stars, hp: e.trader ? 1 : e.hp / e.maxHp });
+      if (d < 28 && (e.aggro || e.hitT > 0 || e.tame && (d < 4.5 || e.hp < e.maxHp * .98 || e.order !== 'home') || e.trader || e.mini)) nearE.push({ pos: e.g.position.clone().add(new V3(0, e.size * 1.9 + .4, 0)), name: e.tame ? `❤ ${e.petName}` : e.wanderer ? '🧔 Мандрівний вікінг (E — найняти)' : e.trader ? '🧺 Торговець (E)' : (e.mini ? `👑 ${e.def.n}` : e.def.n) + (weakOf(e) ? ' ' + weakOf(e) : ''), stars: e.tame || e.trader ? 0 : e.stars, hp: e.trader ? 1 : e.hp / e.maxHp });
     }
     for (const p of builder.pieces) if ((p.id === 'chest' && p.label) || p.id === 'portal') { const dd = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (dd < (p.id === 'portal' ? 18 : 9)) nearE.push({ pos: new V3(p.x, p.y + (p.id === 'portal' ? 3.8 : 1.3), p.z), name: (p.id === 'portal' ? '🌀 ' : '📦 ') + (p.label || 'Портал'), stars: 0, hp: null }); }
     for (const p of petGhosts.values()) if (p.g.visible && p.g.position.distanceTo(P.pos) < 28) nearE.push({ pos: p.g.position.clone().add(new V3(0, p.size * 1.9 + .4, 0)), name: `❤ ${p.name} · ${p.who}`, stars: 0, hp: p.hp, ally: true });
@@ -3684,7 +3696,7 @@ export function createGame(ctx) {
       hero: st.hero, heroNeed: heroNeed(st.hero.lvl), hp: P.hp, mh: maxHp(), st: P.st, ms: maxSt(), foods: st.foods, status: st.status, rested: st.status.rested, bless: st.flags.bless, swimming: P.swimming,
       day: st.day, t: st.t, night: isNight(), untilNight: isNight() ? 0 : untilNight(), yaw: cam.yaw, pos: P.pos, altars, discovered: st.discovered, bosses: st.bosses, graves: st.graves, spawn: st.spawn,
       marks: mapMarks(), dungeon: D ? { N: D.N, open: D.open, ox: D.ox, oz: D.oz, C: D.CELL, down: D.down, chests: D.chests.filter(c => !c.hidden).map(c => ({ x: c.x, z: c.z, done: !!(st.chests[c.id] && !Object.keys(st.chests[c.id]).length) })), exit: D.exit } : null,
-      party: [...(game.netParty?.() || []), ...comps.map(c => ({ name: '🧔 ' + c.name, hp: c.hp / c.maxHp, order: ORDERS[c.order], hungry: c.hungry })), ...enemies.filter(e => e.tame && !e.remote).map(e => ({ name: (e.def.shape === 'wolf' ? '🐺 ' : '🐗 ') + e.petName, hp: e.hp / e.maxHp, order: PET_ORDERS[e.order] }))],
+      party: [...(game.netParty?.() || []), ...comps.map(c => ({ name: '🧔 ' + c.name, hp: c.hp / c.maxHp, order: ORDERS[c.order], hungry: c.hungry })), ...herdRow(), ...enemies.filter(e => e.tame && !e.remote && !(e.order === 'home' && e.def.shape !== 'wolf')).map(e => ({ name: (e.def.shape === 'wolf' ? '🐺 ' : '🐗 ') + e.petName, hp: e.hp / e.maxHp, order: petOrder(e) }))],
       season: SEASONS[season()][1], wx: (st.wx?.type || 'clear') === 'clear' ? '' : WEATHER[st.wx.type].i, comfort: st.comfortNow || 0, arrows: st.inv[arrowKind()] || 0, arrowFx: ARROW_FX[arrowKind()], arrowK: weapon().ranged && has(arrowKind()) ? arrowKind() : null, arrowsN: ARROWS.filter(k => has(k)).length, potions: st.inv.potion_heal || 0, healCd: st.status.healCd || 0, bombs: st.inv.bomb || 0, draw: weapon().ranged && P.draw > 0 ? clamp(P.draw / DRAW, 0, 1) : 0, daily: st.daily, hotbar: hotbar(), weapon: st.equip.weapon, power: st.activePower, powerCd: st.powerCd, biome: P.biome, exhausted: P.exhausted,
     });
   }
@@ -3694,7 +3706,7 @@ export function createGame(ctx) {
     return Object.assign(slot, {
       v: 2, t: st.t, day: st.day, playTime: st.playTime, fresh: false, story: st.story, storyIntro: st.storyIntro,
       player: D ? { x: D.ret.x, y: D.ret.y, z: D.ret.z, hp: P.hp, st: P.st, yaw: cam.yaw } : { x: P.pos.x, y: P.pos.y, z: P.pos.z, hp: P.hp, st: P.st, yaw: cam.yaw },
-      pins: st.pins, boats: boats.map(boatSnap), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
+      pins: st.pins, boats: boats.map(boatSnap), islSeen: [...st.islSeen], islVisited: [...st.islVisited], quest: st.quest, upg: st.upg, ach: [...st.ach], wx: st.wx, companions: comps.map(c => ({ name: c.name, hp: Math.round(c.hp), maxHp: c.maxHp, dmg: c.dmg, order: c.order, color: c.color })), compGraves: st.compGraves, daily: st.daily, pets: enemies.filter(e => e.tame).map(e => ({ type: e.type, x: e.order === 'home' ? e.home.x : (D ? D.ret.x : P.pos.x), z: e.order === 'home' ? e.home.z : (D ? D.ret.z : P.pos.z), hx: e.home.x, hz: e.home.z, name: e.petName, order: e.order, hp: Math.round(e.hp), fed: Math.round(e.fed || 0) })), cleared: [...st.cleared], waypoint: st.waypoint, ores: [...st.ores], flags: st.flags, stats: st.stats, chests: st.chests, sitesSeen: [...st.sitesSeen],
       inv: st.inv, owned: [...st.owned], equip: st.equip, foods: st.foods, bosses: [...st.bosses], powers: st.powers, activePower: st.activePower, powerCd: st.powerCd,
       rested: st.status.rested, foodlessT: st.foodlessT, spawn: st.spawn, graves: st.graves, skills: st.skills, hero: st.hero, talents: st.talents, tips: [...st.tips], explored: packBits(st.explored), discovered: [...st.discovered], victory: st.victory,
       planted: plantList(), ground: [...ground], removed: [...removed].filter(i => typeof i === 'number'), builds: builder.serialize(),
@@ -3711,7 +3723,7 @@ export function createGame(ctx) {
   normalizeLines(); initCoopHooks();
   dressPlayer(P.obj, st.equip, EQUIP);
   if (!slot.player) { P.hp = maxHp(); P.st = maxSt(); }
-  for (const pt of slot.pets || []) { const e = spawnEnemy(pt.type, pt.x + 1, pt.z + 1, { stars: 0 }); tameIt(e, true, pt.name, pt.hx ?? (pt.type === 'boar' ? pt.x : undefined), pt.hz ?? (pt.type === 'boar' ? pt.z : undefined)); if (pt.order) e.order = pt.order; }
+  for (const pt of slot.pets || []) { const e = spawnEnemy(pt.type, pt.x + 1, pt.z + 1, { stars: 0 }); tameIt(e, true, pt.name, pt.hx ?? (pt.type === 'boar' ? pt.x : undefined), pt.hz ?? (pt.type === 'boar' ? pt.z : undefined)); if (pt.order) e.order = pt.order; e.fed = +pt.fed || 0; }
   if (slot.fresh) setTimeout(() => tip('start'), 1500);
   envFog.copy(bFog[0]);
 
@@ -3719,7 +3731,7 @@ export function createGame(ctx) {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     scenery, warmList: () => { const c = makeCampVisual(0, 0).g; scene.remove(c); c.position.set(0, 0, 0); return [c]; }, // things that turn up later in the game, for the warm-up behind the loading screen
-    knows, hiddenRecipes: () => hidden(5).length, learn, readPlan, freshPlans, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    knows, hiddenRecipes: () => hidden(5).length, learn, herd, readPlan, freshPlans, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
