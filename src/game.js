@@ -2111,8 +2111,9 @@ export function createGame(ctx) {
   }
   function trackLine() {
     const t = trackNeeds(); if (!t) return null;
-    const miss = Object.entries(t.cost).filter(([k, n]) => stock(k) < n);
-    if (!miss.length) return [`📌 ${t.n}: усе є!`, t.station ? `${STATION_NAMES[t.station]} → Tab` : 'Tab → створити'];
+    const miss = Object.entries(t.cost).filter(([k, n]) => stock(k) < n), q = st.flags.track, k0 = q && !q.up && !knows(q.id) && 'plan' + planTier(q.id);
+    if (k0) return [`📌 ${t.n}: потрібен рецепт`, has(k0) ? `Прочитай у сумці: ${ITEMS[k0].n}` : `${ITEMS[k0].n}. ${ITEM_INFO[k0][0]}`];
+    if (!miss.length) return [`📌 ${t.n}: усе є!`, t.station ? `${STATION_NAMES[t.station]} → E` : 'Tab → створити'];
     return [`📌 ${t.n}`, Object.entries(t.cost).map(([k, n]) => `${stock(k) >= n ? '✅' : ''}${ITEMS[k].i} ${Math.min(stock(k), n)}/${n}`).join(' · ') + (ITEM_INFO[miss[0][0]] ? `<br>${ITEMS[miss[0][0]].i} ${ITEM_INFO[miss[0][0]][0]}` : '')];
   }
   function track(id, up) { const t = st.flags.track; st.flags.track = t && t.id === id && !!t.up === !!up ? null : { id, up: !!up }; UI.goals(goals()); }
