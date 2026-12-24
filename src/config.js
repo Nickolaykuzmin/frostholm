@@ -51,7 +51,7 @@ export const BIOMES = [
   { id: 1, name: 'Сутінковий Бір', tier: 2, ground: [.21, .31, .13], grass: [.24, .42, .15], grassDens: .55, fog: [.45, .55, .5], fogK: 1.5 },
   { id: 2, name: 'Гнилі Топи', tier: 3, ground: [.2, .21, .12], grass: [.29, .35, .15], grassDens: .42, fog: [.42, .47, .38], fogK: 2.6, weather: 'rain' },
   { id: 3, name: 'Крижані Вершини', tier: 4, ground: [.46, .47, .45], grass: [.46, .52, .38], grassDens: .2, fog: [.85, .89, .95], fogK: 1.8, weather: 'snow', cold: true },
-  { id: 4, name: 'Згарища', tier: 5, ground: [.24, .18, .15], grass: [.4, .2, .11], grassDens: .2, fog: [.62, .45, .35], fogK: 1.6, weather: 'ash' },
+  { id: 4, name: 'Згарища', tier: 5, ground: [.24, .18, .15], grass: [.4, .2, .11], grassDens: .2, fog: [.66, .36, .24], fogK: 1.6, weather: 'ash' },
 ];
 
 export const ITEMS = {
@@ -225,6 +225,7 @@ export const EQUIP = {
   spear_whisper: { n: 'Спис Шепоту', i: '🔱', slot: 'weapon', dmg: 27, chop: 1, mine: 0, model: 'spear', color: 0xc8a4ff, unique: 'u2', fx: 'bleed' },
   club_tide: { n: 'Молот Припливу', i: '🔨', slot: 'weapon', dmg: 36, chop: 1, mine: 0, model: 'club', color: 0x4aa08a, unique: 'u3', fx: 'poison' },
   bow_mirror: { n: 'Дзеркальний лук', i: '🏹', slot: 'weapon', dmg: 44, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0xcff4ff, unique: 'u4', fx: 'frost' },
+  shield_fort: { n: 'Щит Твердині', i: '🛡️', slot: 'shield', block: .92, step: .015, nofire: true, color: 0x6a4a8a, unique: 'f5' },
   axe_giant: { n: 'Сокира Велетнів', i: '🪓', slot: 'weapon', dmg: 58, chop: 6, mine: 0, model: 'axe', color: 0xb0502a, unique: 'u5', fx: 'bleed' },
   cloak: { n: 'Хутряний плащ', i: '🧥', slot: 'cloak', cold: true },
   lamp: { n: 'Ручний ліхтар', i: '🏮', slot: 'light', light: true }, // held in the left hand: the shield is put away while it burns
@@ -547,6 +548,13 @@ export const ENEMIES = {
   // things that only stand and hatch (egg): the queen's cocoons and the nests in the dusky wood
   cocoon: { n: 'Кокон', shape: 'blob', hp: 30, dmg: 0, speed: 0, size: .9, c1: 0xe6e2d8, c2: 0x8a7a6a, eyes: 0x331111, beh: 'neutral', egg: true, drops: [] },
   nest: { n: 'Павуче гніздо', shape: 'blob', hp: 170, dmg: 0, speed: 0, size: 1.7, c1: 0xcfc8bc, c2: 0x6a2a2a, eyes: 0x331111, beh: 'neutral', egg: true, drops: [['gland', 1, 2, 1], ['dust', 1, 1, 1], ['coin', 8, 14, 1]] },
+  // the stronghold in the burnt lands (siege.js). still: stands where it was put, siege.js moves its parts
+  fort_gate: { n: 'Брама Твердині', shape: 'fort', part: 'gate', hp: 420, dmg: 0, speed: 0, size: 2, c1: 0x3a2a20, c2: 0x5a4a3a, eyes: 0xb060ff, beh: 'neutral', still: true, drops: [] },
+  fort_bow: { n: 'Стріломет', shape: 'fort', part: 'bow', hp: 110, dmg: 44, speed: 0, size: 1.2, c1: 0x4a3626, c2: 0x55585e, eyes: 0xb060ff, beh: 'neutral', still: true, drops: [] },
+  fort_forge: { n: 'Кістяне горно', shape: 'fort', part: 'forge', hp: 300, dmg: 0, speed: 0, size: 1.6, c1: 0x2a2426, c2: 0xcabf9f, eyes: 0xb060ff, beh: 'neutral', still: true, drops: [['bone', 3, 6, 1]] },
+  ashbone: { n: 'Обвуглений кістяк', shape: 'biped', hp: 150, dmg: 34, speed: 5.4, size: 1.1, c1: 0x35302e, c2: 0x5a3a2a, eyes: 0xb060ff, beh: 'hostile', weapon: 'sword', bony: true, char: 0x4a3f3a, drops: [['bone', 1, 2, 1], ['coin', 2, 6, .5]] },
+  ashbone_archer: { n: 'Обвуглений лучник', shape: 'biped', hp: 110, dmg: 30, speed: 4.6, size: 1.05, c1: 0x35302e, c2: 0x5a3a2a, eyes: 0xb060ff, beh: 'hostile', atk: 'ranged', proj: { color: 0xc080ff, speed: 27 }, weapon: 'staff', bony: true, char: 0x4a3f3a, drops: [['bone', 1, 2, 1], ['arrow', 3, 6, .7]] },
+  fort_lord: { n: 'Воєвода Попелу', shape: 'biped', hp: 1500, dmg: 44, speed: 4.7, size: 2.1, c1: 0x2c2624, c2: 0x6a3aa0, eyes: 0xc070ff, beh: 'hostile', weapon: 'axe', bony: true, char: 0x3a3134, drops: [['coin', 40, 70, 1], ['totem', 1, 2, 1]] },
   trader: { n: 'Мандрівний торговець', shape: 'biped', hp: 9999, dmg: 0, speed: 0, size: 1, c1: 0x5a3a7a, c2: 0x8a6a3a, eyes: 0x222222, beh: 'passive', weapon: 'staff', proj: { color: 0xffd27a }, drops: [] },
   // --- more variety: new foes per biome ---
   ram: { n: 'Гірський баран', shape: 'deer', hp: 40, dmg: 9, speed: 6.5, size: .9, c1: 0xd8ccb0, c2: 0x7a6a50, eyes: 0x221100, beh: 'neutral', atk: 'charge', drops: [['meat', 1, 2, 1], ['leather', 1, 2, .8]] },
@@ -576,6 +584,8 @@ export const RESIST = {
   savage: { frost: 1.5, blunt: 1.25, fire: .5 }, shaman: { frost: 1.5, slash: 1.25, fire: 0 }, beetle: { pierce: 1.5, frost: 1.5, slash: .75, fire: 0 }, ashhound: { frost: 1.5, pierce: 1.25, fire: 0 }, magma: { ...ROCK, frost: 1.5, fire: 0 }, seaserpent: { pierce: 1.5, fire: .5 },
   b1: { pierce: 1.25 }, b2: { fire: 1.5, blunt: 1.25, poison: 0 }, b3: { fire: 1.5, slash: 1.25, poison: 0 }, b4: { fire: 1.5, blunt: 1.25, pierce: .5, frost: 0 }, b5: { frost: 1.5, pierce: 1.25, fire: 0 },
   i1: { slash: 1.25, poison: 1.5 }, i2: { fire: 1.5, slash: 1.25, poison: 0 }, i3: { fire: 1.5, blunt: 1.5, pierce: .5, frost: 0, poison: 0, bleed: 0 }, i4: { frost: 1.5, blunt: 1.5, pierce: .5, fire: 0, poison: 0, bleed: 0 },
+  ashbone: BONES, ashbone_archer: BONES, fort_lord: { blunt: 1.5, frost: 1.25, pierce: .75, fire: .5, poison: 0, bleed: 0 },
+  fort_gate: { fire: 1.5, blunt: 1.5, slash: .75, pierce: .25, poison: 0, bleed: 0 }, fort_bow: { fire: 1.5, blunt: 1.25, poison: 0, bleed: 0 }, fort_forge: { blunt: 1.5, frost: 1.5, pick: 1.5, fire: 0, poison: 0, bleed: 0 },
   cocoon: { fire: 1.5 }, nest: { fire: 1.5, slash: 1.25, poison: 0 },
   e1: { fire: 1.5, poison: 0, bleed: 0 }, e2: { fire: 1.5, slash: 1.25, blunt: .5, poison: .5 }, e3: { slash: 1.25, fire: .5, poison: 0 }, e4: { fire: 1.5, pierce: 1.25, frost: 0 }, e5: { frost: 1.5, pierce: 1.25, slash: .75, fire: 0 },
 };

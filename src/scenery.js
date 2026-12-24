@@ -144,5 +144,9 @@ export function createScenery(c) { // c: { scene, world, seed, RES, builds, busy
     if ((slow -= dt) > 0) return; slow = .4; for (const q of cells) { const on = Math.hypot(q.x - p.x, q.z - p.z) < q.far + CELL * .5; for (const m of q.l) m.visible = on; }
     for (const g of giants) g.g.visible = Math.hypot(g.x - p.x, g.z - p.z) < 640;
   }
-  return { update, giants, group, air, birds, cam: au.uCam.value, hide(on) { group.visible = air.visible = birds.visible = !on; for (const g of giants) g.g.visible = !on; } };
+  function clear(x, z, r) { // nothing small grows where something big was put later
+    const m = new THREE.Matrix4(), v = new V3(), none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const q of cells) { if (Math.abs(q.x - x) > r + CELL || Math.abs(q.z - z) > r + CELL) continue; for (const im of q.l) for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); v.setFromMatrixPosition(m); if (Math.hypot(v.x - x, v.z - z) < r) { im.setMatrixAt(i, none); im.instanceMatrix.needsUpdate = true; } } }
+  }
+  return { update, clear, giants, group, air, birds, cam: au.uCam.value, hide(on) { group.visible = air.visible = birds.visible = !on; for (const g of giants) g.g.visible = !on; } };
 }

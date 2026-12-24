@@ -470,6 +470,14 @@ export function createWorld(seed) {
 
   // ---------- levelling the ground ----------
   // An edit is a list of [vertex, height]. Heights are final values, so a list can be applied twice or in any order.
+  function scorch(x, z, r) { // the ground there takes the colour of the burnt lands: it may have been a beach before it was raised
+    const C = geo.attributes.color, T = STEP * 1.5, i0 = Math.floor((x - r + HALF) / STEP), j0 = Math.floor((z - r + HALF) / STEP), n = Math.ceil(2 * r / STEP) + 1;
+    for (let j = Math.max(0, j0); j <= Math.min(SEG, j0 + n); j++) for (let i = Math.max(0, i0); i <= Math.min(SEG, i0 + n); i++) {
+      const px = -HALF + i * STEP, pz = -HALF + j * STEP, k = 1 - S(r - T * 2, r, Math.hypot(px - x, pz - z)); if (k <= 0) continue; const q = j * W + i, v = .8 + N.vnoise(px * .3, pz * .3) * .25;
+      C.setXYZ(q, C.getX(q) * (1 - k) + bg[4].r * v * k, C.getY(q) * (1 - k) + bg[4].g * v * k, C.getZ(q) * (1 - k) + bg[4].b * v * k);
+    }
+    C.needsUpdate = true;
+  }
   function setGround(edits) {
     const old = [], touched = new Set(), P = geo.attributes.position, Nn = geo.attributes.normal; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const [i, h] of edits) {
@@ -566,5 +574,5 @@ export function createWorld(seed) {
     pool.list.forEach((t, i) => { t.mesh = pool.im; t.idx = i; pool.im.setColorAt(i, cc.setScalar(.88 + (i * 37 % 24) / 100)); if (t !== r) pool.im.setMatrixAt(i, t.matrix); }); pool.im.instanceColor.needsUpdate = true;
   }
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addGold: () => { addResources(golds); return golds; }, addResources, trails, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addGold: () => { addResources(golds); return golds; }, addResources, trails, scorch, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

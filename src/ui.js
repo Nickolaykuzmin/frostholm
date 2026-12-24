@@ -133,7 +133,7 @@ export function radial(d) {
 }
 
 // ---------- HUD ----------
-const icons = { warm: ['♨️', 'Зігрітий: холод не шкодить'], anti: ['💚', 'Захист від отрути'], poison: ['☠️', 'Отрута'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], hungry: ['🍽️', 'Голод: витривалість відновлюється повільніше'], rested: ['😌', 'Відпочилий'], ...Object.fromEntries(Object.entries(BLESS).map(([k, b]) => [k, [b.i, b.n]])) };
+const icons = { warm: ['♨️', 'Зігрітий: холод не шкодить'], anti: ['💚', 'Захист від отрути'], poison: ['☠️', 'Отрута'], burn: ['🔥', 'Гориш: перекид або вода гасить полум’я'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], hungry: ['🍽️', 'Голод: витривалість відновлюється повільніше'], rested: ['😌', 'Відпочилий'], ...Object.fromEntries(Object.entries(BLESS).map(([k, b]) => [k, [b.i, b.n]])) };
 let mmT = 0, fogCanvas = null, fogT = 0;
 export function hud(d) {
   const hpw = Math.max(0, d.hp / d.mh) * 100, stw = Math.max(0, d.st / d.ms) * 100;
@@ -146,6 +146,7 @@ export function hud(d) {
   // status
   const sl = [];
   if (d.status.poison > 0) sl.push(['poison', Math.ceil(d.status.poison)]);
+  if (d.status.burn > 0) sl.push(['burn', Math.ceil(d.status.burn)]);
   if (d.status.slow > 0) sl.push(['slow', '']);
   if (d.status.wet > 0) sl.push(['wet', '']);
   if (d.status.cold) sl.push(['cold', '']);

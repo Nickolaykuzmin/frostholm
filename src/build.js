@@ -1305,6 +1305,6 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  const api = { applySwap, applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, wallHit, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applySwap, applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addStatic, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, wallHit, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
   return api; // the game wraps add and remove, so moved pieces reach friends too
 }

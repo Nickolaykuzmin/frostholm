@@ -12,6 +12,7 @@ import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
 import { createWild } from './wild.js';
+import { createSiege } from './siege.js';
 import { createScenery } from './scenery.js';
 import { choose } from './dialog.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
@@ -77,7 +78,7 @@ export function createGame(ctx) {
     inv: Object.assign({}, slot.inv || {}), owned: new Set((slot.owned || ['fists']).filter(id => EQUIP[id])),
     equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null, boots: null, amulet: null, back: null }, slot.equip || {}), // back: the bow worn instead of a shield
     foods: (slot.foods || []).slice(), bosses: new Set(slot.bosses || []), powers: (slot.powers || []).slice(), activePower: slot.activePower || null, powerCd: slot.powerCd || 0,
-    status: { rested: slot.rested || 0, poison: 0, slow: 0, wet: 0, cold: false, hungry: (slot.foodlessT || 0) >= 120, power: null },
+    status: { rested: slot.rested || 0, poison: 0, burn: 0, slow: 0, wet: 0, cold: false, hungry: (slot.foodlessT || 0) >= 120, power: null },
     foodlessT: Math.max(0, Number(slot.foodlessT) || 0),
     spawn: slot.spawn || null, graves: (slot.graves || []).map(g => ({ ...g })), tips: new Set(slot.tips || []),
     explored: unpackBits(slot.explored, EXPN * EXPN), discovered: new Set(slot.discovered || []), victory: !!slot.victory,
@@ -122,7 +123,7 @@ export function createGame(ctx) {
     rage: id => { const b = ALL_BOSSES.find(x => x.id === id); if (b) { UI.banner(b.n, RAGE[id].n, '#ff7a5e'); AU.sfx('roar', { vol: .8 }); } },
     raidsoon: () => UI.toast(RAID_SOON, 'gold'),
     move: id => { const b = ALL_BOSSES.find(x => x.id === id); if (b && SIGN_MOVES[id]) { UI.banner(b.n, SIGN_MOVES[id].n, '#ffb35a'); AU.sfx('roar', { vol: .6, pitch: 1.2 }); } },
-    land: a => wild.landHere(a || {}), landend: a => wild.landOver(a || {}),
+    land: a => wild.landHere(a || {}), landend: a => wild.landOver(a || {}), siege: k => siege.news(String(k)),
     champion: b => { const c = CHAMPIONS.find(x => x.id === b); if (c) UI.banner(`💀 ${c.n} вийшов на полювання`, 'Сильний чемпіон біому шукає вас', '#ff9d7a'); },
     trader: () => UI.toast('🧺 Неподалік з\'явився мандрівний торговець', 'gold'),
     camp: () => UI.toast('⚔️ Розвідка: неподалік табір ворогів зі скарбом — позначено ⚔️', 'gold'),
@@ -305,7 +306,7 @@ export function createGame(ctx) {
       if (p.items) { const d = diffItems(p._ci || {}, p.items); if (d) { NW.send({ t: 'cd', u: p.uid, d }); p._ci = { ...p.items }; } } }
     for (const id in st.chests) { const d = diffItems(chestSh[id] || {}, st.chests[id]); if (d) { NW.send({ t: 'cd', id, d }); chestSh[id] = { ...st.chests[id] }; } }
   }
-  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, pins: st.pins, fog: packBits(st.explored), boats: boats.map(boatSnap), empty: [...emptyBushes].map(r => r.id) }; }
+  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, pins: st.pins, fog: packBits(st.explored), boats: boats.map(boatSnap), siege: siege.snap(), empty: [...emptyBushes].map(r => r.id) }; }
   function syncChestVisual(id, open) {
     const obj = sites.find(sv => sv.id === id)?.g.userData.chest || D?.chests.find(c => c.id === id)?.obj;
     if (open) openChestAnim(obj);
@@ -329,7 +330,7 @@ export function createGame(ctx) {
       }
       for (const id in st.chests) if (!w.chests?.[id]) delete st.chests[id];
       for (const id in w.chests || {}) st.chests[id] = setItems(st.chests[id] || {}, w.chests[id]);
-      st.pins = (w.pins || []).map(cleanPin).filter(Boolean); mergeFog(w.fog);
+      st.pins = (w.pins || []).map(cleanPin).filter(Boolean); mergeFog(w.fog); siege.onNet(w.siege || {});
       for (const b of boats.slice()) if (b !== boatRide && !(w.boats || []).some(q => q.id === b.id)) removeBoat(b);
       for (const b of w.boats || []) applyBoat(b);
     } finally { NW.applying = false; }
@@ -390,6 +391,7 @@ export function createGame(ctx) {
         case 'zone': if (m.sp === mySpace()) addZone(m.x, m.z, m.r, m.l, m.c, { visual: true }); break;
         case 'wprop': if (m.sp === mySpace()) wild.prop(String(m.id), +m.x, +m.z, !!m.on, !!m.gone); break;
         case 'wburn': wild.kindle(String(m.id)); break;
+        case 'siege': siege.onNet(m); break;
         case 'beam': if (m.sp === mySpace()) beam(m.x, m.z, m.c); break;
         case 'loot': { giveLoot(m.items); heroXp(m.xp); skillXp('combat', 2); dailyEvent('crowd', m.kill, 1); if (m.el) dailyEvent('elite', m.kill, 1); st.stats.kills++; break; }
         case 'bossdown': { const def = ALL_BOSSES.find(b => b.id === m.id); if (def) bossDefeated({ heat: +m.h || 0, bossDef: def, g: { position: new V3(m.x, 0, m.z) } }); break; }
@@ -481,6 +483,9 @@ export function createGame(ctx) {
     if ((slot.builds || []).some(b => Math.hypot(b.x - q.x, b.z - q.z) < q.r + 6)) { q.gone = true; scene.remove(q.g); continue; }
     builder.addStatics(q.g, { extra: q.solids }); for (const r of world.query(q.x, q.z, q.r, [])) if (!RES[r.kind].pickup) world.hideRes(r); wild.treasure(q);
   }
+  // the stronghold and the lake of lava in the burnt lands: after everything else, so nothing older moves
+  const siege = createSiege({ st, P, scene, world, scenery, enemies, slot, NW, UI, AU, rand, pick, altars, sites, spots: wild.spots, builder, RES, F: wild.F, tell, D: () => D, boss: () => boss, targets: () => targets(), telegraph: (...a) => telegraph(...a), burst: (...a) => burst(...a), snd: (...a) => snd(...a), shoot: (...a) => shoot(...a), wallHit: (...a) => wallHit(...a), resOf: (...a) => resOf(...a),
+    hurt: (...a) => hurt(...a), spawnEnemy: (...a) => spawnEnemy(...a), drop, giveLoot: (...a) => giveLoot(...a), give: (...a) => give(...a), gain: id => { if (!st.owned.has(id)) gainGear(id); }, heroXp: n => heroXp(n), skillXp: (...a) => skillXp(...a), saveGame: q => saveGame(q) });
   { const at = st.spawn || { x: 0, z: 0 }; for (const gr of st.graves) if (Math.abs(gr.x) > 2500) { gr.x = at.x + 1.5; gr.z = at.z + 1.5; } } // graves once left at a barrow's inner coordinates, far outside the world
   const rebuildGraves = () => { graveObjs.forEach(g => scene.remove(g)); graveObjs.length = 0; for (const gr of st.graves) { const g = makeGrave(); g.position.set(gr.x, world.groundY(gr.x, gr.z), gr.z); scene.add(g); graveObjs.push(g); } };
   rebuildGraves();
@@ -686,13 +691,13 @@ export function createGame(ctx) {
       if (P.rollT > 0 && !P.dodged && src && amount > 2) { P.dodged = true; P.st = Math.min(maxSt(), P.st + 12); UI.floatText(P.pos.clone().add(new V3(0, 2.2, 0)), '💨 Ухилився!', '#9fe8ff'); AU.sfx('swing', { pitch: 1.6 }); }
       return;
     }
-    let dmg = amount;
+    let dmg = amount, blockedIt = false;
     if (src && P.blocking) {
       const ang = Math.atan2(src.x - P.pos.x, src.z - P.pos.z);
       if (Math.abs(angDiff(P.facing, ang)) < 1.0) {
         const block = blockOf();
         const cost = dmg * .7;
-        if (P.st >= cost) { P.st -= cost * (1 - (sk('block') - 1) / 150) * stFactor(); P.stDelay = 1; dmg *= 1 - block; skillXp('block', 1.5); AU.sfx('block'); burst(new V3(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xd8c8a0, 5, 3); }
+        if (P.st >= cost) { P.st -= cost * (1 - (sk('block') - 1) / 150) * stFactor(); P.stDelay = 1; dmg *= 1 - block; blockedIt = true; skillXp('block', 1.5); AU.sfx('block'); burst(new V3(P.pos.x, P.pos.y + 1.2, P.pos.z), 0xd8c8a0, 5, 3); }
         else { P.st = 0; dmg *= .6; UI.toast('Щит пробито!'); }
       }
     }
@@ -705,9 +710,26 @@ export function createGame(ctx) {
     if (src) { const d = new V3(P.pos.x - src.x, 0, P.pos.z - src.z).normalize(); P.knock.addScaledVector(d, Math.min(10, 3 + dmg * .15)); }
     if (o.poison && !powerOn('p3') && !(st.status.anti > 0)) { st.status.poison = 8; tip('poison'); }
     if (o.slow) st.status.slow = 3.5;
+    if (o.fire && !blockedIt) ignite(amount);
     post.grade.uniforms.uHurt.value = Math.min(.6, .2 + dmg / 40);
     P.shake = Math.min(.5, .1 + dmg / 60);
     UI.floatText(P.pos.clone().add(new V3(0, 2.2, 0)), '-' + Math.round(dmg), '#ff6b5e');
+  }
+
+  // Fire of foes, of the sky and of lava sets the hero alight for a few seconds. A roll or water puts it out, rain shortens it.
+  const inWater = () => !D && (P.swimming || P.pos.y < .3);
+  function ignite(amount) {
+    if (EQUIP[st.equip.shield]?.nofire && !st.equip.light || inWater()) return;
+    const S = st.status; S.burnK = Math.max(S.burn > 0 ? S.burnK : 0, clamp(amount * .1, 2, 6)); S.burn = S.wet > 0 ? 2 : 4;
+    if (!st.tips.has('burn')) { st.tips.add('burn'); UI.guide('Ти гориш! Перекид (двічі W, A, S або D) чи вода збиває полум’я.'); }
+  }
+  function douse(why) { if (!(st.status.burn > 0)) return; st.status.burn = 0; UI.floatText(P.pos.clone().add(new V3(0, 2.4, 0)), why, '#9fe8ff'); AU.sfx('splash', { vol: .4, pitch: 1.5 }); }
+  let flameT = 0;
+  function burnTick(dt) {
+    const S = st.status; if (!(S.burn > 0)) return; if (st.dead) { S.burn = 0; return; }
+    if (inWater()) return douse('Вода загасила полум’я');
+    S.burn = Math.max(0, S.burn - dt); P.hp -= S.burnK * dt;
+    if ((flameT -= dt) <= 0) { flameT = .07; burst(P.pos.clone().add(new V3(rand(-.35, .35), rand(.3, 1.6), rand(-.35, .35))), 0xff7a1a, 1, 1.2, .5, true); }
   }
 
   // ---------- enemies ----------
@@ -1118,6 +1140,9 @@ export function createGame(ctx) {
       if (e.bossDef && d > 220) { UI.toast(def.n + ' повернувся до вівтаря'); drop(e.g); enemies.splice(i, 1); boss = null; UI.bossBar(null); for (const k in def.offer) give(k, def.offer[k], true); continue; }
       e.flash -= dt; e.hitT -= dt;
       for (const m of e.g.userData.mats) if (m.emissive) m.emissive.setHex(glowOf(e));
+      if (def.still) { // gates, engines and furnaces of a stronghold: siege.js decides what they do
+        p.set(e.home.x, e.baseY ?? p.y, e.home.z); e.kb.set(0, 0, 0); e.stun = 0; e.g.rotation.y = e.turn || 0; e.netSp = 0; e.netAtk = e.draw || 0; animateCreature(e.g, dt, 0, e.draw || 0, clock, 'over'); pose(e, dt); continue;
+      }
       if (e.bossDef) bossTrick(e, dt); else if (!e.fury && (e.mini || e.champion || e.captain) && e.hp < e.maxHp / 2) { e.fury = true; e.def = { ...e.def, speed: e.def.speed * 1.2 }; bossTag(e, '😡 Лють!', '#ff7a5e'); snd('roar', p, { vol: .5 }); } // half dead: faster and angrier
       let sp = 0, dir = null, atkK = 0;
       if (e.tame || e.trader) { const r = petAI(e, dt, d, toP); dir = r.dir; sp = r.sp; atkK = r.atkK || 0; }
@@ -1252,9 +1277,9 @@ export function createGame(ctx) {
       if (pr.visual) hit = [P.pos, ...NW.players().map(r => r.pos)].some(q => passes(was, mp, tmpV.set(q.x, q.y + 1, q.z)) < pr.r + .6); // the host deals the damage, here it only bursts
       for (const T of pr.visual ? [] : targets()) {
         if (hit) break;
-        if (passes(was, mp, tmpV.set(T.pos.x, T.pos.y + 1, T.pos.z)) < pr.r + .6 && !wallHit(mp, tmpV)) { hurtT(T, pr.dmg, mp, { poison: pr.poison, slow: pr.slow }); hit = true; }
+        if (passes(was, mp, tmpV.set(T.pos.x, T.pos.y + 1, T.pos.z)) < pr.r + .6 && !wallHit(mp, tmpV)) { hurtT(T, pr.dmg, mp, { poison: pr.poison, slow: pr.slow, fire: pr.fire }); hit = true; }
       }
-      if (!hit && (wall || mp.y < gY(mp.x, mp.z) || pr.life <= 0)) { hit = true; if (pr.aoe && !pr.visual) for (const T of targets()) if (Math.hypot(T.pos.x - mp.x, T.pos.z - mp.z) < pr.aoe && !wallHit(tmpV.copy(mp).setY(Math.max(mp.y, gY(mp.x, mp.z) + .6)), new V3(T.pos.x, T.pos.y + 1, T.pos.z))) hurtT(T, pr.dmg * .7, mp, { slow: pr.slow }); }
+      if (!hit && (wall || mp.y < gY(mp.x, mp.z) || pr.life <= 0)) { hit = true; if (pr.aoe && !pr.visual) for (const T of targets()) if (Math.hypot(T.pos.x - mp.x, T.pos.z - mp.z) < pr.aoe && !wallHit(tmpV.copy(mp).setY(Math.max(mp.y, gY(mp.x, mp.z) + .6)), new V3(T.pos.x, T.pos.y + 1, T.pos.z))) hurtT(T, pr.dmg * .7, mp, { slow: pr.slow, fire: pr.fire }); }
       if (hit) { burst(mp.clone(), pr.color, 8, 4, .5, true); snd(pr.aoe ? 'boom' : 'hit', mp, { vol: .6 }); scene.remove(pr.m); projectiles.splice(i, 1); }
     }
   }
@@ -1305,7 +1330,7 @@ export function createGame(ctx) {
         damageEnemy(e, dmg, P.pos, { player: true, heavy: P.heavy, big: P.finisher, poise: wt.poise, kb: wt.kb, ty, fx: w.fx }); any = true; skillXp('combat', P.heavy ? 1.5 : 1); applyFx(e, w, dmg); hitStop = P.heavy ? .12 : P.finisher ? .08 : .055; P.shake = Math.max(P.shake, P.heavy ? .18 : .07);
       }
     }
-    if (any) return;
+    if (any || siege.mine(w)) return;
     const pc = builder.pieceAt(camera, P);
     if (pc && Math.hypot(pc.x - P.pos.x, pc.z - P.pos.z) < 3.4 && Math.abs(pc.y - P.pos.y) < 3) { damagePiece(pc, w.dmg * .7 + w.chop * 6, true); return; }
     const r = aimResource(); if (!r) return;
@@ -1504,7 +1529,7 @@ export function createGame(ctx) {
       const done = st.bosses.has(a.boss), h = done && st.flags.beacon ? (st.flags.bheat?.[a.boss] || 0) + 1 : 0;
       res.push({ d, text: done ? h > 3 ? `${a.def.n} — підкорений ★★★` : h ? `Виклик ${'★'.repeat(h)}: ${a.def.n} (${costStr(a.def.offer)})` : `${a.def.n} — переможений ✓` : lookedAt(a, 0) ? `ще раз — розбудити: ${a.def.n}!` : `вівтар: ${a.def.n} (${costStr(a.def.offer)})`, act: () => { if (!done) wakeBoss(a, 0); else if (h && h <= 3) wakeBoss(a, h); } });
     }
-    wild.interact(res);
+    wild.interact(res); siege.interact(res);
     st.graves.forEach((gr, i) => {
       const d = Math.hypot(gr.x - P.pos.x, gr.z - P.pos.z); if (d > 2.5) return;
       res.push({ d, text: 'забрати речі з могили ⚰️', act: () => { for (const k in gr.inv) give(k, gr.inv[k], true); UI.toast('Речі повернено'); st.graves.splice(i, 1); rebuildGraves(); } });
@@ -1540,7 +1565,7 @@ export function createGame(ctx) {
     if (lastPiece !== def.id) { lastPiece = def.id; st.rotSet = false; }
     plan = builder.plan(def.id, st.rotIdx, camera, P, !st.rotSet, !!(keys.ShiftLeft || keys.ShiftRight));
     if (plan?.parts || plan?.moves) def.cost = plan.cost; // a roof costs what it is made of
-    planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 40));
+    planOk = builder.validate(plan, canPay, (x, z) => nearPiece('bench', x, z, 40)); if (planOk.ok && plan && siege.noBuild(plan.x ?? P.pos.x, plan.z ?? P.pos.z)) planOk = { ...planOk, ok: false, why: 'Ця земля належить Згарищам: тут не будують' };
     builder.showGhost(plan, planOk.ok);
     const weak = !def.prefab && planOk.sup != null && planOk.sup < .35; // colours show only when strength is the problem
     if (weak !== builder.integrity) builder.setIntegrityView(weak);
@@ -1776,11 +1801,11 @@ export function createGame(ctx) {
   function dodge(dir) {
     if (st.dead || st.buildMode || st.uiOpen || boatRide || P.rollT > 0 || !P.onGround || P.swimming) return false;
     if (P.st < 15) { UI.toast('Бракує витривалості'); return false; }
-    AU.sfx('swing', { pitch: .6 }); P.rollT = .55; P.iframes = Math.max(P.iframes, .42); P.dodged = false; P.st -= 15; P.stDelay = 1; P.swingT = P.hitPending = 0; P.work = null; P.blocking = false; P.rollDir.copy(dir); return true;
+    AU.sfx('swing', { pitch: .6 }); P.rollT = .55; P.iframes = Math.max(P.iframes, .42); P.dodged = false; P.st -= 15; P.stDelay = 1; P.swingT = P.hitPending = 0; P.work = null; P.blocking = false; P.rollDir.copy(dir); douse('Полум’я збито'); return true;
   }
   function tapDodge(code) {
     const now = performance.now(), twice = tap.c === code && now - tap.t < 260; tap.c = code; tap.t = twice ? 0 : now;
-    if (!twice || !enemies.some(q => q.aggro && !q.tame && q.g.position.distanceTo(P.pos) < 14 + q.size * 2)) return;
+    if (!twice || !(st.status.burn > 0) && !enemies.some(q => q.aggro && !q.tame && q.g.position.distanceTo(P.pos) < 14 + q.size * 2)) return;
     const [x, z] = TAP[code], c = Math.cos(cam.yaw), s = Math.sin(cam.yaw); dodge(new V3(c * x + s * z, 0, c * z - s * x));
   }
   function onKey(e, down) {
@@ -1900,14 +1925,14 @@ export function createGame(ctx) {
     const b = st.spawn && [...piecesOf('bed'), ...piecesOf('tent')].find(p => Math.hypot(p.x - st.spawn.x, p.z - st.spawn.z) < .5);
     const x = b ? b.x + 1.2 : 0, z = b ? b.z : 0;
     P.pos.set(x, Math.max(gY(x, z), builder.supportY(x, z, 999)) + .1, z); P.vel.set(0, 0, 0);
-    st.dead = false; P.hp = maxHp(); P.st = maxSt(); st.status.poison = 0;
+    st.dead = false; P.hp = maxHp(); P.st = maxSt(); st.status.poison = st.status.burn = 0;
     P.iframes = 3; P.knock.set(0, 0, 0); // a moment to look around
     for (const e of enemies.slice()) if (!e.bossDef && !e.remote && !e.tame && e.g.position.distanceTo(P.pos) < 40) { drop(e.g); enemies.splice(enemies.indexOf(e), 1); }
     UI.markDirty();
   }
 
   // ---------- environment (sky, fog, lights, weather) ----------
-  let sunElev = 1, clock = 0, envFog = new THREE.Color(), envK = 1;
+  let sunElev = 1, clock = 0, envFog = new THREE.Color(), envK = 1, ashK = 0; const ASH_H = new THREE.Color(.8, .25, .06), ASH_Z = new THREE.Color(.42, .11, .04);
   const C = {
     zDay: new THREE.Color(0x2f6fc4), hDay: new THREE.Color(0xa9cbe6), zDusk: new THREE.Color(0x3a4a7a), hDusk: new THREE.Color(0xf09a5e),
     zNight: new THREE.Color(0x050a1a), hNight: new THREE.Color(0x1a2a48), sunW: new THREE.Color(0xfff1d6), sunD: new THREE.Color(0xff9a55), moon: new THREE.Color(0x8fa6ff),
@@ -1925,14 +1950,16 @@ export function createGame(ctx) {
     const bf = bFog[P.biome], bk = BIOMES[P.biome].fogK;
     envFog.lerp(bf, Math.min(1, dt * .8)); envK = lerp(envK, bk, Math.min(1, dt * .8));
     const fogC = h.clone().lerp(envFog.clone().multiplyScalar(.25 + .75 * day), .35 + .15 * (envK - 1));
+    ashK = lerp(ashK, !D && P.biome === 4 ? 1 : 0, Math.min(1, dt * .5)); // the burnt lands lie under a red haze
+    if (ashK > .01) { const l = .16 + .84 * day; fogC.lerp(ASH_H.clone().multiplyScalar(l), .62 * ashK); z.lerp(ASH_Z.clone().multiplyScalar(l), .72 * ashK); }
     sky.uniforms.uZenith.value.copy(z); sky.uniforms.uHorizon.value.copy(fogC);
     sky.uniforms.uDay.value = day; sky.uniforms.uDusk.value = dusk; sky.uniforms.uNight.value = night;
-    sky.uniforms.uCloud.value = P.biome === 2 ? .9 : P.biome === 3 ? .7 : .45;
+    sky.uniforms.uCloud.value = P.biome === 2 ? .9 : P.biome === 3 ? .7 : .45 + .4 * ashK;
     sky.mesh.position.copy(camera.position);
     U.uSun.value.copy(sunDir); U.uSkyZ.value.copy(z); U.uSkyH.value.copy(fogC); U.uDayL.value = .15 + .85 * day;
     scene.fog.color.copy(fogC);
     const view = settings.view;
-    scene.fog.near = lerp(60, 110, day) / envK; scene.fog.far = Math.min(view, lerp(240, view, day) / Math.sqrt(envK));
+    scene.fog.near = lerp(60, 110, day) / envK; scene.fog.far = Math.min(view, lerp(240, view, day) / Math.sqrt(envK)); scene.fog.near *= 1 - .55 * ashK;
     const sunI = S(0, .2, sunElev), moonI = S(0, .2, -sunElev);
     const L = sunI >= moonI ? sunDir : sunDir.clone().negate();
     sun.intensity = sunI * 2.7 + moonI * 1.5;
@@ -1977,6 +2004,7 @@ export function createGame(ctx) {
     for (const p of piecesOf('smelter')) if (p.crop) src.push({ x: p.x + Math.sin(p.rot) * 1.5, y: p.y + 1, z: p.z + Math.cos(p.rot) * 1.5, c: 0xff8030, i: 20, r: 16, flick: true });
     for (const p of piecesOf('oven')) src.push({ x: p.x + Math.sin(p.rot) * 1.6, y: p.y + 1.1, z: p.z + Math.cos(p.rot) * 1.6, c: 0xff9a40, i: 24, r: 20, flick: true }); // in front of the mouth
     for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'torch' || p.id === 'forge') src.push({ x: p.x, y: p.y + (p.id === 'torch' ? 1.9 : 1.1), z: p.z, c: 0xff9a40, i: p.id === 'torch' ? 14 : p.id === 'forge' ? 18 : 34, r: p.id === 'torch' ? 14 : 22, flick: true });
+    if (!D) src.push(...siege.lights());
     for (const a of altars) src.push({ x: a.x, y: a.y + 2.5, z: a.z, c: a.def.glow, i: 10, r: 14 });
     if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: sv.rank > 1 ? 0xc07aff : 0xffc35a, i: 8 + 6 * sv.rank, r: 10 + 3 * sv.rank });
     if (D) { src.length = 0; for (const t of D.torches) src.push({ x: t.x, y: t.y, z: t.z, c: t.c || 0xff8a3a, i: 16, r: 15, flick: true }); }
@@ -2029,7 +2057,7 @@ export function createGame(ctx) {
     const g = [], line = (t, how = '') => `<b>${t}</b>${how ? `<small class="how">${how}</small>` : ''}`;
     if (raid || raidG) g.push(raidText());
     if (st.blood) g.push('🩸 <b>Кривавий місяць</b>: здобич ×2');
-    for (const q of wild.goal()) g.push(line(...q));
+    for (const q of [...wild.goal(), ...siege.goal()]) g.push(line(...q));
     for (const gr of st.graves.slice(-1)) g.push(line('⚰️ Твої речі', dirText(gr.x, gr.z)));
     if (st.waypoint) g.push(line('📍 Мітка', dirText(st.waypoint.x, st.waypoint.z)));
     const tr = trackLine(); if (tr) g.push(line(...tr));
@@ -2139,7 +2167,7 @@ export function createGame(ctx) {
     }
     for (const gr of st.graves) m.push({ x: gr.x, z: gr.z, icon: '⚰️', label: 'Твої речі', compass: true, target: true, color: '#9fd8ff' });
     for (const id of st.ores) { const r = world.resources[id]; if (r && r.alive) m.push({ x: r.x, z: r.z, icon: '●', label: '', small: true, ore: true, color: ORE_COL[r.kind] }); }
-    eventMarks(m); wild.marks(m);
+    eventMarks(m); wild.marks(m); siege.marks(m);
     for (const b of boats) m.push({ x: b.x, z: b.z, icon: '⛵', label: BOATS[b.type].n, small: true });
     for (const p of piecesOf('portal')) m.push({ x: p.x, z: p.z, icon: '🌀', label: p.label || 'Портал', color: '#b08aff' });
     for (const c of comps) m.push({ x: c.pos.x, z: c.pos.z, icon: '🧔', label: c.name, small: true });
@@ -3360,6 +3388,7 @@ export function createGame(ctx) {
     if (S2.hungry && !wasHungry) UI.toast('Голод: витривалість відновлюється повільніше. З’їж щось (F)', 'gold');
     if (!st.dead) {
       if (S2.poison > 0) P.hp -= 2.5 * dt * (1 - Math.min(.8, amu('anti')));
+      burnTick(dt);
       if (S2.cold) P.hp -= 1.1 * dt * (1 - (EQUIP[st.equip.boots]?.warm || 0));
       if (st.foods.length && !S2.cold) P.hp += (1.4 * (S2.rested > 0 ? 1.6 : 1) + (powerOn('p3') ? 2 : 0) + (warm ? 1.5 : 0) + (st.flags.beacon && nearPiece('beacon', P.pos.x, P.pos.z, 60) ? 1.5 : 0)) * dt;
       P.stDelay -= dt;
@@ -3372,7 +3401,7 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt); safe('wild', wild.update, dt);
+    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt); safe('wild', wild.update, dt); safe('siege', siege.update, dt);
     safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt); safe('zones', updateZones, dt);
     if (raid && raid.waves > 0 && !D) { const was = raid.nextWave; raid.nextWave -= dt; if (raid.first) raidRemind(was, raid.nextWave); if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) raidEnd('dawn');
@@ -3666,7 +3695,7 @@ export function createGame(ctx) {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     scenery, warmList: () => { const c = makeCampVisual(0, 0).g; scene.remove(c); c.position.set(0, 0, 0); return [c]; }, // things that turn up later in the game, for the warm-up behind the loading screen
-    knows, hiddenRecipes: () => hidden(5).length, learn, readPlan, wild, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    knows, hiddenRecipes: () => hidden(5).length, learn, readPlan, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
