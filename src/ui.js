@@ -138,7 +138,7 @@ let mmT = 0, fogCanvas = null, fogT = 0;
 export function hud(d) {
   const hpw = Math.max(0, d.hp / d.mh) * 100, stw = Math.max(0, d.st / d.ms) * 100;
   $('#hpf').style.width = hpw + '%'; $('#stf').style.width = stw + '%';
-  $('#stf').classList.toggle('ex', d.exhausted);
+  $('#stf').classList.toggle('ex', d.exhausted); $('#life').classList.toggle('low', d.hp > 0 && hpw < 30);
   const hpt = `${Math.ceil(Math.max(0, d.hp))} / ${Math.round(d.mh)}`; if ($('#hpt')._t !== hpt) { $('#hpt')._t = hpt; $('#hpt').textContent = hpt; }
   // foods
   const fh = d.foods.map(f => { const k = f.left / FOODS[f.id].dur; return `<div class="food">${icon(f.id, 40)}<i style="height:${(100 - k * 100).toFixed(0)}%"></i></div>`; }).join('') + (d.foods.length < 3 ? '<div class="food empty" title="F — поїсти">F</div>' : '');
@@ -175,7 +175,7 @@ export function hud(d) {
   if ($('#clock')._t !== ck) { $('#clock')._t = ck; $('#clock').innerHTML = pretty(ck); }
   compass(d);
   const ph = (d.party || []).map(c => `<div class="pm"><b>${pretty(esc(c.name))}</b><small>${pretty((c.hungry ? '🍽️ голодний · ' : '') + c.order)}</small><div class="bar thin"><i style="width:${Math.max(0, c.hp * 100).toFixed(0)}%;background:linear-gradient(90deg,#3a8a4a,#7fe08a)"></i></div></div>`).join('');
-  const pb = $('#party'); if (pb._h !== ph) { pb._h = ph; pb.innerHTML = ph; pb.style.display = ph ? '' : 'none'; }
+  const pb = $('#party'); if (pb._h !== ph) { pb._h = ph; pb.innerHTML = ph; pb.style.display = ph ? '' : 'none'; document.documentElement.style.setProperty('--party', ph ? pb.offsetHeight + 8 + 'px' : '0px'); }
   const hb2 = `<b>${d.hero.lvl}</b><i style="width:${(d.hero.xp / d.heroNeed * 100).toFixed(1)}%"></i>${d.hero.points ? `<em>+${d.hero.points}</em>` : ''}`;
   const lv = $('#herolvl'); if (lv._h !== hb2) { lv._h = hb2; lv.innerHTML = hb2; }
   mmT -= 1 / 60; if (mmT <= 0) { mmT = .1; minimap(d); }

@@ -7,15 +7,15 @@ kbd { font: 700 15px var(--body); color: #1a1613; background: linear-gradient(#d
 
 /* ---------- HUD ---------- */
 #hud, #toasts { font: 500 18px/1.3 var(--body); font-variant-numeric: lining-nums; color: var(--bone); text-shadow: 0 1px 3px #000, 0 0 10px rgba(0, 0, 0, .55); }
-#vitals, #hotbar, #mapbox, #goals, #compass, #bossbar, #prompt, #guide, #saga, #banner, #biome, #buildbar, #party, #toasts { zoom: var(--ui, 1); }
+#vitals, #life, #hotbar, #mapbox, #goals, #compass, #bossbar, #prompt, #guide, #saga, #banner, #biome, #buildbar, #party, #toasts { zoom: var(--ui, 1); }
 #guide, #saga, #party, #toasts .toast { background: radial-gradient(ellipse 60% 70%, rgba(6, 5, 4, .74), transparent); border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 #vitals { left: 40px; bottom: 36px; width: 330px; display: flex; flex-direction: column; }
 #vitals .vrow { order: -1; margin: 0 0 11px 52px; gap: 14px; min-height: 50px; } #foods { margin: 0; }
 .food { width: 50px; height: 50px; border: 0; border-radius: 0; background: var(--t-slot) center / 100% 100%; overflow: visible; } .food i { left: 11%; right: 11%; top: 11%; bottom: auto; background: rgba(0, 0, 0, .6); } .food .ico { position: static; } .food.empty { font: 700 17px var(--body); color: var(--ash); opacity: .85; }
-#vitals .bar { height: 28px; width: 330px; margin: 0; border-radius: 0; overflow: visible; background: none; border: 7px solid transparent; border-image: var(--t-trough) 10 14 fill / 7px 10px; box-sizing: border-box; }
-#vitals .bar i { border-radius: 0; box-shadow: none; } #vitals #hpf { background: linear-gradient(rgba(255, 255, 255, .22), transparent 40%, rgba(0, 0, 0, .4)), var(--t-iron), #a32a1b; background-blend-mode: normal, soft-light, normal; }
-#vitals .bar + .bar { height: 18px !important; width: 256px; margin-top: 3px; border-width: 5px 7px; } #vitals #stf { background: linear-gradient(rgba(255, 255, 255, .22), transparent 40%, rgba(0, 0, 0, .4)), var(--t-iron), #c08e3c; background-blend-mode: normal, soft-light, normal; } #vitals #stf.ex { background: #6b6252; }
-#vitals #hpt { inset: -7px 0; display: grid; place-items: center; font: 800 16px/1 var(--body); color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; } #hpt small { font-size: 19px; color: var(--ash); }
+#life .bar { position: relative; height: 30px; width: 460px; margin: 0; border-radius: 0; overflow: visible; background: none; border: 7px solid transparent; border-image: var(--t-trough) 10 14 fill / 7px 10px; box-sizing: border-box; }
+#life .bar i { border-radius: 0; box-shadow: none; } #life #hpf { background: linear-gradient(rgba(255, 255, 255, .22), transparent 40%, rgba(0, 0, 0, .4)), var(--t-iron), #a32a1b; background-blend-mode: normal, soft-light, normal; }
+#life .bar + .bar { height: 19px; width: 380px; margin-top: 3px; border-width: 5px 7px; } #life #stf { background: linear-gradient(rgba(255, 255, 255, .22), transparent 40%, rgba(0, 0, 0, .4)), var(--t-iron), #c08e3c; background-blend-mode: normal, soft-light, normal; } #life #stf.ex { background: #6b6252; }
+#life #hpt { inset: -7px 0; display: grid; place-items: center; font: 800 16px/1 var(--body); color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; } #hpt small { font-size: 19px; color: var(--ash); }
 #herolvl { left: 0; top: 0; width: 46px; height: 50px; border-radius: 0; background: var(--t-slot) center / 100% 100%; box-shadow: none; color: var(--bone); font: 400 23px var(--disp); overflow: visible; } #herolvl i { left: 7px; bottom: 6px; height: 3px; max-width: 32px; background: var(--frost); opacity: 1; } #herolvl em { right: -4px; top: -6px; border-radius: 0; background: #a32a1b; font: 800 14px/1.3 var(--body); padding: 0 5px; }
 #status { margin: 0; gap: 14px; flex-wrap: wrap; } .st { font-size: 25px; display: flex; align-items: center; gap: 4px; color: var(--bone); } .st em { position: static; font: 700 17px var(--body); text-shadow: inherit; }
 #hotbar { bottom: 28px; display: block; text-align: center; } #hotbar p { margin: 0 0 6px; font: 400 21px/1.2 var(--disp); min-height: 25px; } .hrow { display: flex; gap: 5px; align-items: flex-end; justify-content: center; } .hrow .gap { width: 16px; }
@@ -108,7 +108,7 @@ kbd { font: 700 15px var(--body); color: #1a1613; background: linear-gradient(#d
 #coopChip { position: fixed; left: 40px; top: 14px; zoom: var(--ui, 1); z-index: 20; pointer-events: none; font: 500 17px var(--body); color: var(--frost); text-shadow: 0 1px 3px #000, 0 0 8px #000; } #chat { position: fixed; left: 40px; bottom: 330px; width: 440px; zoom: var(--ui, 1); z-index: 31; pointer-events: none; font: 500 18px/1.3 var(--body); color: var(--bone); } #chatlog > div { width: fit-content; max-width: 100%; padding: 4px 26px 4px 10px; margin-top: 3px; background: linear-gradient(90deg, rgba(6, 5, 4, .62), transparent); text-shadow: 0 1px 3px #000; transition: opacity 1s; } #chatlog > .sys { color: var(--frost); } #chatlog > .old { opacity: 0; } #chatlog.open > .old { opacity: 1; } #chatin { display: none; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px 14px; pointer-events: auto; font: 500 19px var(--body); color: var(--bone); background: linear-gradient(rgba(10, 8, 7, .55), rgba(10, 8, 7, .7)), var(--t-hide); border: 1px solid #57504a; border-radius: 0; outline: none; box-shadow: 0 0 0 3px #15110f; }
 #fps { font: 700 14px var(--body); } #coopChip ~ #hud #guide { top: 44px; }
 body, button, label, select, .sl { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M3 2 L25 14 L15 17 L11 27 Z' fill='%23cfd6da' stroke='%23151210' stroke-width='2'/%3E%3Cpath d='M3 2 L15 17 L11 27 Z' fill='%237d868c'/%3E%3C/svg%3E") 3 2, default; }
-#lockHint, #clickToPlay > * { zoom: var(--ui, 1); } body:has(#party:not([style*="none"])) #toasts { bottom: 264px; } #chat { bottom: 404px; } .paneled #toasts { bottom: 4px !important; }
+#lockHint, #clickToPlay > * { zoom: var(--ui, 1); } .paneled #toasts { bottom: 4px !important; }
 
 /* a choice with pictures: the thing on the left, what it takes as small pictures */
 :is(.win, #w) .picks button.pic { display: grid; grid-template-columns: 84px 1fr; column-gap: 18px; padding: 8px 14px; align-items: center; } :is(.win, #w) .picks button.pic > .ico { grid-row: 1 / 3; } :is(.win, #w) .picks button.pic > b { align-self: end; } :is(.win, #w) .picks button.pic > span:last-child { align-self: start; }
@@ -117,3 +117,11 @@ body, button, label, select, .sl { cursor: url("data:image/svg+xml,%3Csvg xmlns=
 .paneled #fps { display: none; } /* it lay over the coins */
 #prompt .alt { margin-top: 8px; font-size: .84em; opacity: .85; } #prompt .alt kbd { margin-right: 6px; }
 :is(.win, #w) .recb h3 { display: flex; justify-content: space-between; align-items: baseline; } :is(.win, #w) .recb .allr { font: 600 16px var(--body); color: var(--ash); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; } :is(.win, #w) .recb .allr:hover { color: #bfe6f2; }
+
+/* health and stamina stand in the middle, right above the weapons: seen in a fight without looking away */
+#life { position: absolute; left: 50%; bottom: 146px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+#life #status { justify-content: center; margin-bottom: 7px; display: flex; } #life .bar i { transition: width .12s linear; }
+#life.low .bar:first-of-type, #life.low #hpt { filter: brightness(1.25); } #life.low #hpf { animation: lifeLow .8s ease-in-out infinite alternate; } @keyframes lifeLow { from { filter: brightness(.85); } to { filter: brightness(1.7) drop-shadow(0 0 9px #ff5a3c); } }
+#hud.build #life { left: 40px; bottom: 98px; transform: none; align-items: flex-start; } #hud.build #life .bar { width: 300px; } #hud.build #life .bar + .bar { width: 240px; }
+#party { bottom: 100px; } #toasts { bottom: calc(108px + var(--party, 0px)) !important; } #chat { bottom: calc(300px + var(--party, 0px)); } .paneled #toasts { bottom: 4px !important; } #hud.build ~ #toasts, body:has(#hud.build) #toasts { bottom: 176px !important; } body:has(#hud.build) #party { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #life.low #hpf { animation: none; } }
