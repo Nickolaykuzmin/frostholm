@@ -106,6 +106,7 @@ function buildKindGeometries() {
   G.ore_fe = rockG(0x45423f, 0x8a4a2a, 9);
   G.ore_ag = rockG(0x9aa0a8, 0xf2f6fb, 9);
   G.ore_ob = rockG(0x1d1820, 0x6a2a9a, 9);
+  G.ore_au = rockG(0x3a3230, 0xf0b63a, 9);
   G.crystal = mergeGeometries([0, 1, 2, 3, 4].map(i => col(tr(oct(.4), Math.cos(i * 1.3) * .35, .5 + (i % 2) * .2, Math.sin(i * 1.3) * .35, i * .3, i, .2 * i, .6, 1.8 + (i % 3) * .5, .6), i % 2 ? 0x9fe8ff : 0xc8f4ff)));
   return G;
 }
@@ -364,15 +365,15 @@ export function createWorld(seed) {
 
   // Finds that reward exploring: rich veins, thickets of berries and mushrooms, driftwood and hidden caches.
   // Their ids are given out later (addFinds, after the islands), so older saves keep all their ids.
-  const finds = [];
+  const finds = [], golds = []; let into = finds; // gold came later still: its ids follow the finds (addGold)
   const GONE = new Set(['log', 'stump', 'boulder']); // gave nothing, only stood in the way: no longer in the world, but they keep their ids for older saves
   {
     const er = mulberry(seed ^ 0x7E57ED);
     const add = (kind, x, z, s0) => {
       if (Math.abs(x) > HALF * .94 || Math.abs(z) > HALF * .94 || tooClose(x, z)) return;
       const def = RES[kind], h = groundY(x, z); if (h < (kind === 'branch' || kind === 'reed' ? .35 : 1) || slopeAt(x, z) > (def.rock ? 1.4 : .9)) return;
-      const s = s0 * (.9 + er() * .35), res = { id: 1e6 + finds.length, kind, x, y: h - (def.rock ? s * .25 : 0), z, s, sy: def.rock ? s * (.6 + er() * .4) : s, rot: er() * 6.28, hp: def.hp || 1, alive: true, r: (def.r || 0) * s, full: true };
-      finds.push(res); if (GONE.has(kind)) { res.alive = false; return; }
+      const s = s0 * (.9 + er() * .35), res = { id: 1e6 + into.length, kind, x, y: h - (def.rock ? s * .25 : 0), z, s, sy: def.rock ? s * (.6 + er() * .4) : s, rot: er() * 6.28, hp: def.hp || 1, alive: true, r: (def.r || 0) * s, full: true };
+      into.push(res); if (GONE.has(kind)) { res.alive = false; return; }
       const cx = Math.min(NC - 1, Math.max(0, Math.floor((x + HALF) / CH))), cz = Math.min(NC - 1, Math.max(0, Math.floor((z + HALF) / CH)));
       res.chunk = cz * NC + cx; if (!chunkLists.has(res.chunk)) chunkLists.set(res.chunk, {});
       const kl = chunkLists.get(res.chunk); (kl[kind] ||= []).push(res); if (kind === 'bush') (kl.bush_empty ||= []).push(res);
@@ -399,9 +400,11 @@ export function createWorld(seed) {
       else if (k < .6 && b < 3 && left.log > 0) { if (put('log', x, z)) left.log--; }
       else if (k < .64 && b < 3 && left.stump > 0) { if (put('stump', x, z)) left.stump--; }
     }
+    into = golds; const gr = mulberry(seed ^ 0x601D); let n = 0;
+    for (let t = 0; t < 20000 && n < 26; t++) { const x = (gr() - .5) * SIZE * .92, z = (gr() - .5) * SIZE * .92; if (biomeAt(x, z) !== 4 || groundY(x, z) < 1.6 || slopeAt(x, z) > 1.1) continue; n++; for (let i = 2 + Math.floor(gr() * 2); i > 0; i--) add('ore_au', x + (gr() - .5) * 7, z + (gr() - .5) * 7, 1.05); }
   }
 
-  // instanced meshes per chunk
+  // instanced meshes per chunk (every list of things has to be complete by now)
   const group = new THREE.Group();
   const chunks = [];
   const tmat = treeMaterial(), pmat = propMaterial();
@@ -561,5 +564,5 @@ export function createWorld(seed) {
     pool.list.forEach((t, i) => { t.mesh = pool.im; t.idx = i; pool.im.setColorAt(i, cc.setScalar(.88 + (i * 37 % 24) / 100)); if (t !== r) pool.im.setMatrixAt(i, t.matrix); }); pool.im.instanceColor.needsUpdate = true;
   }
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addResources, trails, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addGold: () => { addResources(golds); return golds; }, addResources, trails, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

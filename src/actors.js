@@ -77,6 +77,7 @@ export function makePlayerModel() {
   const gold = SM(0xd9a441, { metalness: .9, roughness: .3 }), fur = SM(0x8a6a4a, { roughness: 1 }), horn = SM(0xeee2c4, { roughness: .5, t: 'bone' }), eyeM = SM(0x1a1a1a, { roughness: .2 });
   const body = pivot(g, 0, 0, 0);
   const hip = pivot(body, 0, .9, 0), upper = pivot(hip, 0, -.9, 0); // the upper body turns and leans at the waist
+  const bootM = SM(0x5a3a22, { roughness: .85 }), amuM = SM(0xddcfae, { metalness: .5, roughness: .4 });
   // legs: hip and knee joints, trouser + wrapped shin + boot
   const knees = [], elbows = [];
   const legs = [-1, 1].map(s => {
@@ -85,7 +86,7 @@ export function makePlayerModel() {
     const q = pivot(p, 0, -.4, 0); knees.push(q);
     mk(capsule(.105, .24), wool, 0, -.15, 0, q);
     for (let k = 0; k < 3; k++) mk(new THREE.TorusGeometry(.11, .016, 6, 14).rotateX(Math.PI / 2), leather, 0, -.05 - k * .1, 0, q);
-    mk(capsule(.12, .12), leather, 0, -.36, .05, q).scale.set(1, 1, 1.35);
+    mk(capsule(.12, .12), bootM, 0, -.36, .05, q).scale.set(1, 1, 1.35);
     return p;
   });
   // torso
@@ -139,6 +140,9 @@ export function makePlayerModel() {
   mk(new THREE.SphereGeometry(.11, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), dmetal, 0, 0, .03, shield).rotation.x = Math.PI / 2;
   // shoulder plates, shown with armour
   const pads = [-1, 1].map(s => { const p = pivot(upper, s * .44, 1.47, 0); p.rotation.z = -s * .5; for (let k = 0; k < 3; k++) mk(new THREE.SphereGeometry(.17 - k * .012, 16, 8, 0, Math.PI * 2, 0, 1.3), k === 1 ? leather : metal, s * k * .035, -k * .06, 0, p).scale.set(1, .75, 1.1); p.visible = false; return p; });
+  // the bow that waits on the back, and the amulet on the chest
+  const backBow = pivot(upper, 0, 1.2, -.42); backBow.rotation.set(0, Math.PI, .7); const bw = weaponModels(backBow); for (const k in bw) if (k !== 'bow') backBow.remove(bw[k]); bw.bow.visible = true; bw.bow.rotation.set(0, Math.PI / 2, 0); backBow.visible = false;
+  const amulet = pivot(upper, 0, 1.36, .36); mk(new THREE.CylinderGeometry(.06, .06, .025, 14).rotateX(Math.PI / 2), amuM, 0, 0, 0, amulet); amulet.visible = false;
   // hand lantern: hangs from the left hand
   const lantern = pivot(elbows[1], 0, -.36, .05); lantern.rotation.x = 1.05; lantern.visible = false;
   mk(new THREE.TorusGeometry(.07, .012, 6, 16), dmetal, 0, -.05, 0, lantern);
@@ -146,8 +150,8 @@ export function makePlayerModel() {
   mk(new THREE.CylinderGeometry(.075, .075, .17, 10), glowMat(0xffb84a, 3), 0, -.28, 0, lantern).castShadow = false;
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; mk(new THREE.CylinderGeometry(.01, .01, .19, 5), dmetal, Math.cos(a) * .095, -.28, Math.sin(a) * .095, lantern); }
   mk(new THREE.CylinderGeometry(.11, .12, .035, 10), dmetal, 0, -.385, 0, lantern);
-  const keep = new Set([hairCap, beard, cloak, disc, rim]); for (const k in weapons) for (const q in weapons[k].userData) keep.add(weapons[k].userData[q]);
-  g.userData = { pads, body, hip, head, knees, elbows, hand, legs, armR, armL, weapons, shield, lantern, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  const keep = new Set([hairCap, beard, cloak, disc, rim, bw.bow.userData.head]); for (const k in weapons) for (const q in weapons[k].userData) keep.add(weapons[k].userData[q]);
+  g.userData = { backBow, backHead: bw.bow.userData.head, amulet, amuM, bootM, pads, body, hip, head, knees, elbows, hand, legs, armR, armL, weapons, shield, lantern, cloak, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
   bake(g, keep); g.scale.setScalar(.77); // 1.8 m with the helmet: rooms are 2 m high and doors 1.8 m
   return g;
 }
@@ -178,7 +182,10 @@ export function dressPlayer(model, eq, EQUIP) {
     if (w.model === 'bow') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
   }
   u.lantern.visible = !!eq.light; u.shield.visible = !!eq.shield && !eq.light; // one hand: lantern or shield
-  if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : 0x7d5530);
+  if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : eq.shield === 'shield_ag' ? 0xd8e0ea : 0x7d5530);
+  u.backBow.visible = !!eq.back && eq.weapon !== eq.back; if (eq.back) u.backHead.material.color.setHex(EQUIP[eq.back]?.color || 0x6b4a2f);
+  u.bootM.color.setHex(EQUIP[eq.boots]?.color || 0x5a3a22); u.bootM.metalness = ['boots_fe', 'boots_ag'].includes(eq.boots) ? .45 : 0;
+  u.amulet.visible = !!eq.amulet; if (eq.amulet) u.amuM.color.setHex(EQUIP[eq.amulet]?.color || 0xddcfae);
   u.cloak.visible = !!eq.cloak; for (const p of u.pads) p.visible = !!eq.armor;
   u.tunic.color.setHex(eq.armor ? EQUIP[eq.armor].color : (u.tunicBase ?? 0x7c2f24));
   if (eq.armor) u.tunic.metalness = eq.armor === 'armor_lea' ? 0 : .45; else u.tunic.metalness = 0;

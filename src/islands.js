@@ -66,6 +66,20 @@ export function createIslands(world, seed, scene) {
 
   // ---- resources (instanced per island, ids appended after the main island's) ----
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
+  const plant = (list, byKind, isl) => {
+    world.addResources(list);
+    for (const kind in byKind) {
+      const arr = byKind[kind], im = new THREE.InstancedMesh(world.KG[kind], RES[kind].tree ? world.tmat : world.pmat, arr.length);
+      im.castShadow = !RES[kind].pickup; im.receiveShadow = true;
+      arr.forEach((r, idx) => {
+        e.set(RES[kind].rock ? (r.rot * 3) % .6 : 0, r.rot, RES[kind].rock ? (r.rot * 7) % .5 : 0); q.setFromEuler(e);
+        m4.compose(v3.set(r.x, r.y, r.z), q, sc.set(r.s, r.sy, r.s)); im.setMatrixAt(idx, m4); r.mesh = im; r.idx = idx; r.matrix = m4.clone();
+        const j = .88 + ((r.id * 9301 + 49297) % 233280) / 233280 * .24; im.setColorAt(idx, cc.setRGB(j, j, j));
+      });
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere();
+      isl.group.add(im);
+    }
+  };
   for (const isl of islands) {
     const rr = mulberry(seed ^ (0xA11 + isl.k * 977)), byKind = {}, list = [];
     const table = BIOME_RES[isl.biome].filter(([k]) => !RES[k].bush);
@@ -83,18 +97,7 @@ export function createIslands(world, seed, scene) {
         }
       }
     }
-    world.addResources(list);
-    for (const kind in byKind) {
-      const arr = byKind[kind], im = new THREE.InstancedMesh(world.KG[kind], RES[kind].tree ? world.tmat : world.pmat, arr.length);
-      im.castShadow = !RES[kind].pickup; im.receiveShadow = true;
-      arr.forEach((r, idx) => {
-        e.set(RES[kind].rock ? (r.rot * 3) % .6 : 0, r.rot, RES[kind].rock ? (r.rot * 7) % .5 : 0); q.setFromEuler(e);
-        m4.compose(v3.set(r.x, r.y, r.z), q, sc.set(r.s, r.sy, r.s)); im.setMatrixAt(idx, m4); r.mesh = im; r.idx = idx; r.matrix = m4.clone();
-        const j = .88 + ((r.id * 9301 + 49297) % 233280) / 233280 * .24; im.setColorAt(idx, cc.setRGB(j, j, j));
-      });
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere();
-      isl.group.add(im);
-    }
+    plant(list, byKind, isl);
     // small map image
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const ctx = cv.getContext('2d'), img = ctx.createImageData(128, 128);
     const bg = new THREE.Color().setRGB(...BIOMES[isl.biome].ground, THREE.SRGBColorSpace);
@@ -107,6 +110,25 @@ export function createIslands(world, seed, scene) {
     }
     ctx.putImageData(img, 0, 0); isl.canvas = cv;
   }
+  // gold on the island of ash. Called after the finds of the main island: ids of older resources must not move
+  islands.addGold = () => {
+    const isl = islands.find(i => i.biome === 4), gr = mulberry(seed ^ 0x601E), list = []; if (!isl) return list;
+    for (let t = 0; t < 3000 && list.length < 26; t++) {
+      const a = gr() * 6.28, d = Math.sqrt(gr()) * isl.r, x = isl.cx + Math.cos(a) * d, z = isl.cz + Math.sin(a) * d, h = world.groundY(x, z), s = .8 + gr() * .6, sy = s * (.6 + gr() * .4), rot = gr() * 6.28;
+      if (h < 1.6 || world.slopeAt(x, z) > 1.1) continue;
+      list.push({ kind: 'ore_au', x, y: h - s * .25, z, s, sy, rot, hp: RES.ore_au.hp, alive: true, r: RES.ore_au.r * s, full: true, island: isl.k });
+    }
+    if (list.length) plant(list, { ore_au: list }, isl); return list;
+  };
+  // a flat spot for the altar of the island's master, away from the ruin and the barrow
+  islands.altarSpot = k => {
+    const isl = islands[k], rr = mulberry(seed ^ (0xB055 + k * 71)); let best = null, bs = 1e9;
+    for (let t = 0; t < 4000; t++) {
+      const a = rr() * 6.28, d = rr() * isl.r * .72, x = isl.cx + Math.cos(a) * d, z = isl.cz + Math.sin(a) * d, h = world.groundY(x, z); if (h < 2 || h > 34 || islands.siteSpots[k].some(o => Math.hypot(o.x - x, o.z - z) < 48)) continue;
+      let sl = world.slopeAt(x, z); for (let i = 0; i < 6; i++) { const q = world.groundY(x + Math.cos(i) * 10, z + Math.sin(i) * 10); sl += q < 1 ? 9 : Math.abs(q - h) / 14; } if (sl < bs) { bs = sl; best = { x, z, y: h }; }
+    }
+    return best;
+  };
   // flat spots for a ruin and a barrow on each island
   islands.siteSpots = islands.map(isl => {
     const rr = mulberry(seed ^ (0xB22 + isl.k * 131)), out = [];

@@ -20,14 +20,23 @@ export const LINES = {
   club: { n: 'Булава', ids: ['club', 'club_stone', 'club_fe', 'club_ag', 'club_ob'] },
   spear: { n: 'Спис', ids: ['spear', 'spear_cu', 'spear_fe', 'spear_ag', 'spear_ob'] },
   sword: { n: 'Меч', ids: ['sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'] },
-  bow: { n: 'Лук', ids: ['bow', 'bow_fe'] },
-  shield: { n: 'Щит', ids: ['shield_wood', 'shield_cu', 'shield_fe'] },
-  armor: { n: 'Броня', ids: ['armor_lea', 'armor_cu', 'armor_fe', 'armor_ag'] },
+  bow: { n: 'Лук', ids: ['bow', 'bow_fe', 'bow_ag', 'bow_ob'] },
+  shield: { n: 'Щит', ids: ['shield_wood', 'shield_cu', 'shield_fe', 'shield_ag'] },
+  armor: { n: 'Броня', ids: ['armor_lea', 'armor_cu', 'armor_fe', 'armor_ag', 'armor_au'] },
+  boots: { n: 'Взуття', ids: ['boots_lea', 'boots_fur', 'boots_fe', 'boots_ag'] },
+  amu_hp: { n: 'Амулет життя', ids: ['amu_hp1', 'amu_hp2', 'amu_hp3'] },
+  amu_st: { n: 'Амулет дихання', ids: ['amu_st1', 'amu_st2', 'amu_st3'] },
+  amu_dmg: { n: 'Амулет сили', ids: ['amu_dmg1', 'amu_dmg2', 'amu_dmg3'] },
 };
 // What one improvement (+1, +2, +3) gives. The numbers are chosen so that the next tier at +0 is never weaker than this one at +3.
 export const dmgAt = (e, L = 0) => Math.round(e.dmg * (1 + .12 * L));
 export const armorAt = (e, L = 0) => e.armor ? e.armor + .03 * L : 0;
-export const blockAt = (e, L = 0) => Math.min(.95, e.block + .03 * L);
+export const blockAt = (e, L = 0) => Math.min(.97, e.block + (e.step || .03) * L);
+export const speedAt = (e, L = 0) => e?.speed ? e.speed + .01 * L : 0; // boots: faster, and a run takes less stamina
+export const amuAt = (e, L = 0) => e?.amt ? e.amt + e.step * L : 0;
+const AMU_U = { hp: ['Здоров’я', ''], st: ['Витривалість', ''], dmg: ['Сила удару', '%'], luck: ['Більше зі скринь', '%'], anti: ['Слабша отрута', '%'] };
+// the one number that matters for gear that is not a weapon: v value, p its sign, u its name
+export const gearStat = (e, L = 0) => e.block ? { v: Math.round(blockAt(e, L) * 100), p: '%', u: 'Блок' } : e.armor ? { v: Math.round(armorAt(e, L) * 100), p: '%', u: 'Захист' } : e.speed ? { v: Math.round(speedAt(e, L) * 100), p: '%', u: 'Швидкість' } : e.amt ? { v: Math.round(amuAt(e, L) * (e.amt < 1 ? 100 : 1)), p: AMU_U[e.give][1], u: AMU_U[e.give][0] } : null;
 export const chopAt = (e, L = 0) => e.chop > 1 ? e.chop + L / 3 : e.chop;
 export const lineOf = id => { for (const k in LINES) { const i = LINES[k].ids.indexOf(id); if (i >= 0) return { key: k, line: LINES[k], tier: i }; } return null; };
 // real-time length of daylight and of night (seconds); daylight runs slower than night
@@ -53,6 +62,7 @@ export const ITEMS = {
   iceheart: { n: 'Крижане серце', i: '💠' }, totem: { n: 'Тотем', i: '🗿' }, copper: { n: 'Мідний злиток', i: '🟠' }, iron: { n: 'Залізний злиток', i: '⚙️' },
   copper_ore: { n: 'Мідна руда', i: '🟤' }, iron_ore: { n: 'Залізна руда', i: '⚫' }, silver_ore: { n: 'Срібна руда', i: '⚪' },
   silver: { n: 'Срібний злиток', i: '🥈' }, obsidian: { n: 'Обсидіан', i: '🔮' }, crystal: { n: 'Кристал', i: '💎' },
+  gold_ore: { n: 'Золота руда', i: '🟡' }, gold: { n: 'Золотий злиток', i: '🥇' }, dust: { n: 'Рунний пил', i: '🧂' },
   coin: { n: 'Монети', i: '🪙' }, raft: { n: 'Пліт', i: '🛶' }, drakkar: { n: 'Драккар', i: '⛵' }, arrow: { n: 'Стріли', i: '🏹' }, fish: { n: 'Сира риба', i: '🐟' }, fish_cooked: { n: 'Смажена риба', i: '🍣' },
   tree_seeds: { n: 'Насіння дерева', i: '🌰' }, carrot_seeds: { n: 'Насіння моркви', i: '🌱' }, barley_seeds: { n: 'Зерно ячменю', i: '🌾' }, carrot: { n: 'Морква', i: '🥕' }, barley: { n: 'Ячмінь', i: '🌾' },
   bread: { n: 'Хліб', i: '🍞' }, carrot_soup: { n: 'Морквяна юшка', i: '🥘' }, mead: { n: 'Медовуха', i: '🍺' }, treasure_map: { n: 'Мапа скарбів', i: '🗺️' },
@@ -66,7 +76,7 @@ export const ITEMS = {
 };
 
 // The smelter: one ore and FUEL wood become one bar in SMELT_T of a day (about 25 s by day, and a whole load over a night's sleep).
-export const SMELT = { copper_ore: 'copper', iron_ore: 'iron', silver_ore: 'silver' }, SMELT_T = .01, SMELT_FUEL = 2, SMELT_CAP = { ore: 30, wood: 60 };
+export const SMELT = { copper_ore: 'copper', iron_ore: 'iron', silver_ore: 'silver', gold_ore: 'gold' }, SMELT_T = .01, SMELT_FUEL = 2, SMELT_CAP = { ore: 30, wood: 60 };
 
 // where to get each item and what it is for (shown when hovering items)
 export const ITEM_INFO = {
@@ -86,8 +96,8 @@ export const ITEM_INFO = {
   fish: ['Риболовля вудкою біля води', 'Смаж на вогнищі'],
   fish_cooked: ['Вогнище: сира риба', 'Їжа'],
   blueprint: ['Скарби: руїни й великі скрині курганів', 'Клацни: відкриє рідкісний декор — люстру, картину, гобелен або стійку'],
-  rune_bleed: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: ворог стікатиме кров\'ю'], rune_frost: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: удари сповільнюють'],
-  rune_poison: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: удари отруюють'], rune_fire: ['Багаті й легендарні скарби', 'Візьми зброю в руки й клацни по руні: удари підпалюють'],
+  rune_bleed: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: ворог стікатиме кров\'ю'], rune_frost: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: удари сповільнюють'],
+  rune_poison: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: удари отруюють'], rune_fire: ['Багаті й легендарні скарби', 'Візьми меч, спис, булаву, сокиру або лук у руки й клацни по руні: удари підпалюють'],
   tree_seeds: ['Зрубай будь-яке дерево', 'Посади: тримай Q → «Двір» → «Саджанець». Виросте дерево тієї землі, де садиш'],
   carrot_seeds: ['Дика морква в Сутінковому Бору (E), торговець', 'Посади на грядці (E)'],
   barley_seeds: ['Дикий ячмінь у Зелених Пагорбах (E), торговець', 'Посади на грядці (E)'],
@@ -114,6 +124,9 @@ export const ITEM_INFO = {
   copper_ore: ['Скелі з помаранчевими жилами в Сутінковому Бору (Кайло I)', 'Плавильня: 1 руда + 2 деревини = злиток'],
   iron_ore: ['Чорні скелі з іржавими жилами в Гнилих Топях (Кайло II)', 'Плавильня: 1 руда + 2 деревини = злиток'],
   silver_ore: ['Світлі скелі в Крижаних Вершинах (Кайло III)', 'Плавильня: 1 руда + 2 деревини = злиток'],
+  gold_ore: ['Темні скелі із золотими жилами у Згарищах, найбільше на Вулканічному острові (Кайло IV)', 'Плавильня: 1 руда + 2 деревини = злиток'],
+  gold: ['Плавильня: золота руда + 2 деревини', 'Золота броня й золоті амулети'],
+  dust: ['Розбий зайву руну в сумці; скрині; торговець', '+2 і +3 для взуття й амулетів'],
   copper: ['Плавильня: мідна руда + 2 деревини; скрині, торговець', 'Кузня, мідні меч, сокира, щит, броня, Кайло II'],
   iron: ['Плавильня: залізна руда + 2 деревини; утопленики', 'Залізні меч, сокира, щит, броня, плащ, Кайло III'],
   silver: ['Плавильня: срібна руда + 2 деревини', 'Срібні меч і броня, Кайло IV'],
@@ -163,6 +176,8 @@ export const EQUIP = {
   sword_ob: { n: 'Обсидіановий клинок', i: '🗡️', slot: 'weapon', dmg: 66, chop: 1, mine: 0, model: 'sword', color: 0x6a2a9a },
   bow: { n: 'Мисливський лук', i: '🏹', slot: 'weapon', dmg: 16, chop: 1, mine: 0, model: 'bow', ranged: true },
   bow_fe: { n: 'Залізний лук', i: '🏹', slot: 'weapon', dmg: 30, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0x6a6f76 },
+  bow_ag: { n: 'Срібний лук', i: '🏹', slot: 'weapon', dmg: 42, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0xe4ebf2 },
+  bow_ob: { n: 'Обсидіановий лук', i: '🏹', slot: 'weapon', dmg: 58, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0x6a2a9a },
   rod: { n: 'Вудка', i: '🎣', slot: 'weapon', dmg: 3, chop: 1, mine: 0, model: 'rod', fishing: true },
   axe_guard: { n: 'Сокира Стража', i: '🪓', slot: 'weapon', dmg: 21, chop: 4, mine: 0, model: 'axe', color: 0x7fd8ff, unique: 1 },
   sword_bone: { n: 'Кістяний меч', i: '🗡️', slot: 'weapon', dmg: 25, chop: 1, mine: 0, model: 'sword', color: 0xe8dcc0, unique: 2, fx: 'bleed' },
@@ -177,16 +192,44 @@ export const EQUIP = {
   shield_wood: { n: "Дерев'яний щит", i: '🛡️', slot: 'shield', block: .6 },
   shield_cu: { n: 'Мідний щит', i: '🛡️', slot: 'shield', block: .72 },
   shield_fe: { n: 'Залізний щит', i: '🛡️', slot: 'shield', block: .82 },
+  shield_ag: { n: 'Срібний щит', i: '🛡️', slot: 'shield', block: .91, step: .02 },
   armor_lea: { n: 'Шкіряна броня', i: '🦺', slot: 'armor', armor: .12, color: 0x7a5a3a },
   armor_bone: { n: 'Кістяна броня', i: '🦴', slot: 'armor', armor: .18, color: 0xd8d0bc },
   armor_cu: { n: 'Мідна броня', i: '🦺', slot: 'armor', armor: .22, color: 0xb86a3a },
   armor_fe: { n: 'Залізна броня', i: '🦺', slot: 'armor', armor: .34, color: 0x8a9298 },
   armor_ag: { n: 'Срібна броня', i: '🦺', slot: 'armor', armor: .46, color: 0xd8e0ea },
+  armor_au: { n: 'Золота броня', i: '🦺', slot: 'armor', armor: .57, color: 0xd9a63a },
+  // boots: warm = the part of the harm of cold they keep away
+  boots_lea: { n: 'Шкіряні чоботи', i: '🥾', slot: 'boots', speed: .03, color: 0x6e4a2c },
+  boots_fur: { n: 'Хутряні чоботи', i: '🥾', slot: 'boots', speed: .06, warm: .5, color: 0x8a745c },
+  boots_fe: { n: 'Залізні чоботи', i: '🥾', slot: 'boots', speed: .09, warm: .5, color: 0x8a9298 },
+  boots_ag: { n: 'Срібні чоботи', i: '🥾', slot: 'boots', speed: .12, warm: .75, color: 0xd8e0ea },
+  // amulets: give = what it makes stronger
+  amu_hp1: { n: 'Кістяний амулет життя', i: '📿', slot: 'amulet', give: 'hp', amt: 6, step: 2, color: 0xddcfae },
+  amu_hp2: { n: 'Срібний амулет життя', i: '📿', slot: 'amulet', give: 'hp', amt: 12, step: 2, color: 0xd8e0ea },
+  amu_hp3: { n: 'Золотий амулет життя', i: '📿', slot: 'amulet', give: 'hp', amt: 18, step: 2, color: 0xd9a63a },
+  amu_st1: { n: 'Кістяний амулет дихання', i: '📿', slot: 'amulet', give: 'st', amt: 9, step: 3, color: 0xddcfae },
+  amu_st2: { n: 'Срібний амулет дихання', i: '📿', slot: 'amulet', give: 'st', amt: 18, step: 3, color: 0xd8e0ea },
+  amu_st3: { n: 'Золотий амулет дихання', i: '📿', slot: 'amulet', give: 'st', amt: 27, step: 3, color: 0xd9a63a },
+  amu_dmg1: { n: 'Кістяний амулет сили', i: '📿', slot: 'amulet', give: 'dmg', amt: .04, step: .01, color: 0xddcfae },
+  amu_dmg2: { n: 'Срібний амулет сили', i: '📿', slot: 'amulet', give: 'dmg', amt: .07, step: .01, color: 0xd8e0ea },
+  amu_dmg3: { n: 'Золотий амулет сили', i: '📿', slot: 'amulet', give: 'dmg', amt: .1, step: .01, color: 0xd9a63a },
+  // from the lords of the islands (i1-i4) and the secret places (u1-u5): one of each, never forged
+  amu_luck: { n: 'Амулет Капітана', i: '📿', slot: 'amulet', give: 'luck', amt: .3, step: .1, color: 0xe0b040, unique: 'i1' },
+  amu_anti: { n: 'Амулет Матері Боліт', i: '📿', slot: 'amulet', give: 'anti', amt: .5, step: .1, color: 0x7fae4a, unique: 'i2' },
+  boots_ice: { n: 'Чоботи Велета', i: '🥾', slot: 'boots', speed: .1, warm: .75, firm: true, color: 0xbfe6ff, unique: 'i3' },
+  club_volcano: { n: 'Серце Вулкана', i: '🔨', slot: 'weapon', dmg: 60, chop: 1, mine: 0, model: 'club', color: 0xff6a1a, unique: 'i4', fx: 'fire' },
+  cloak_wind: { n: 'Плащ Чотирьох Вітрів', i: '🧥', slot: 'cloak', cold: true, speed: .04, unique: 'u1' },
+  spear_whisper: { n: 'Спис Шепоту', i: '🔱', slot: 'weapon', dmg: 27, chop: 1, mine: 0, model: 'spear', color: 0xc8a4ff, unique: 'u2', fx: 'bleed' },
+  club_tide: { n: 'Молот Припливу', i: '🔨', slot: 'weapon', dmg: 36, chop: 1, mine: 0, model: 'club', color: 0x4aa08a, unique: 'u3', fx: 'poison' },
+  bow_mirror: { n: 'Дзеркальний лук', i: '🏹', slot: 'weapon', dmg: 44, chop: 1, mine: 0, model: 'bow', ranged: true, color: 0xcff4ff, unique: 'u4', fx: 'frost' },
+  axe_giant: { n: 'Сокира Велетнів', i: '🪓', slot: 'weapon', dmg: 58, chop: 6, mine: 0, model: 'axe', color: 0xb0502a, unique: 'u5', fx: 'bleed' },
   cloak: { n: 'Хутряний плащ', i: '🧥', slot: 'cloak', cold: true },
   lamp: { n: 'Ручний ліхтар', i: '🏮', slot: 'light', light: true }, // held in the left hand: the shield is put away while it burns
 };
 
-// runes: a lasting effect on a melee weapon. need: bosses beaten before the trader sells it
+export const RUNE_DUST = 4; // from one broken rune
+// runes: a lasting effect on a weapon. need: bosses beaten before the trader sells it
 export const RUNES = {
   bleed: { n: 'Руна крові', i: '🩸', d: 'Кровотеча', need: 0 }, frost: { n: 'Руна морозу', i: '❄️', d: 'Сповільнює', need: 3 },
   poison: { n: 'Руна отрути', i: '☠️', d: 'Отрута', need: 2 }, fire: { n: 'Руна вогню', i: '🔥', d: 'Підпалює', need: 1 },
@@ -194,15 +237,16 @@ export const RUNES = {
 // gear inside a chest: "sword_fe", improved "sword_fe+2", with a rune "sword_fe+2~fire"
 export const gearOf = key => { const [a, r] = String(key).split('~'), [id, l] = a.split('+'); return EQUIP[id] && !ITEMS[id] ? { id, L: Math.max(0, Math.min(3, +l || 0)), fx: RUNES[r] ? r : null, def: EQUIP[id] } : null; };
 export const gearKey = (id, L, fx) => id + (L ? '+' + L : '') + (fx ? '~' + fx : '');
-export const runeable = id => { const e = EQUIP[id]; return !!e && e.slot === 'weapon' && !e.fx && !e.ranged && !e.fishing && ['sword', 'axe', 'club', 'spear'].includes(e.model); };
+export const runeable = id => { const e = EQUIP[id]; return !!e && e.slot === 'weapon' && !e.fx && !e.fishing && ['sword', 'axe', 'club', 'spear', 'bow'].includes(e.model); };
 
 // Taking gear apart gives back half of its materials and half of what its improvements took. Boss trophies stay spent.
 // +2 and +3 also take trophies of the foes who live where the metal comes from (1 and 2 of them).
 const TROPHY = ['tusk', 'gland', 'slime', 'iceheart', 'totem'];
-const metalTier = id => { const u = EQUIP[id].unique, c = RECIPES.find(x => x.id === id)?.cost || {}; return u ? +String(u).replace('e', '') - 1 : c.obsidian ? 4 : c.silver ? 3 : c.iron ? 2 : c.copper || c.bone ? 1 : 0; };
+const metalTier = id => { const u = EQUIP[id].unique, c = RECIPES.find(x => x.id === id)?.cost || {}; return u ? +String(u).replace(/\D/g, '') - (/^i/.test(u) ? 0 : 1) : c.obsidian || c.gold ? 4 : c.silver ? 3 : c.iron ? 2 : c.copper || c.bone ? 1 : 0; };
 export const upgCost = (id, L) => { // what the step from +L to +(L+1) takes
   const base = RECIPES.find(x => x.id === id)?.cost || { iron: 3, coin: 20 }, cost = {};
   for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .5 * (L + 1));
+  if (['boots', 'amulet'].includes(EQUIP[id].slot)) { if (L) cost.dust = L; return cost; } // small things take rune dust instead of trophies
   if (L) { const t = TROPHY[metalTier(id)]; cost[t] = Math.max(cost[t] || 0, L); } return cost;
 };
 export const scrapOf = (id, L = 0) => {
@@ -241,6 +285,23 @@ export const RECIPES = [
   { id: 'armor_ag', station: 'forge', cost: { silver: 14, leather: 4 } },
   { id: 'pick4', station: 'forge', cost: { silver: 8, wood: 2, t4: 1 } },
   { id: 'sword_ob', station: 'forge', cost: { obsidian: 10, silver: 4 } },
+  { id: 'bow_ag', station: 'forge', cost: { silver: 8, wood: 8, crystal: 1 } },
+  { id: 'bow_ob', station: 'forge', cost: { obsidian: 8, silver: 4 } },
+  { id: 'shield_ag', station: 'forge', cost: { silver: 8, leather: 4 } },
+  { id: 'armor_au', station: 'forge', cost: { gold: 14, silver: 4, leather: 4 } },
+  { id: 'boots_lea', station: 'bench', cost: { leather: 5 } },
+  { id: 'boots_fur', station: 'forge', cost: { leather: 8, copper: 3 } },
+  { id: 'boots_fe', station: 'forge', cost: { iron: 6, leather: 4 } },
+  { id: 'boots_ag', station: 'forge', cost: { silver: 6, leather: 4 } },
+  { id: 'amu_hp1', station: 'bench', cost: { bone: 6, berries: 6 } },
+  { id: 'amu_st1', station: 'bench', cost: { bone: 6, mushroom: 4 } },
+  { id: 'amu_dmg1', station: 'bench', cost: { bone: 6, tusk: 2 } },
+  { id: 'amu_hp2', station: 'forge', cost: { silver: 5, berries: 10 } },
+  { id: 'amu_st2', station: 'forge', cost: { silver: 5, mushroom: 8 } },
+  { id: 'amu_dmg2', station: 'forge', cost: { silver: 5, crystal: 2 } },
+  { id: 'amu_hp3', station: 'forge', cost: { gold: 5, crystal: 2 } },
+  { id: 'amu_st3', station: 'forge', cost: { gold: 5, iceheart: 1 } },
+  { id: 'amu_dmg3', station: 'forge', cost: { gold: 5, totem: 1 } },
   { id: 'spear', station: 'bench', cost: { wood: 6, stone: 3 } },
   { id: 'spear_cu', station: 'forge', cost: { copper: 6, wood: 5 } },
   { id: 'spear_fe', station: 'forge', cost: { iron: 8, wood: 5 } },
@@ -392,9 +453,9 @@ export const ACHIEVEMENTS = [
   { id: 'wood2', i: '🌲', n: 'Гроза лісу', d: 'Зрубай 150 дерев', t: s => s.trees >= 150, coin: 60 },
   { id: 'kill1', i: '⚔️', n: 'Перша кров', d: 'Переможи 10 ворогів', t: s => s.kills >= 10, coin: 10 },
   { id: 'kill2', i: '💀', n: 'Берсерк', d: 'Переможи 150 ворогів', t: s => s.kills >= 150, coin: 80 },
-  { id: 'boss1', i: '⚡', n: 'Убивця Вепра', d: 'Переможи першого боса', t: (s, st) => st.bosses.size >= 1, coin: 30 },
+  { id: 'boss1', i: '⚡', n: 'Убивця Вепра', d: 'Переможи Вепра-Громовика', t: (s, st) => st.bosses.has('b1'), coin: 30 },
   { id: 'boss3', i: '👁️', n: 'Легенда Топів', d: 'Переможи трьох босів', t: (s, st) => st.bosses.size >= 3, coin: 100 },
-  { id: 'boss5', i: '👑', n: 'Володар Frostholm', d: 'Переможи всіх босів', t: (s, st) => st.bosses.size >= 5, coin: 300 },
+  { id: 'boss5', i: '👑', n: 'Володар Frostholm', d: 'Переможи п’ятьох головних босів', t: (s, st) => BOSSES.every(b => st.bosses.has(b.id)), coin: 300 },
   { id: 'beacon', i: '🗼', n: 'Світло маяка', d: 'Запали маяк Ейра', t: (s, st) => !!st.flags.beacon, coin: 100 },
   { id: 'heat5', i: '⭐', n: 'Гроза велетнів', d: 'Здобудь 5 зірок у викликах босів', t: (s, st) => Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0) >= 5, coin: 150 },
   { id: 'build1', i: '🔨', n: 'Тесляр', d: 'Збудуй 50 деталей', t: s => s.built >= 50, coin: 20 },
@@ -403,7 +464,7 @@ export const ACHIEVEMENTS = [
   { id: 'dung1', i: '⛬', n: 'Розкрадач курганів', d: 'Зачисть 3 кургани', t: (s, st) => [...st.cleared].filter(x => x[0] === 'd').length >= 3, coin: 60 },
   { id: 'fish1', i: '🎣', n: 'Рибалка', d: 'Злови 10 риб', t: s => s.fish >= 10, coin: 20 },
   { id: 'pet1', i: '❤', n: 'Друг звірів', d: 'Приручи тварину', t: s => s.pets >= 1, coin: 15 },
-  { id: 'comp1', i: '🧔', n: 'Ватажок', d: 'Найми двох товаришів', t: s => s.comps >= 2, coin: 25 },
+  { id: 'comp1', i: '🐺', n: 'Ватажок зграї', d: 'Приручи трьох тварин', t: s => s.pets >= 3, coin: 25 },
   { id: 'day10', i: '🌅', n: 'Виживальник', d: 'Проживи 10 днів', t: (s, st) => st.day >= 10, coin: 40 },
   { id: 'lvl10', i: '⭐', n: 'Досвідчений', d: 'Досягни 10 рівня героя', t: (s, st) => st.hero.lvl >= 10, coin: 50 },
   { id: 'ore1', i: '⛏️', n: 'Рудокоп', d: 'Знайди 20 рудних жил', t: (s, st) => st.ores.size >= 20, coin: 20 },
@@ -411,6 +472,9 @@ export const ACHIEVEMENTS = [
   { id: 'upg1', i: '⬆', n: 'Коваль', d: 'Покращ предмет до +3', t: (s, st) => Object.values(st.upg).some(v => v >= 3), coin: 40 },
   { id: 'port1', i: '🌀', n: 'Мандрівник порталами', d: 'Скористайся порталом', t: s => s.portals >= 1, coin: 15 },
   { id: 'sea1', i: '⛵', n: 'Мореплавець', d: 'Допливи до іншого острова', t: s => s.islands >= 1, coin: 50 },
+  { id: 'isle1', i: '👑', n: 'Володар островів', d: 'Переможи всіх чотирьох володарів островів', t: (s, st) => ISLE_BOSSES.every(b => st.bosses.has(b.id)), coin: 250 },
+  { id: 'stone1', i: '📜', n: 'Читець рун', d: 'Прочитай 10 рунних каменів', t: (s, st) => Object.keys(st.flags.wild?.stones || {}).length >= 10, coin: 100 },
+  { id: 'secret1', i: '⭐', n: 'Загадкар', d: 'Розгадай 3 таємні місця', t: (s, st) => Object.keys(st.flags.wild?.secrets || {}).length >= 3, coin: 80 },
   { id: 'sea4', i: '🗺️', n: 'Відкривач', d: 'Побувай на всіх островах', t: s => s.islands >= 4, coin: 150 },
   { id: 'camp1', i: '⚔️', n: 'Гроза таборів', d: 'Зачисть 3 табори ворогів', t: s => s.camps >= 3, coin: 40 },
   { id: 'storm', i: '⛈️', n: 'Під грозою', d: 'Переживи грозу надворі', t: s => s.storms >= 1, coin: 10 },
@@ -446,6 +510,7 @@ export const RES = {
   ore_ag: { rock: true, hp: 14, drop: { silver_ore: 3 }, r: 1, tier: 3 },
   crystal: { rock: true, hp: 6, drop: { crystal: 2 }, r: .8, tier: 3 },
   ore_ob: { rock: true, hp: 16, drop: { obsidian: 3 }, r: 1, tier: 4 },
+  ore_au: { rock: true, hp: 18, drop: { gold_ore: 3 }, r: 1, tier: 4 },
 };
 // per-biome density table for resources
 export const BIOME_RES = {
@@ -474,6 +539,9 @@ export const ENEMIES = {
   bandit_archer: { n: 'Розбійник-лучник', shape: 'biped', hp: 45, dmg: 10, speed: 5, size: 1, c1: 0x4a5a3a, c2: 0x3a2a1a, eyes: 0xffaa66, beh: 'hostile', atk: 'ranged', proj: { color: 0xd8c090, speed: 26 }, weapon: 'staff', drops: [['coin', 2, 6, .9], ['arrow', 4, 8, .8]] },
   greywolf: { n: 'Сірий вовк', shape: 'wolf', hp: 45, dmg: 9, speed: 7, size: .95, c1: 0x6a6a6a, c2: 0x4a4a4a, eyes: 0xffd040, beh: 'hostile', drops: [['meat', 1, 2, 1], ['leather', 1, 1, .7]] },
   seaserpent: { n: 'Морський змій', shape: 'serpent', hp: 260, dmg: 18, speed: 9, size: 1.5, c1: 0x1a4a5a, c2: 0x3aa0b0, eyes: 0xffee33, glow: 0x6af0ff, beh: 'hostile', drops: [['coin', 10, 25, 1], ['crystal', 1, 2, .6]] },
+  // things that only stand and hatch (egg): the queen's cocoons and the nests in the dusky wood
+  cocoon: { n: 'Кокон', shape: 'blob', hp: 30, dmg: 0, speed: 0, size: .9, c1: 0xe6e2d8, c2: 0x8a7a6a, eyes: 0x331111, beh: 'neutral', egg: true, drops: [] },
+  nest: { n: 'Павуче гніздо', shape: 'blob', hp: 170, dmg: 0, speed: 0, size: 1.7, c1: 0xcfc8bc, c2: 0x6a2a2a, eyes: 0x331111, beh: 'neutral', egg: true, drops: [['gland', 1, 2, 1], ['dust', 1, 1, 1], ['coin', 8, 14, 1]] },
   trader: { n: 'Мандрівний торговець', shape: 'biped', hp: 9999, dmg: 0, speed: 0, size: 1, c1: 0x5a3a7a, c2: 0x8a6a3a, eyes: 0x222222, beh: 'passive', weapon: 'staff', proj: { color: 0xffd27a }, drops: [] },
   // --- more variety: new foes per biome ---
   ram: { n: 'Гірський баран', shape: 'deer', hp: 40, dmg: 9, speed: 6.5, size: .9, c1: 0xd8ccb0, c2: 0x7a6a50, eyes: 0x221100, beh: 'neutral', atk: 'charge', drops: [['meat', 1, 2, 1], ['leather', 1, 2, .8]] },
@@ -502,16 +570,15 @@ export const RESIST = {
   icewolf: { fire: 1.5, frost: 0 }, yeti: { fire: 1.5, pierce: 1.25, frost: .5 }, golem: { ...ROCK, fire: 1.5, frost: 0 }, wraith: { fire: 1.5, slash: .5, pierce: .5, frost: 0, poison: 0, bleed: 0 },
   savage: { frost: 1.5, blunt: 1.25, fire: .5 }, shaman: { frost: 1.5, slash: 1.25, fire: 0 }, beetle: { pierce: 1.5, frost: 1.5, slash: .75, fire: 0 }, ashhound: { frost: 1.5, pierce: 1.25, fire: 0 }, magma: { ...ROCK, frost: 1.5, fire: 0 }, seaserpent: { pierce: 1.5, fire: .5 },
   b1: { pierce: 1.25 }, b2: { fire: 1.5, blunt: 1.25, poison: 0 }, b3: { fire: 1.5, slash: 1.25, poison: 0 }, b4: { fire: 1.5, blunt: 1.25, pierce: .5, frost: 0 }, b5: { frost: 1.5, pierce: 1.25, fire: 0 },
+  i1: { slash: 1.25, poison: 1.5 }, i2: { fire: 1.5, slash: 1.25, poison: 0 }, i3: { fire: 1.5, blunt: 1.5, pierce: .5, frost: 0, poison: 0, bleed: 0 }, i4: { frost: 1.5, blunt: 1.5, pierce: .5, fire: 0, poison: 0, bleed: 0 },
+  cocoon: { fire: 1.5 }, nest: { fire: 1.5, slash: 1.25, poison: 0 },
   e1: { fire: 1.5, poison: 0, bleed: 0 }, e2: { fire: 1.5, slash: 1.25, blunt: .5, poison: .5 }, e3: { slash: 1.25, fire: .5, poison: 0 }, e4: { fire: 1.5, pierce: 1.25, frost: 0 }, e5: { frost: 1.5, pierce: 1.25, slash: .75, fire: 0 },
 };
 // Every boss has a trick and a weak spot. ram: a charge that hits nobody leaves it stunned. brood: guarded while its helpers live. regen: heals when left alone.
 // shell: ice armour at 3/4, 1/2 and 1/4 of its health, which heavy blows break. heat: overheated after its breath and takes more damage.
 export const TRICK = {
+  i1: 'brood', i2: 'regen', i3: 'shell', i4: 'heat',
   b1: 'ram', e1: 'ram', e4: 'ram', b2: 'brood', e2: 'brood', b3: 'regen', e3: 'regen', b4: 'shell', b5: 'heat', e5: 'heat',
-};
-export const TRICK_TIP = {
-  ram: 'Відскоч від тарану: якщо бос нікого не зачепить, він на мить оглухне. Тоді бий!', brood: 'Поки живі помічники, бос майже невразливий. Спершу вбий їх, і він розгубиться.',
-  regen: 'Бос лікується, якщо його не бити. Не відступай надовго й бери протиотруту.', shell: 'Крижаний панцир розбивають важкі удари (R), добивання й булава.', heat: 'Після вогняного подиху бос перегрівається: у цю мить удари сильніші.',
 };
 // marks a player can put on the map: icon -> its usual name
 export const PINS = { '🏠': 'База', '⛏️': 'Руда', '📦': 'Схованка', '💀': 'Небезпека', '🌿': 'Припаси', '❗': 'Важливо' };
@@ -538,38 +605,70 @@ export const SPAWNS = {
 export const TIER_ENEMIES = { 1: ['boar', 'shade', 'wildling'], 2: ['spider', 'skeleton', 'skel_archer', 'skel_guard'], 3: ['drowned', 'slime', 'frog', 'leech', 'bogwitch'], 4: ['icewolf', 'golem', 'yeti', 'wraith'], 5: ['savage', 'shaman', 'beetle', 'ashhound'] };
 
 export const BOSSES = [
-  { id: 'b1', n: 'Вепр-Громовик', biome: 0, shape: 'boar', size: 3.4, hp: 1100, dmg: 22, speed: 6.5, c1: 0x3a3f55, c2: 0x1b1d29, eyes: 0x7fd8ff, glow: 0x7fd8ff, offer: { tusk: 3 }, attacks: ['charge', 'stomp', 'bolts'], trophy: 't1', power: 'p1', unlock: 'Кайло I (верстак) і кам\'яні будівлі' },
-  { id: 'b2', n: 'Королева Павутини', biome: 1, shape: 'spider', size: 3.6, hp: 1900, dmg: 27, speed: 6, c1: 0x1d1414, c2: 0x9a2a2a, eyes: 0xff2222, glow: 0xff4444, offer: { gland: 4 }, attacks: ['bite', 'web', 'summon'], summon: 'spider', trophy: 't2', power: 'p2', unlock: 'Кайло II — добування заліза' },
-  { id: 'b3', n: 'Гідра Трясовини', biome: 2, shape: 'hydra', size: 2.6, hp: 3400, dmg: 26, speed: 2.4, c1: 0x3d5a2a, c2: 0x8fae4a, eyes: 0xffee33, glow: 0x9cff3a, offer: { slime: 4 }, attacks: ['spit', 'sweep', 'spit'], trophy: 't3', power: 'p3', unlock: 'Кайло III — срібло і кристали' },
-  { id: 'b4', n: 'Ярл Інею', biome: 3, shape: 'biped', size: 4, hp: 5200, dmg: 54, speed: 4, c1: 0xbcd2e8, c2: 0x5d7da8, eyes: 0x9ff0ff, glow: 0x9ff0ff, weapon: 'axe', crown: true, offer: { iceheart: 3 }, attacks: ['shards', 'nova', 'melee'], trophy: 't4', power: 'p4', unlock: 'Кайло IV — обсидіан' },
-  { id: 'b5', n: 'Попелястий Змій', biome: 4, shape: 'serpent', size: 3, hp: 5600, dmg: 54, speed: 5, c1: 0x2a1410, c2: 0xff6a1a, eyes: 0xffdd33, glow: 0xff6a1a, offer: { obsidian: 5, totem: 2 }, attacks: ['breath', 'meteor', 'summon'], summon: 'beetle', trophy: 't5', power: 'p5', unlock: 'Перемога!' },
+  { id: 'b1', n: 'Вепр-Громовик', biome: 0, shape: 'boar', size: 3.4, hp: 1000, dmg: 19, speed: 6.5, c1: 0x3a3f55, c2: 0x1b1d29, eyes: 0x7fd8ff, glow: 0x7fd8ff, offer: { tusk: 3 }, attacks: ['charge', 'stomp', 'bolts'], trophy: 't1', power: 'p1', unlock: 'Кайло I (верстак) і кам\'яні будівлі' },
+  { id: 'b2', n: 'Королева Павутини', biome: 1, shape: 'spider', size: 3.6, hp: 2800, dmg: 28, speed: 6, c1: 0x1d1414, c2: 0x9a2a2a, eyes: 0xff2222, glow: 0xff4444, offer: { gland: 4 }, attacks: ['bite', 'web', 'summon'], summon: 'spider', trophy: 't2', power: 'p2', unlock: 'Кайло II — добування заліза' },
+  { id: 'b3', n: 'Гідра Трясовини', biome: 2, shape: 'hydra', size: 2.6, hp: 6500, dmg: 34, speed: 2.4, c1: 0x3d5a2a, c2: 0x8fae4a, eyes: 0xffee33, glow: 0x9cff3a, offer: { slime: 4 }, attacks: ['spit', 'sweep', 'spit'], trophy: 't3', power: 'p3', unlock: 'Кайло III — срібло і кристали' },
+  { id: 'b4', n: 'Ярл Інею', biome: 3, shape: 'biped', size: 4, hp: 8500, dmg: 62, speed: 4, c1: 0xbcd2e8, c2: 0x5d7da8, eyes: 0x9ff0ff, glow: 0x9ff0ff, weapon: 'axe', crown: true, offer: { iceheart: 3 }, attacks: ['shards', 'nova', 'melee'], trophy: 't4', power: 'p4', unlock: 'Кайло IV — обсидіан' },
+  { id: 'b5', n: 'Попелястий Змій', biome: 4, shape: 'serpent', size: 3, hp: 17500, dmg: 85, speed: 5, c1: 0x2a1410, c2: 0xff6a1a, eyes: 0xffdd33, glow: 0xff6a1a, offer: { obsidian: 5, totem: 2 }, attacks: ['breath', 'meteor', 'summon'], summon: 'beetle', trophy: 't5', power: 'p5', unlock: 'Перемога!' },
 ];
 
 // Optional "lord" bosses: one more per biome, found by exploring. No trophy gate; each drops a unique piece of gear.
 export const LORDS = [
-  { id: 'e1', n: 'Олень-Привид', biome: 0, shape: 'deer', size: 3, hp: 1300, dmg: 24, speed: 7, c1: 0xdfe8ff, c2: 0x9ab0ff, eyes: 0x9fd8ff, glow: 0xb8c8ff, offer: { meat: 6, leather: 4 }, attacks: ['charge', 'bolts', 'stomp', 'charge'], reward: 'bow_spirit', lord: true },
-  { id: 'e2', n: 'Праотець Мохобород', biome: 1, shape: 'biped', moss: true, size: 4.2, hp: 2200, dmg: 31, speed: 3.5, c1: 0x3e5a2a, c2: 0x5a4630, eyes: 0xffe066, glow: 0xb8ff6a, offer: { bone: 8, mushroom: 6 }, attacks: ['stomp', 'melee', 'summon', 'sweep'], summon: 'skeleton', reward: 'shield_moss', lord: true },
-  { id: 'e3', n: 'Король Утоплеників', biome: 2, shape: 'biped', crown: true, weapon: 'axe', size: 3.2, hp: 2800, dmg: 24, speed: 4, c1: 0x5b6b5a, c2: 0x2f3a2c, eyes: 0xb8ff66, glow: 0x6affc8, offer: { iron: 6, bone: 6 }, attacks: ['melee', 'spit', 'summon', 'sweep'], summon: 'drowned', reward: 'axe_drowned', lord: true },
-  { id: 'e4', n: 'Ватажок Хуртовини', biome: 3, shape: 'wolf', size: 3, hp: 3600, dmg: 43, speed: 8, c1: 0xeef4ff, c2: 0x9fb0c6, eyes: 0x66ccff, glow: 0x9ff0ff, offer: { crystal: 4, leather: 8 }, attacks: ['charge', 'nova', 'summon', 'bite'], summon: 'icewolf', reward: 'cloak_wolf', lord: true },
-  { id: 'e5', n: 'Матір Жуків', biome: 4, shape: 'beetle', size: 3.4, hp: 5000, dmg: 54, speed: 4.5, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, glow: 0xff8a2a, offer: { obsidian: 4, totem: 2 }, attacks: ['breath', 'summon', 'meteor', 'bite'], summon: 'beetle', reward: 'armor_ash', lord: true },
+  { id: 'e1', n: 'Олень-Привид', biome: 0, shape: 'deer', size: 3, hp: 1000, dmg: 21, speed: 7, c1: 0xdfe8ff, c2: 0x9ab0ff, eyes: 0x9fd8ff, glow: 0xb8c8ff, offer: { meat: 6, leather: 4 }, attacks: ['charge', 'bolts', 'stomp', 'charge'], reward: 'bow_spirit', lord: true },
+  { id: 'e2', n: 'Праотець Мохобород', biome: 1, shape: 'biped', moss: true, size: 4.2, hp: 2600, dmg: 29, speed: 3.5, c1: 0x3e5a2a, c2: 0x5a4630, eyes: 0xffe066, glow: 0xb8ff6a, offer: { bone: 8, mushroom: 6 }, attacks: ['stomp', 'melee', 'summon', 'sweep'], summon: 'skeleton', reward: 'shield_moss', lord: true },
+  { id: 'e3', n: 'Король Утоплеників', biome: 2, shape: 'biped', crown: true, weapon: 'axe', size: 3.2, hp: 6000, dmg: 32, speed: 4, c1: 0x5b6b5a, c2: 0x2f3a2c, eyes: 0xb8ff66, glow: 0x6affc8, offer: { iron: 6, bone: 6 }, attacks: ['melee', 'spit', 'summon', 'sweep'], summon: 'drowned', reward: 'axe_drowned', lord: true },
+  { id: 'e4', n: 'Ватажок Хуртовини', biome: 3, shape: 'wolf', size: 3, hp: 7600, dmg: 55, speed: 8, c1: 0xeef4ff, c2: 0x9fb0c6, eyes: 0x66ccff, glow: 0x9ff0ff, offer: { crystal: 4, leather: 8 }, attacks: ['charge', 'nova', 'summon', 'bite'], summon: 'icewolf', reward: 'cloak_wolf', lord: true },
+  { id: 'e5', n: 'Матір Жуків', biome: 4, shape: 'beetle', size: 3.4, hp: 14500, dmg: 78, speed: 4.5, c1: 0x3a1a10, c2: 0xff5a10, eyes: 0xffcc00, glow: 0xff8a2a, offer: { obsidian: 4, totem: 2 }, attacks: ['breath', 'summon', 'meteor', 'bite'], summon: 'beetle', reward: 'armor_ash', lord: true },
 ];
 LORDS.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
-export const ALL_BOSSES = [...BOSSES, ...LORDS];
+// The masters of the four islands (isle: index in ISLAND_DEFS). Nobody has to beat them; they are harder than the boss of the same land.
+export const ISLE_BOSSES = [
+  { id: 'i1', isle: 0, n: 'Капітан Розбійників', biome: 1, shape: 'biped', weapon: 'axe', crown: true, size: 3, hp: 3600, dmg: 34, speed: 5, c1: 0x5a2a22, c2: 0xc09030, eyes: 0xffc060, glow: 0xffb040, offer: { coin: 40, copper: 6 }, attacks: ['melee', 'sweep', 'summon', 'leap'], summon: 'bandit', reward: 'amu_luck', lord: true },
+  { id: 'i2', isle: 1, n: 'Матір Боліт', biome: 2, shape: 'biped', weapon: 'staff', size: 3.4, hp: 8000, dmg: 42, speed: 3.8, c1: 0x2f4a2a, c2: 0x8a9a4a, eyes: 0xc8ff5a, glow: 0x9cff3a, offer: { slime: 5, iron: 4 }, attacks: ['spit', 'nova', 'summon', 'melee'], summon: 'leech', reward: 'amu_anti', lord: true },
+  { id: 'i3', isle: 2, n: 'Крижаний Велет', biome: 3, shape: 'golem', size: 3.8, hp: 11000, dmg: 74, speed: 3.6, c1: 0xc4dcee, c2: 0x7a9ab8, eyes: 0x9ff0ff, glow: 0x9ff0ff, offer: { crystal: 5, iceheart: 2 }, attacks: ['stomp', 'shards', 'sweep', 'leap'], reward: 'boots_ice', lord: true },
+  { id: 'i4', isle: 3, n: 'Серце Вулкана', biome: 4, shape: 'golem', size: 4, hp: 21000, dmg: 98, speed: 3.8, c1: 0x3a2420, c2: 0xff5a1a, eyes: 0xffcc33, glow: 0xff7a2a, offer: { gold: 3, totem: 2 }, attacks: ['meteor', 'stomp', 'breath', 'sweep'], reward: 'club_volcano', lord: true },
+];
+ISLE_BOSSES.forEach(l => l.unlock = 'Унікальне спорядження: ' + EQUIP[l.reward].i + ' ' + EQUIP[l.reward].n);
+export const ALL_BOSSES = [...BOSSES, ...LORDS, ...ISLE_BOSSES];
+// The own move of each boss, from half of its health (wild.js). hatch: who comes out of the cocoons
+export const SIGN_MOVES = {
+  b1: { k: 'hunt', n: 'Гроза йде за тобою: не зупиняйся!' }, b2: { k: 'eggs', hatch: 'spider', n: 'Розбий кокони, поки павуки не вилупились!' }, b3: { k: 'dive', n: 'Гідра пірнула! Геть із калюж' },
+  b4: { k: 'white', n: 'Хуртовина! Торкнись жаровні й тримайся вогню' }, b5: { k: 'fire', n: 'Усе горить! Безпечно лише в синіх колах' },
+  i1: { k: 'hunt', n: 'Залп лучників: не зупиняйся!' }, i2: { k: 'eggs', hatch: 'leech', n: 'Розчави кладку, поки не вилупились п’явки!' }, i3: { k: 'white', n: 'Крижаний подих! Торкнись жаровні й тримайся вогню' }, i4: { k: 'fire', n: 'Лава піднялась! Безпечно лише в синіх колах' },
+};
+// Ten stones with the old tale, two in each land
+export const STONES = [
+  'Перший вогонь на маяку запалили не для кораблів. Його запалили, щоб темрява знала межу.', 'П’ять сестер ткали завісу над Бором. Четверо пішли додому. П’ята й досі тче.',
+  'Коли болото співає, не підспівуй. Воно запам’ятає твій голос.', 'Ярл просив у зими один рік миру. Зима погодилась і забрала всі інші.',
+  'Змій не народився з вогню. Він випив його, бо боявся темряви більше за всіх.', 'Вепр був сторожем дороги. Грім дістався йому за те, що він не відступив.',
+  'Хто йде Бором уночі, хай несе світло в лівій руці: у правій має бути зброя.', 'Дзвони на острові Туманів вилили з якорів. Тому вони кличуть до берега.',
+  'На льоду не став питань. Лід відповідає тріщиною.', 'Золото Велетнів тепле й узимку. Кажуть, воно пам’ятає сонце, якого вже немає.',
+];
+// One secret place in each land. order: sun = from the east with the sun, low = by the voice of the bell, small = by height; time: light them all within so many seconds
+export const SECRETS = [
+  { id: 'u1', n: 'Коло Вітрів', look: 'stone', order: 'sun', glow: 0xbfe8a0, reward: 'cloak_wind', hint: 'Торкнися каменів так, як іде сонце: зі сходу на південь, далі захід і північ.', after: 'Чотири вітри заснули в каменях.' },
+  { id: 'u2', n: 'Шепітні Вогні', look: 'fire', time: 14, glow: 0xc8a4ff, reward: 'spear_whisper', hint: 'Чотири вогні мають горіти разом. Вони не люблять чекати: поквапся.', after: 'Вогні шепочуть, але вже без злості.' },
+  { id: 'u3', n: 'Затоплені Дзвони', look: 'bell', order: 'low', glow: 0x6affc8, reward: 'club_tide', hint: 'Спершу найнижчий голос, далі вищий, і так до найтоншого. Помилишся — почуєш їх знову.', after: 'Дзвони мовчать. Вода відступила.' },
+  { id: 'u4', n: 'Дзеркало Льоду', look: 'stone', order: 'small', glow: 0x9ff0ff, reward: 'bow_mirror', hint: 'Лід росте поволі: від найменшого каменя до найбільшого.', after: 'У дзеркалі видно лише тебе.' },
+  { id: 'u5', n: 'Кузня Велетнів', look: 'fire', time: 40, guard: 'savage', glow: 0xff8a3a, reward: 'axe_giant', hint: 'Запали чотири горна, доки не згасло перше. Велетнів немає, та сторожі лишились.', after: 'Горна охололи. Робота скінчена.' },
+];
 // Below half health a boss changes the fight: two more attacks and burning/frozen/poisoned ground (zone: what it does to you)
 export const RAGE = {
   b1: { add: ['leap', 'zones'], n: 'Грім рветься назовні!' }, b2: { add: ['zones', 'ring'], zone: 'slow', n: 'Павутиння вкриває землю!' }, b3: { add: ['zones', 'ring'], zone: 'poison', n: 'Трясовина кипить отрутою!' },
   b4: { add: ['leap', 'zones'], zone: 'slow', n: 'Земля береться кригою!' }, b5: { add: ['ring', 'zones'], zone: 'fire', n: 'Попіл спалахує!' },
   e1: { add: ['leap', 'ring'], n: 'Привид роздвоюється у світлі!' }, e2: { add: ['leap', 'zones'], zone: 'slow', n: 'Коріння лізе з-під землі!' }, e3: { add: ['zones', 'ring'], zone: 'poison', n: 'Глибини кличуть!' },
+  i1: { add: ['zones', 'charge'], zone: 'fire', n: 'Команда йде в бій!' }, i2: { add: ['zones', 'ring'], zone: 'poison', n: 'Трясовина слухається її!' }, i3: { add: ['zones', 'ring'], zone: 'slow', n: 'Острів тріщить від морозу!' }, i4: { add: ['zones', 'ring'], zone: 'fire', n: 'Вулкан прокинувся!' },
   e4: { add: ['leap', 'ring'], zone: 'slow', n: 'Хуртовина лютує!' }, e5: { add: ['zones', 'ring'], zone: 'fire', n: 'Рій прокинувся!' },
 };
 
 // Roaming champions: named elites that hunt at night in their biome (one more "boss" per biome, no altar).
+// a wandering champion has about 40% of the health of its land's boss
 export const CHAMPIONS = [
-  { id: 'c1', base: 'boar', n: 'Ікластий Ватажок', biome: 0, hpK: 9, dmgK: 2.2, size: 1.9, loot: { leather: 6, tusk: 3, coin: 40 } },
-  { id: 'c2', base: 'spider', n: 'Чорна Вдова', biome: 1, hpK: 9, dmgK: 2, size: 1.9, loot: { gland: 4, copper: 8, coin: 60 } },
-  { id: 'c3', base: 'drowned', n: 'Болотяний Владика', biome: 2, hpK: 8, dmgK: 1.9, size: 1.7, loot: { iron: 8, bone: 6, coin: 80 } },
-  { id: 'c4', base: 'icewolf', n: 'Морозний Ікол', biome: 3, hpK: 8, dmgK: 1.8, size: 1.8, loot: { silver: 6, crystal: 3, coin: 100 } },
-  { id: 'c5', base: 'savage', n: 'Вождь Черепоголовів', biome: 4, hpK: 7, dmgK: 1.7, size: 1.6, loot: { obsidian: 5, totem: 2, coin: 140 } },
+  { id: 'c1', base: 'boar', n: 'Ікластий Ватажок', biome: 0, hpK: 3.8, dmgK: 1.15, size: 1.9, loot: { leather: 6, tusk: 3, coin: 40 } },
+  { id: 'c2', base: 'spider', n: 'Чорна Вдова', biome: 1, hpK: 4.7, dmgK: 1, size: 1.9, loot: { gland: 4, copper: 8, coin: 60 } },
+  { id: 'c3', base: 'drowned', n: 'Болотяний Владика', biome: 2, hpK: 4.3, dmgK: 0.9, size: 1.7, loot: { iron: 8, bone: 6, coin: 80 } },
+  { id: 'c4', base: 'icewolf', n: 'Морозний Ікол', biome: 3, hpK: 4.6, dmgK: 1, size: 1.8, loot: { silver: 6, crystal: 3, coin: 100 } },
+  { id: 'c5', base: 'savage', n: 'Вождь Черепоголовів', biome: 4, hpK: 3.7, dmgK: 0.85, size: 1.6, loot: { obsidian: 5, totem: 2, coin: 140 } },
 ];
 
 export const POWERS = {

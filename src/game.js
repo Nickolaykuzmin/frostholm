@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, TRICK_TIP, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { makePlayerModel, gearModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave } from './actors.js';
 import { createBuilder, prefabParts, PREFABS, pieceThumb } from './build.js';
@@ -11,6 +11,7 @@ import { createIslands, makeBoat, BOATS } from './islands.js';
 import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
+import { createWild } from './wild.js';
 import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
 import { RARE, rarePrice, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T } from './shop.js';
 import { HALF, SIZE, WATER } from './world.js';
@@ -18,7 +19,7 @@ import { saveSlot, packBits, unpackBits } from './save.js';
 import { Track } from './net.js';
 
 const V3 = THREE.Vector3;
-const ORE_NAMES = { ore_cu: 'мідна руда', ore_fe: 'залізна руда', ore_ag: 'срібна руда', ore_ob: 'обсидіан', crystal: 'кристали' };
+const ORE_NAMES = { ore_cu: 'мідна руда', ore_fe: 'залізна руда', ore_ag: 'срібна руда', ore_ob: 'обсидіан', ore_au: 'золота руда', crystal: 'кристали' };
 const WEATHER = {
   clear: { i: '☀️', n: 'Ясно', p: null, a: 0, fog: 1, cloud: .3, wind: 1 },
   rain: { i: '🌧️', n: 'Дощ', p: 'rain', a: .45, fog: 1.3, cloud: .85, wind: 1.4, dark: .25 },
@@ -29,29 +30,18 @@ const WEATHER = {
   ash: { i: '🌋', n: 'Попелопад', p: 'ash', a: .85, fog: 1.3, cloud: .6, wind: 1, dark: .1 },
 };
 const WX_BIOME = { 0: [['clear', 6], ['rain', 2.5], ['storm', 1], ['fog', .6]], 1: [['clear', 4], ['fog', 3], ['rain', 2.5], ['storm', .6]], 2: [['rain', 5], ['fog', 4], ['storm', 1.5], ['clear', 1]], 3: [['snow', 5], ['blizzard', 2.5], ['clear', 2]], 4: [['ash', 6], ['clear', 2], ['storm', 1]] };
-const ORE_COL = { ore_cu: '#e8935a', ore_fe: '#9a6a4a', ore_ag: '#eef2f7', ore_ob: '#b07ae0', crystal: '#9fe8ff' };
+const ORE_COL = { ore_cu: '#e8935a', ore_fe: '#9a6a4a', ore_ag: '#eef2f7', ore_ob: '#b07ae0', ore_au: '#ffcf4a', crystal: '#9fe8ff' };
 const SWIM = -1.3, EXPN = 128;
 const CHEST_SLOTS = 20; // kinds of items in one chest; the amount of each kind is not limited
 const WEAPON_ORDER = ['fists', 'club', 'club_stone', 'axe', 'axe_cu', 'axe_fe', 'axe_guard', 'axe_frost', 'bow', 'bow_fe', 'rod', 'sword_bone', 'sword_venom', 'sword_flame', 'pick1', 'pick2', 'pick3', 'pick4', 'sword_cu', 'sword_fe', 'sword_ag', 'sword_ob'];
-const TIPS = {
+const TIPS = { // only what one cannot play without; everything else is in the help (H)
   start: 'Збери гілки й камінці (E), потім верстак (B).',
   bench: 'Tab — ремесло. B — будувати.',
-  ore: 'Руду топлять на злитки у плавильні: тримай Q → «Побут» → «Плавильня». Їй потрібні дрова.',
-  night: 'Ніч. Тіньові вовки бояться вогню.',
-  tusk: 'Ікла потрібні для вівтаря Вепра-Громовика. Де він — підкажуть руїни й торговці.',
-  altar: 'Вівтар: принеси підношення й натисни E.',
-  cold: 'Лютий холод: потрібен плащ або вогонь.',
-  poison: 'Отрута! Відступи й поїж.',
-  food: 'Їж різну їжу (F): три слоти.',
+  night: 'Тіньові вовки бояться вогню.',
+  cold: 'Холодно: потрібен плащ або вогонь.',
   boss: 'Нова руна: G.',
-  block: 'Тримай V (або два пальці) — блок щитом. Червоне коло на землі — відскоч: двічі W, A, S чи D.',
-  build: 'Клік — поставити. Тримай Q — усі деталі й готові хати. Z — скасувати, X — прибрати.',
-  rested: 'Відпочилий: швидше відновлення.',
-  raid: 'Набіг! Тримай базу. У колі будівництва (Q → «Оборона») є частокіл, брама, вартові лучники, вогняні ями й рунний оберіг, а у колі (Q) — «Форт».',
-  biome1: 'Сутінковий Бір: мідь (Кайло I).',
-  biome2: 'Гнилі Топи: залізо (Кайло II), отрута.',
-  biome3: 'Крижані Вершини: без плаща замерзнеш.',
-  biome4: 'Згарища: найнебезпечніший край.',
+  block: 'V — щит. Двічі W, A, S чи D — перекид.',
+  build: 'Q — усі деталі. Z — скасувати, X — прибрати.',
 };
 
 const cleanName = s => String(s || 'Друг').replace(/[<>&"]/g, '').slice(0, 20) || 'Друг';
@@ -83,7 +73,7 @@ export function createGame(ctx) {
   const st = {
     t: slot.t ?? .3, day: slot.day ?? 1, playTime: slot.playTime || 0,
     inv: Object.assign({}, slot.inv || {}), owned: new Set((slot.owned || ['fists']).filter(id => EQUIP[id])),
-    equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null }, slot.equip || {}),
+    equip: Object.assign({ weapon: 'fists', shield: null, armor: null, cloak: null, boots: null, amulet: null, back: null }, slot.equip || {}), // back: the bow worn instead of a shield
     foods: (slot.foods || []).slice(), bosses: new Set(slot.bosses || []), powers: (slot.powers || []).slice(), activePower: slot.activePower || null, powerCd: slot.powerCd || 0,
     status: { rested: slot.rested || 0, poison: 0, slow: 0, wet: 0, cold: false, hungry: (slot.foodlessT || 0) >= 120, power: null },
     foodlessT: Math.max(0, Number(slot.foodlessT) || 0),
@@ -129,6 +119,8 @@ export function createGame(ctx) {
     raidend: why => { raidG = null; UI.toast(RAID_END[why] || RAID_END.dawn); },
     rage: id => { const b = ALL_BOSSES.find(x => x.id === id); if (b) { UI.banner(b.n, RAGE[id].n, '#ff7a5e'); AU.sfx('roar', { vol: .8 }); } },
     raidsoon: () => UI.toast(RAID_SOON, 'gold'),
+    move: id => { const b = ALL_BOSSES.find(x => x.id === id); if (b && SIGN_MOVES[id]) { UI.banner(b.n, SIGN_MOVES[id].n, '#ffb35a'); AU.sfx('roar', { vol: .6, pitch: 1.2 }); } },
+    land: a => wild.landHere(a || {}), landend: a => wild.landOver(a || {}),
     champion: b => { const c = CHAMPIONS.find(x => x.id === b); if (c) UI.banner(`💀 ${c.n} вийшов на полювання`, 'Сильний чемпіон біому шукає вас', '#ff9d7a'); },
     trader: () => UI.toast('🧺 Неподалік з\'явився мандрівний торговець', 'gold'),
     camp: () => UI.toast('⚔️ Розвідка: неподалік табір ворогів зі скарбом — позначено ⚔️', 'gold'),
@@ -166,13 +158,14 @@ export function createGame(ctx) {
     return better ? `У тебе вже є кращий предмет: ${EQUIP[better].n}` : null;
   }
   function gainGear(key, paid) { // paid: the trader takes the older piece as part of the deal
-    const { id, L, fx, def } = gearOf(key); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id]; setRune(id, fx);
+    const { id, L, fx, def } = gearOf(key), old = st.owned.has(id) && runeOf(id); st.owned.add(id); if (L) st.upg[id] = L; else delete st.upg[id]; if (old && old !== fx) give('rune_' + old, 1); setRune(id, fx);
     for (const o of normalizeLines()) if (!paid) scrapGain(o.id, o.L, o.fx); else if (o.fx) give('rune_' + o.fx, 1); // the older piece it replaces
     dressPlayer(P.obj, st.equip, EQUIP); UI.toast(`Нове спорядження: ${def.i} ${def.n}${L ? ' +' + L : ''}${fx ? ' ' + RUNES[fx].i : ''}`, 'gold');
   }
   function loseGear(id) {
     const def = EQUIP[id]; st.owned.delete(id);
     for (const x of lineOf(id)?.line.ids || [id]) { delete st.upg[x]; setRune(x, null); }
+    if (st.equip.back === id) st.equip.back = null;
     if (st.equip[def.slot] === id) st.equip[def.slot] = def.slot === 'weapon' ? 'fists' : null;
     if (st.equip.weapon === 'fists' && def.slot === 'weapon') { st.equip.weapon = null; st.equip.weapon = hotbar().find(w => w !== 'fists') || 'fists'; } // the best one left
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
@@ -194,7 +187,7 @@ export function createGame(ctx) {
   const replicas = new Map();
   function makeReplica(type, x, z, stars, size) {
     const bdef = ALL_BOSSES.find(b => b.id === type);
-    if (bdef) { const g = makeCreature(bdef, bdef.size, { boss: true, crown: bdef.crown }); g.position.set(x, gY(x, z), z); scene.add(g); const e = { type, def: bdef, bossDef: bdef, g, size: bdef.size, hp: bdef.hp, maxHp: bdef.hp, stars: 0, remote: true, trail: [], stun: 0, kb: new V3(), flash: 0, hitT: 0, atk: null }; enemies.push(e); UI.guide(TRICK_TIP[TRICK[bdef.id]]); return e; }
+    if (bdef) { const g = makeCreature(bdef, bdef.size, { boss: true, crown: bdef.crown }); g.position.set(x, gY(x, z), z); scene.add(g); const e = { type, def: bdef, bossDef: bdef, g, size: bdef.size, hp: bdef.hp, maxHp: bdef.hp, stars: 0, remote: true, trail: [], stun: 0, kb: new V3(), flash: 0, hitT: 0, atk: null }; enemies.push(e);  return e; }
     if (!ENEMIES[type]) return null;
     const e = spawnEnemy(type, x, z, { stars, size: size / (1 + stars * .1), replica: true }); e.remote = true; e.aggro = false; return e;
   }
@@ -392,6 +385,8 @@ export function createGame(ctx) {
         case 'trc': if (!D) { const p = pieceByUid(m.u); if (p) fireAt(p, new V3(...m.p)); } break;
         case 'tel': if (m.sp === mySpace()) telegraph(m.x, m.z, m.r, m.time, m.c); break;
         case 'zone': if (m.sp === mySpace()) addZone(m.x, m.z, m.r, m.l, m.c, { visual: true }); break;
+        case 'wprop': if (m.sp === mySpace()) wild.prop(String(m.id), +m.x, +m.z, !!m.on, !!m.gone); break;
+        case 'wburn': wild.kindle(String(m.id)); break;
         case 'beam': if (m.sp === mySpace()) beam(m.x, m.z, m.c); break;
         case 'loot': { giveLoot(m.items); heroXp(m.xp); skillXp('combat', 2); dailyEvent('crowd', m.kill, 1); if (m.el) dailyEvent('elite', m.kill, 1); st.stats.kills++; break; }
         case 'bossdown': { const def = ALL_BOSSES.find(b => b.id === m.id); if (def) bossDefeated({ heat: +m.h || 0, bossDef: def, g: { position: new V3(m.x, 0, m.z) } }); break; }
@@ -454,10 +449,11 @@ export function createGame(ctx) {
     if (pieceT <= 0) { pieceT = .5; syncDirty(); }
     if (NW.role === 'host') { worldSyncT -= dt; if (worldSyncT <= 0) { worldSyncT = .5; sendCoopWorld(); } }
   }
+  const islands = createIslands(world, slot.seed, scene);
+  for (const b of ISLE_BOSSES) { const at = islands.altarSpot(b.isle); if (at) world.altars.push({ boss: b.id, ...at, lord: true }); }
   const altars = world.altars.map(a => { const def = ALL_BOSSES.find(b => b.id === a.boss); const g = makeAltar(def); g.position.set(a.x, a.y - .1, a.z); scene.add(g); builder.addStatics(g); if (a.lord) for (const r of world.query(a.x, a.z, 7, [])) if (!RES[r.kind].pickup) world.hideRes(r); return { ...a, def, g }; });
   // ruins & barrow entrances
-  const islands = createIslands(world, slot.seed, scene);
-  const finds = world.addFinds(); // after the islands: ids of older resources must not move
+  const finds = [...world.addFinds(), ...world.addGold(), ...islands.addGold()]; // after the islands: ids of older resources must not move
   const islandSites = islands.flatMap((isl, k) => (islands.siteSpots[k] || []).map((p, j) => ({ id: (j ? 'd' : 'r') + (900 + k * 10 + j), kind: j ? 'dungeon' : 'ruin', biome: isl.biome, tier: isl.tier, x: p.x, z: p.z, y: p.y })));
   // How rich the treasure in the ruins is: 0 plain, 1 rich (★), 2 legendary (★★). Better treasure has stronger guards. The first ruin is always plain, the farthest one on the main island always legendary (ids from r900 lie on other islands).
   const allSites = [...generateSites(world, slot.seed), ...islandSites], ruins = allSites.filter(q => q.kind === 'ruin'), farthest = ruins.filter(q => +q.id.slice(1) < 900).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
@@ -472,6 +468,10 @@ export function createGame(ctx) {
     return { ...sv, g };
   });
   const graveObjs = [];
+  // the moves of the bosses, the rules of the islands, the troubles of the lands and the places worth finding
+  const wild = createWild({ st, P, scene, world, gY: (x, z) => gY(x, z), enemies, slot, NW, UI, AU, rand, pick, islands, altars, sites, builder, RES, notes: NOTES, tell, D: () => D, boss: () => boss, raid: () => raid, space: () => mySpace(),
+    targets: () => targets(), inArea: (...a) => inArea(...a), hurtT: (...a) => hurtT(...a), telegraph: (...a) => telegraph(...a), beam: (...a) => beam(...a), addZone: (...a) => addZone(...a), burst: (...a) => burst(...a), snd: (...a) => snd(...a), shake: k => { P.shake = Math.max(P.shake, k); },
+    spawnEnemy: (...a) => spawnEnemy(...a), drop, stagger: (...a) => stagger(...a), give: (...a) => give(...a), giveLoot: (...a) => giveLoot(...a), gain: id => { if (!st.owned.has(id)) gainGear(id); }, heroXp: n => heroXp(n), homeAt: p => homeAt(p), nearFire: (...a) => nearFire(...a) });
   { const at = st.spawn || { x: 0, z: 0 }; for (const gr of st.graves) if (Math.abs(gr.x) > 2500) { gr.x = at.x + 1.5; gr.z = at.z + 1.5; } } // graves once left at a barrow's inner coordinates, far outside the world
   const rebuildGraves = () => { graveObjs.forEach(g => scene.remove(g)); graveObjs.length = 0; for (const gr of st.graves) { const g = makeGrave(); g.position.set(gr.x, world.groundY(gr.x, gr.z), gr.z); scene.add(g); graveObjs.push(g); } };
   rebuildGraves();
@@ -530,9 +530,14 @@ export function createGame(ctx) {
   const costStr = cost => Object.entries(cost).map(([k, v]) => `${ITEMS[k].i}${v}`).join(' ');
   const lvlOf = id => st.upg[id] || 0;
   const runeOf = id => st.flags.runes?.[id] || null;
+  // a new rune gives the old one back; a rune can be taken off, and a spare one broken into dust
+  function putRune(id, fx) { const old = runeOf(id); setRune(id, fx); if (old) { give('rune_' + old, 1, true); UI.toast(`${RUNES[old].i} ${RUNES[old].n} повернулась у сумку`); } }
+  function takeRune(id) { const fx = st.owned.has(id) && runeOf(id); if (!fx) return; setRune(id, null); give('rune_' + fx, 1); AU.sfx('clink', { vol: .6 }); }
+  function breakRune(k) { if (!RUNES[k.slice(5)] || !has(k)) return; st.inv[k]--; give('dust', RUNE_DUST); AU.sfx('mine', { pitch: 1.5 }); }
   function setRune(id, fx) { if (fx) (st.flags.runes ||= {})[id] = fx; else if (st.flags.runes) delete st.flags.runes[id]; }
   const weapon = () => { const id = st.equip.weapon, b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: dmgAt(b, L), chop: chopAt(b, L) } : b; };
   const armorOf = () => ['armor', 'cloak'].reduce((a, s) => a + (st.equip[s] ? armorAt(EQUIP[st.equip[s]], lvlOf(st.equip[s])) : 0), 0);
+  const bootsK = () => ['boots', 'cloak'].reduce((a, s) => a + speedAt(EQUIP[st.equip[s]], s === 'boots' ? lvlOf(st.equip[s]) : 0), 0), firm = () => !!EQUIP[st.equip.boots]?.firm, amu = k => { const e = EQUIP[st.equip.amulet]; return e?.give === k ? amuAt(e, lvlOf(st.equip.amulet)) : 0; };
   const hasShield = () => !!st.equip.shield && !st.equip.light; // only a shield in the hand can block
   const blockOf = () => blockAt(EQUIP[st.equip.shield], lvlOf(st.equip.shield));
   // gear lines: one item per line, re-forged to the next tier; keep only the best of each line. The level stays with the old piece, the rune moves on.
@@ -594,12 +599,12 @@ export function createGame(ctx) {
   }
   const COZY = 7, COZY_MAX = 5; // each 3 kinds of furniture add COZY health and stamina, up to COZY_MAX times
   const cozy = () => st.status.rested > 0 ? (st.flags.cozy || 0) * COZY : 0; // a comfortable home follows you for as long as you are rested
-  const maxHp = () => cozy() + 25 + foodBonus().hp + st.talents.hp * 5 + (st.hero.lvl - 1) + trainL('hp') * 4 + 2 * Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0);
-  const maxSt = () => cozy() + 50 + foodBonus().s + st.talents.st * 6 + trainL('st') * 5;
+  const maxHp = () => cozy() + 25 + amu('hp') + Object.keys(st.flags.wild?.stones || {}).length + foodBonus().hp + st.talents.hp * 5 + (st.hero.lvl - 1) + trainL('hp') * 4 + 2 * Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0);
+  const maxSt = () => cozy() + 50 + amu('st') + Object.keys(st.flags.wild?.stones || {}).length + foodBonus().s + st.talents.st * 6 + trainL('st') * 5;
   // ---------- progression ----------
   const sk = id => st.skills[id].lvl;
   const stFactor = () => 1 - st.talents.agi * .04; // stamina cost multiplier
-  const dmgMul = () => (1 + (sk('combat') - 1) * .005) * (1 + st.talents.str * .04) * (1 + trainL('dmg') * .03) * (blessed('war') ? 1.15 : 1) * (st.status.rested > 0 ? 1 + .02 * (st.flags.trophies || 0) : 1);
+  const dmgMul = () => (1 + (sk('combat') - 1) * .005) * (1 + st.talents.str * .04) * (1 + trainL('dmg') * .03) * (1 + amu('dmg')) * (blessed('war') ? 1.15 : 1) * (st.status.rested > 0 ? 1 + .02 * (st.flags.trophies || 0) : 1);
   // what a weapon really does to a foe right now: skills, talents, training and blessings included (each hit varies by 10%)
   const strike = (id, L = lvlOf(id)) => {
     const e = EQUIP[id], w = wtype(e), hit = dmgAt(e, L) * dmgMul() * (e.ranged ? 1.25 : w.dmg), t = e.ranged ? .4 + DRAW : 1.39 * w.t; // a bow at full draw; a sword's chain of three hits
@@ -612,7 +617,7 @@ export function createGame(ctx) {
       st.hero.xp -= heroNeed(st.hero.lvl); st.hero.lvl++; st.hero.points++;
       UI.banner(`⭐ Рівень ${st.hero.lvl}`, 'Нове очко таланту — відкрий «Персонаж» (K)', '#ffd27a'); AU.sfx('power');
       burst(P.pos.clone().add(new V3(0, 1, 0)), 0xffd27a, 30, 5, 1, true);
-      if (!st.tips.has('talent')) { st.tips.add('talent'); UI.guide('Ти виріс у рівні! Натисни K, щоб відкрити вікно персонажа: витрать очко на талант — Силу, Здоров\'я, Витривалість тощо. Навички (рубання, бій, біг…) ростуть самі, коли ти їх використовуєш.'); }
+      if (!st.tips.has('talent')) { st.tips.add('talent');  }
     }
     UI.markDirty();
   }
@@ -662,6 +667,9 @@ export function createGame(ctx) {
     projectiles.push({ m, vel, dmg: opt.dmg, poison: opt.poison, slow: opt.slow, fire: opt.fire, life: 4, r: opt.size || .3, gravity: opt.arc ? 9 : 0, aoe: opt.aoe || 0, color: opt.color, from: opt.from, visual: !!opt.visual });
   }
 
+  // the shot leaves in front of the shooter, but never from the other side of a wall he leans on
+  function muzzle(at, dir, k) { const q = at.clone().addScaledVector(dir, k); return wallHit(at, q) || q; }
+
   // ---------- player damage ----------
   function hurt(amount, src, o = {}) {
     if (st.dead || amount <= 0) return;
@@ -679,10 +687,10 @@ export function createGame(ctx) {
         else { P.st = 0; dmg *= .6; UI.toast('Щит пробито!'); }
       }
     }
-    if (st.equip.armor) dmg *= 1 - armorOf();
+    dmg *= Math.max(.25, (1 - armorOf()) * (1 - st.talents.arm * .03)); // a cloak can protect without armour too; all together keep away three quarters at most
     if (o.enemy?.affix === 'vampire') o.enemy.hp = Math.min(o.enemy.maxHp, o.enemy.hp + dmg * .4);
     if (powerOn('p4')) dmg *= .6;
-    dmg *= 1 - st.talents.arm * .03; if (blessed('guard')) dmg *= .85;
+    if (blessed('guard')) dmg *= .85;
     P.hp -= dmg; if (dmg > 2) AU.sfx('hurt', { vol: Math.min(1, .4 + dmg / 30) });
     if (src) UI.hitFrom(angDiff(cam.yaw + Math.PI, Math.atan2(src.x - P.pos.x, src.z - P.pos.z)) * -1);
     if (src) { const d = new V3(P.pos.x - src.x, 0, P.pos.z - src.z).normalize(); P.knock.addScaledVector(d, Math.min(10, 3 + dmg * .15)); }
@@ -703,7 +711,8 @@ export function createGame(ctx) {
   // the land's own wakes it a little more), never by what they wear: better gear always helps.
   function foeStrength(x, z, tier) {
     const T = tier || BIOMES[world.biomeAt(x, z)].tier, place = (D ? 0 : threat(x, z)) + .04 * (T - 1), woken = .15 * Math.max(0, mainBosses() + 1 - T), tough = T > 1 ? [1.45, 1.15] : [1.1, 1];
-    return [tough[0] * (1 + place + woken), tough[1] * (1 + (place + woken) * .45)];
+    const isle = D ? +D.site.id.slice(1) >= 900 : !!world.islandAt?.(x, z); // the four islands are a harder place on purpose
+    return [tough[0] * (1 + place + woken) * (isle ? 1.25 : 1), tough[1] * (1 + (place + woken) * .45) * (isle ? 1.15 : 1)];
   }
   function spawnEnemy(type, x, z, o = {}) {
     const def = ENEMIES[type];
@@ -717,7 +726,7 @@ export function createGame(ctx) {
     const [tH, tD] = !o.hpK && !o.dmgK && !o.raid && TUNE[type] || [1, 1];
     const hm = tH * diff.hp * (stars === 2 ? 3.5 : stars === 1 ? 2 : 1) * (o.hpK || 1) * fH * partyK;
     const e = { type, def, g, size, hp: def.hp * hm, maxHp: def.hp * hm, tune: tH * fH, dmg: def.dmg * tD * diff.dmg * (1 + stars * .5) * (o.dmgK || 1) * fD, stars, dungeon: !!o.dungeon, aggro: (def.beh === 'hostile' && !diff.passive) || !!o.raid, cd: rand(.25, .9), atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, wander: null, wanderT: 0, raid: !!o.raid, small: !!o.small, life: 0, fade: 0, seen: false, hitT: 0, trail: [] };
-    if (stars > 0 && !o.dungeon && !o.replica && def.beh === 'hostile' && Math.random() < .6) {
+    if (stars > 0 && !o.hpK && !o.dungeon && !o.replica && def.beh === 'hostile' && Math.random() < .6) {
       e.affix = pick(['swift', 'tough', 'vampire', 'burning']);
       if (e.affix === 'tough') { e.hp *= 1.6; e.maxHp *= 1.6; } if (e.affix === 'burning') e.dmg *= 1.35;
       e.def = { ...def, n: { swift: 'Швидкий', tough: 'Міцний', vampire: 'Вампір', burning: 'Палаючий' }[e.affix] + ' ' + def.n.toLowerCase(), speed: def.speed * (e.affix === 'swift' ? 1.4 : 1) };
@@ -760,7 +769,7 @@ export function createGame(ctx) {
   const soaked = e => !D && (WEATHER[st.wx?.type || 'clear'].p === 'rain' || gY(e.g.position.x, e.g.position.z) < WATER + .25); // rain or water: fire is weaker, frost stronger
   function typeMul(e, o) { // o.ty: kind of the weapon, o.fx: element on it. Says it aloud now and then, so the player learns
     let k = o.ty ? resOf(e, o.ty) : 1; const el = o.fx ? resOf(e, o.fx) : 1, now = performance.now(), weak = weakOf(e), say = (t, c) => { if (now > (e.tyT || 0)) { e.tyT = now + 1600; UI.floatText(e.g.position.clone().add(new V3(0, e.size * 2 + 1.1, 0)), t, c); } };
-    if (k < 1 && !st.tips.has('types')) { st.tips.add('types'); UI.guide('Не всяка зброя годиться для кожного ворога. Біля його імені видно, чого він боїться: 🔨 булава, 🗡️ меч чи сокира, 🔱 спис і стріли, 🔥❄️ руни й особливі стріли.'); }
+    if (k < 1 && !st.tips.has('types')) { st.tips.add('types');  }
     if (k <= .25) say(`Ледь дряпає!${weak ? ' Спробуй ' + weak : ''}`, '#9fb4c8'); else if (o.fx && el === 0) say(`${DTYPE[o.fx].i} не діє`, '#9fb4c8'); else if (k < 1) say(`Опір${weak ? ' · слабкість ' + weak : ''}`, '#9fb4c8'); else if (k >= 1.5 || el >= 1.5) say(`${DTYPE[k >= 1.5 ? o.ty : o.fx].i} Слабке місце!`, '#ffd27a');
     return k + (o.fx && el >= 1.5 ? .2 : 0); // the right element adds to the blow at once, besides its burning or slowing
   }
@@ -863,10 +872,9 @@ export function createGame(ctx) {
   let looked = null;
   const lookedAt = (a, h) => looked?.a === a && looked.h === h && performance.now() < looked.until;
   function bossLook(a, heat) {
-    const def = a.def, e = { bossDef: def }, w = weapon(), hp = def.hp * diff.hp * (1 + .8 * (targets().length - 1)) * (1 + .5 * heat);
-    const blows = Math.ceil(hp / Math.max(1, strike(st.equip.weapon).hit * resOf(e, dtypeOf(w)))), ok = (t, y) => `${y ? '✅' : '⬜'} ${t}`;
+    const def = a.def, e = { bossDef: def }, hp = def.hp * diff.hp * (1 + .8 * (targets().length - 1)) * (1 + .5 * heat);
     looked = { a, h: heat, until: performance.now() + 15000 }; AU.sfx('ui');
-    UI.guide(`${def.n}: ❤ ${Math.round(hp)}${weakOf(e) ? ` · слабкий до ${weakOf(e)}` : ''} · твоєю зброєю ≈${blows} ударів. ${TRICK_TIP[TRICK[def.id]] || ''} ${ok(`їжа ${st.foods.length}/3`, st.foods.length >= 3)} ${ok('відпочинок', st.status.rested > 0)} ${ok('зілля', has('potion_heal'))}. Готовий? Натисни E ще раз.`);
+    UI.guide(`${def.n}: ❤ ${Math.round(hp)}${weakOf(e) ? `, слабкий до ${weakOf(e)}` : ''}. E — розбудити.`);
   }
   function wakeBoss(a, heat) {
     if (boss || !canPay(a.def.offer) || lookedAt(a, heat)) { looked = null; summonBoss(a, false, heat); } else bossLook(a, heat);
@@ -886,7 +894,6 @@ export function createGame(ctx) {
       g.position.set(alt.x, gY(alt.x, alt.z), alt.z); scene.add(g);
       AU.sfx('roar');
       const friends = targets().length - 1, hp = def.hp * diff.hp * (1 + .8 * friends) * (1 + .5 * heat); // +80% for every friend, +50% for every ★
-      setTimeout(() => UI.guide(TRICK_TIP[TRICK[def.id]]), 1500);
       boss = { nid: ++NW.eid, type: def.id, def, bossDef: def, g, size: def.size, hp, maxHp: hp, shells: 3, dmg: def.dmg * (1 + .1 * friends) * diff.dmg * (1 + .2 * heat), heat, stars: 0, aggro: true, cd: 2, atk: null, atkT: 0, stun: 0, kb: new V3(), flash: 0, alt, next: 0, aIdx: 0, trail: [], hitT: 99 };
       enemies.push(boss);
       burst(g.position.clone().add(new V3(0, 2, 0)), def.glow, 40, 10, 1.2, true);
@@ -922,6 +929,7 @@ export function createGame(ctx) {
   const bossState = e => e.shell > 0 ? ' · ❄ панцир: важкі удари (R)' : e.hot > 0 ? ' · 🔥 перегрівся' : e.stun > 0 ? ' · 💫 оглушений' : brood(e) ? ' · 🛡 під захистом помічників' : '';
   // what a blow really does to a boss
   function bossHurt(e, dmg, o) {
+    if (wild.under(e)) return 0; // under the water
     const k = TRICK[e.bossDef.id], now = performance.now(), say = (t, c) => { if (now > (e.sayT || 0)) { e.sayT = now + 1800; bossTag(e, t, c); } }; e.quiet = 0;
     if (k === 'brood' && brood(e)) { say('🛡 Спершу вбий помічників', '#9fd8ff'); return dmg * .3; }
     if (e.hot > 0) return dmg * 1.6;
@@ -932,7 +940,7 @@ export function createGame(ctx) {
     return dmg;
   }
   function bossTrick(e, dt) {
-    if (e.hot > 0) e.hot -= dt; e.quiet = (e.quiet || 0) + dt;
+    if (e.hot > 0) e.hot -= dt; e.quiet = (e.quiet || 0) + dt; wild.move(e, dt);
     if (TRICK[e.bossDef.id] === 'regen' && e.quiet > 6 && e.hp < e.maxHp) { e.hp = Math.min(e.maxHp, e.hp + e.maxHp * .012 * dt); if ((e.healT = (e.healT || 0) - dt) <= 0) { e.healT = 1.5; bossTag(e, '💚 Лікується', '#8fe39a'); burst(e.g.position.clone().add(new V3(0, e.size, 0)), 0x7fe08a, 6, 3, .8, true); } }
   }
   function bossAttack(e, dt, d, toP, T) {
@@ -948,8 +956,10 @@ export function createGame(ctx) {
         case 'charge':
           if (e.atkT < .4) a.dir.copy(toP); // aims while it paws the ground, then runs straight
           if (e.atkT > .6 && e.atkT < 1.9) { e.g.position.addScaledVector(a.dir, def.speed * 2.6 * dt); if (!a.hit && T.pos.distanceTo(e.g.position) < s * .8 + 1) { a.hit = !T.roll; if (a.hit || !a.past) hurtT(T, e.dmg * 1.2, e.g.position, { melee: true, enemy: e }); a.past = true; } }
+          if (e.alt && e.atkT > .6 && TRICK[def.id] === 'ram') { const q = Math.hypot(e.g.position.x - e.alt.x, e.g.position.z - e.alt.z); if (q > 6) a.far = true; else if (a.far && q < 3.6) { P.shake = .6; snd('boom', e.g.position, { range: 90 }); burst(e.g.position.clone().add(new V3(0, 1, 0)), 0x8b8b86, 26, 8); stagger(e, 5, '💫 Врізався у вівтар! Бий!'); break; } }
           if (e.atkT > 1.9 && !a.hit && TRICK[def.id] === 'ram') { e.atk = null; stagger(e, 2.2, '💫 Промахнувся! Бий!'); P.shake = .35; snd('boom', e.g.position, { range: 80 }); break; }
           if (e.atkT > 2.1) e.atk = null; break;
+        case 'dive': wild.dive(e, T); break;
         case 'stomp': case 'sweep': case 'nova':
           if (!a.done && e.atkT > a.wind) { a.done = true; P.shake = .5; snd('boom', e.g.position, { range: 80 }); burst(e.g.position.clone().add(new V3(0, .3, 0)), def.glow, 30, 9, .8, true); inArea(e.g.position.x, e.g.position.z, a.r, T => hurtT(T, e.dmg * (a.k === 'nova' ? .8 : 1), e.g.position, { slow: a.k === 'nova', melee: a.k === 'sweep', enemy: e })); }
           if (e.atkT > a.wind + .4) e.atk = null; break;
@@ -978,7 +988,7 @@ export function createGame(ctx) {
         case 'web': case 'spit': case 'shards':
           if (!a.done && e.atkT > .6) {
             a.done = true;
-            const from = e.g.position.clone().add(new V3(0, s * 1.1, 0)).addScaledVector(toP, s * .8);
+            const from = muzzle(e.g.position.clone().add(new V3(0, s * 1.1, 0)), toP, s * .8);
             const n = a.k === 'shards' ? 9 : a.k === 'spit' ? 3 : 1, spread = a.k === 'shards' ? 1.1 : .35;
             for (let i = 0; i < n; i++) {
               const ang = Math.atan2(toP.x, toP.z) + (n > 1 ? (i / (n - 1) - .5) * spread : 0);
@@ -1027,7 +1037,7 @@ export function createGame(ctx) {
 
   const glowOf = e => e.flash > 0 ? 0x662222 : e.shell > 0 ? 0x2a7ab0 : e.hot > 0 ? 0x8a3a00 : 0, slamR = e => Math.max(2.6, 3.2 * e.size / 2);
   // How long each boss attack winds up, holds and recovers, and the movement that shows it. Must follow the timing in bossAttack.
-  const BOSS_BLOW = { charge: ['charge', .6, 1.3, .2], stomp: ['slam', 1, .1, .3], sweep: ['sweep', .8, .1, .3], nova: ['roar', 1.2, .1, .3], bolts: ['cast', 1.1, .9, .6], meteor: ['cast', 1.1, .9, .6], leap: ['leap', .35, .75, .5], zones: ['cast', 1.1, .1, .3],
+  const BOSS_BLOW = { dive: ['roar', .9, 2, .4], charge: ['charge', .6, 1.3, .2], stomp: ['slam', 1, .1, .3], sweep: ['sweep', .8, .1, .3], nova: ['roar', 1.2, .1, .3], bolts: ['cast', 1.1, .9, .6], meteor: ['cast', 1.1, .9, .6], leap: ['leap', .35, .75, .5], zones: ['cast', 1.1, .1, .3],
     ring: ['roar', .9, .8, .8], bite: ['over', .8, .1, .45], melee: ['over', .8, .1, .45], web: ['shot', .6, .1, .35], spit: ['shot', .6, .1, .35], shards: ['cast', .6, .1, .35], summon: ['roar', .8, .15, .35], breath: ['breath', .5, 2.1, .2] };
   const beat = (t, wind, hold, rec) => t < wind ? t / wind : t < wind + hold ? 1 : Math.min(2, 1 + (t - wind - hold) / rec);
   const facing = (e, toP, k) => Math.sin(e.g.rotation.y) * toP.x + Math.cos(e.g.rotation.y) * toP.z > k;
@@ -1069,8 +1079,10 @@ export function createGame(ctx) {
   const zones = [];
   function addZone(x, z, r, life, color, o = {}) {
     if (NW.role === 'host') NW.guests({ t: 'zone', x, z, r, l: life, c: color, sp: mySpace() });
-    const m = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.4), transparent: true, opacity: .38, depthWrite: false }));
-    m.position.set(x, gY(x, z) + .1, z); m.scale.setScalar(r); scene.add(m); fx.push({ o: m, life, max: life, kind: 'zone' }); if (!o.visual) zones.push({ x, z, r, life, tick: .4, ...o });
+    const y0 = gY(x, z), geo = new THREE.RingGeometry(.01, 1, 32, Math.max(2, Math.round(r / 1.2))).rotateX(-Math.PI / 2), v = geo.attributes.position; // lies on the slope, so its edge can be seen
+    for (let i = 0; i < v.count; i++) v.setY(i, clamp(gY(x + v.getX(i) * r, z + v.getZ(i) * r) - y0, -3, 3) / r);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.4), transparent: true, opacity: .38, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.set(x, y0 + .14, z); m.scale.setScalar(r); scene.add(m); fx.push({ o: m, life, max: life, kind: 'zone' }); if (!o.visual) zones.push({ x, z, r, life, tick: .4, ...o });
   }
   function updateZones(dt) {
     for (let i = zones.length - 1; i >= 0; i--) {
@@ -1089,9 +1101,9 @@ export function createGame(ctx) {
       e.life += dt;
       const T = pickTarget(e);
       const toP = new V3(T.pos.x - p.x, 0, T.pos.z - p.z), d = toP.length() || .001; toP.divideScalar(d);
-      if (!e.bossDef && !e.tame && !e.trader && d > 150) { drop(e.g); enemies.splice(i, 1); continue; }
+      if (!e.bossDef && !e.tame && !e.trader && !e.camp && d > 150) { /* the guards of a camp stay: without them its treasure would be free */ drop(e.g); enemies.splice(i, 1); continue; }
       if (d > 80 && !e.aggro && !e.bossDef && !e.tame && !e.raid && !e.champion && e.flash <= 0) continue; // optimisation: idle foes far away don't think
-      if (e.dot) { e.dot.t -= dt; if (!(e.shell > 0) && !(e.bossDef && brood(e))) e.hp -= e.dot.dps * dt; e.dot.tick -= dt; if (e.dot.tick <= 0) { e.dot.tick = .5; burst(p.clone().add(new V3(0, e.size, 0)), e.dot.c, 3, 2, .4, true); } if (e.hp <= 0) { killEnemy(e); continue; } if (e.dot.t <= 0) e.dot = null; }
+      if (e.dot) { e.dot.t -= dt; if (!(e.shell > 0) && !(e.bossDef && wild.under(e)) && !(e.bossDef && brood(e))) e.hp -= e.dot.dps * dt; e.dot.tick -= dt; if (e.dot.tick <= 0) { e.dot.tick = .5; burst(p.clone().add(new V3(0, e.size, 0)), e.dot.c, 3, 2, .4, true); } if (e.hp <= 0) { killEnemy(e); continue; } if (e.dot.t <= 0) e.dot = null; }
       if (e.slowT > 0) e.slowT -= dt; if (e.shyT > 0) e.shyT -= dt;
       if (e.bossDef && d > 220) { UI.toast(def.n + ' повернувся до вівтаря'); drop(e.g); enemies.splice(i, 1); boss = null; UI.bossBar(null); for (const k in def.offer) give(k, def.offer[k], true); continue; }
       e.flash -= dt; e.hitT -= dt;
@@ -1143,16 +1155,18 @@ export function createGame(ctx) {
                 e.atk.done = true;
                 if (e.atk.k === 'melee' && d < 2 + e.size * .7 && level(e, T) && facing(e, toP, .4)) hurtT(T, e.dmg * (e.atk.dmgK || 1), p, { melee: true, enemy: e, poison: def.poison });
                 if (e.atk?.k === 'slam') { burst(p.clone().add(new V3(0, .3, 0)), 0x6a5a40, 18, 6); P.shake = .3; snd('boom', p, { vol: .7 }); inArea(p.x, p.z, slamR(e), T => level(e, T) && hurtT(T, e.dmg, p, { melee: true, enemy: e })); }
-                if (e.atk?.k === 'ranged') shoot(p.clone().add(new V3(0, 1.2 * e.size, 0)).addScaledVector(toP, .8), T.pos.clone().add(new V3(0, 1, 0)).addScaledVector(T.vel, .3), { ...def.proj, dmg: e.dmg, arc: def.shape === 'golem', aoe: def.shape === 'golem' ? 2.2 : 0 });
+                if (e.atk?.k === 'ranged') shoot(muzzle(p.clone().add(new V3(0, 1.2 * e.size, 0)), toP, .8), T.pos.clone().add(new V3(0, 1, 0)).addScaledVector(T.vel, .3), { ...def.proj, dmg: e.dmg, arc: def.shape === 'golem', aoe: def.shape === 'golem' ? 2.2 : 0 });
               }
               if (e.atk && e.atk.k !== 'charge' && e.atk.k !== 'leap' && e.atkT > e.atk.wind + .35) { e.atk = null; e.cd = (def.atk === 'slam' ? 2.6 : def.atk === 'ranged' ? rand(2, 3) : rand(1, 1.7)) * (e.fury ? .55 : 1); }
             } else {
               e.cd -= dt;
               const reach = 1.7 + e.size * .6;
-              if (def.shape === 'golem' && d < reach + 1.2) { if (e.cd <= 0) { e.atk = { k: 'slam', wind: .9 }; e.atkT = 0; telegraph(p.x, p.z, slamR(e), .9); } } // a golem does not run away: up close it pounds the ground
+              if (def.shape === 'golem' && d < slamR(e) - .15) { if (e.cd <= 0) { e.atk = { k: 'slam', wind: .9 }; e.atkT = 0; telegraph(p.x, p.z, slamR(e), .9); } } // a golem does not run away: up close it pounds the ground
               else if (def.atk === 'ranged') {
                 if (d < 7) { dir = def.shape === 'golem' ? toP : toP.clone().negate(); sp = def.speed; } else if (d > 15) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z, 0, toP.x); sp = def.speed * .4; }
-                if (e.cd <= 0 && d < 20) e.atk = { k: 'ranged', wind: .7, clip: def.shape === 'golem' ? 'over' : def.shape !== 'biped' || /лучник/i.test(def.n) ? 'shot' : 'cast' }, e.atkT = 0;
+                if (e.blindT > 0) { e.blindT -= dt; dir = toP; sp = def.speed; } // a wall in between: come closer instead of shooting at it
+                if (e.cd <= 0 && d < 20 && wallHit(p.clone().add(new V3(0, 1.2 * e.size, 0)), new V3(T.pos.x, T.pos.y + 1, T.pos.z))) { e.cd = .4; e.blindT = .7; }
+                else if (e.cd <= 0 && d < 20) e.atk = { k: 'ranged', wind: .7, clip: def.shape === 'golem' ? 'over' : def.shape !== 'biped' || /лучник/i.test(def.n) ? 'shot' : 'cast' }, e.atkT = 0;
               } else if (d < 5 && !level(e, T)) { // out of reach: prowl around for a moment, then give up and leave
                 e.lostT = (e.lostT || 0) + dt; const side = e.nid % 2 ? 1 : -1; if (e.lostT < 2.5) { dir = toP; sp = def.speed; } else { dir = new V3(-toP.z * side - toP.x * .4, 0, toP.x * side - toP.z * .4).normalize(); sp = def.speed * .6; } // first it tries to get up there
                 if (e.lostT > 5 && !e.raid && !e.champion && !e.dungeon) { e.lostT = 0; e.aggro = false; e.returning = true; e.atk = null; e.shyT = 12; UI.floatText(p.clone().add(new V3(0, e.size * 2 + .6, 0)), '💤', '#9fd8ff'); }
@@ -1207,19 +1221,29 @@ export function createGame(ctx) {
   const safe = (where, fn, dt) => { try { fn(dt); } catch (err) { crash(err, where); } };
   const qbuf = [], tmpV = new V3(), emptyBushes = new Set();
 
+  // Where a shot from a to b is stopped by a wall (null = it is not): buildings and stones above, the rooms of a barrow below
+  function wallHit(a, b) {
+    if (!D) return builder.wallHit(a, b);
+    const L = a.distanceTo(b), n = Math.max(1, Math.ceil(L / .15)), q = a.clone(); if (D.blocked(a.x, a.z, .05)) return null;
+    for (let i = 1; i <= n; i++) { const x = lerp(a.x, b.x, i / n), z = lerp(a.z, b.z, i / n); if (D.blocked(x, z, .05)) return q; q.set(x, lerp(a.y, b.y, i / n), z); } return null;
+  }
+  const segA = new V3(), segD = new V3();
+  // how close the way from a to b passes by the point c
+  const passes = (a, b, c) => { segD.copy(b).sub(a); const l = segD.lengthSq(), t = l ? clamp(segA.copy(c).sub(a).dot(segD) / l, 0, 1) : 0; return segA.copy(a).addScaledVector(segD, t).distanceTo(c); };
   function updateProjectiles(dt) {
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const pr = projectiles[i];
-      pr.vel.y -= pr.gravity * dt; pr.m.position.addScaledVector(pr.vel, dt); pr.life -= dt;
-      const mp = pr.m.position;
+      const mp = pr.m.position, was = mp.clone();
+      pr.vel.y -= pr.gravity * dt; mp.addScaledVector(pr.vel, dt); pr.life -= dt;
+      const wall = wallHit(was, mp); if (wall) mp.copy(wall);
       let hit = false;
       if ((pr.trail = (pr.trail || 0) - dt) <= 0) { pr.trail = .04; burst(mp, pr.color, 1, .5, .4, true); }
-      if (pr.visual) hit = [P.pos, ...NW.players().map(r => r.pos)].some(q => mp.distanceTo(tmpV.set(q.x, q.y + 1, q.z)) < pr.r + .6); // the host deals the damage, here it only bursts
+      if (pr.visual) hit = [P.pos, ...NW.players().map(r => r.pos)].some(q => passes(was, mp, tmpV.set(q.x, q.y + 1, q.z)) < pr.r + .6); // the host deals the damage, here it only bursts
       for (const T of pr.visual ? [] : targets()) {
         if (hit) break;
-        if (mp.distanceTo(tmpV.set(T.pos.x, T.pos.y + 1, T.pos.z)) < pr.r + .6) { hurtT(T, pr.dmg, mp, { poison: pr.poison, slow: pr.slow }); hit = true; }
+        if (passes(was, mp, tmpV.set(T.pos.x, T.pos.y + 1, T.pos.z)) < pr.r + .6 && !wallHit(mp, tmpV)) { hurtT(T, pr.dmg, mp, { poison: pr.poison, slow: pr.slow }); hit = true; }
       }
-      if (!hit && (mp.y < gY(mp.x, mp.z) || pr.life <= 0)) { hit = true; if (pr.aoe && !pr.visual) for (const T of targets()) if (Math.hypot(T.pos.x - mp.x, T.pos.z - mp.z) < pr.aoe) hurtT(T, pr.dmg * .7, mp, { slow: pr.slow }); }
+      if (!hit && (wall || mp.y < gY(mp.x, mp.z) || pr.life <= 0)) { hit = true; if (pr.aoe && !pr.visual) for (const T of targets()) if (Math.hypot(T.pos.x - mp.x, T.pos.z - mp.z) < pr.aoe && !wallHit(tmpV.copy(mp).setY(Math.max(mp.y, gY(mp.x, mp.z) + .6)), new V3(T.pos.x, T.pos.y + 1, T.pos.z))) hurtT(T, pr.dmg * .7, mp, { slow: pr.slow }); }
       if (hit) { burst(mp.clone(), pr.color, 8, 4, .5, true); snd(pr.aoe ? 'boom' : 'hit', mp, { vol: .6 }); scene.remove(pr.m); projectiles.splice(i, 1); }
     }
   }
@@ -1240,7 +1264,7 @@ export function createGame(ctx) {
     P.swingDur = (heavy ? .72 : fin ? .55 : .42) * slow; P.swingT = P.swingDur; P.hitPending = (heavy ? .4 : fin ? .25 : .17) * slow;
     AU.sfx('swing', { pitch: heavy ? .65 : fin ? .85 : st.equip.weapon === 'fists' ? 1.3 : 1 }); P.st -= cost; P.stDelay = .9;
     P.facing = cam.yaw + Math.PI;
-    if (!st.tips.has('heavy') && st.stats.kills >= 3) { st.tips.add('heavy'); UI.guide('R — важкий удар: пробиває щити й оглушує.'); }
+    if (!st.tips.has('heavy') && st.stats.kills >= 3) { st.tips.add('heavy'); UI.guide('R — важкий удар.'); }
   }
   function aimResource() {
     const fw = new V3(Math.sin(P.facing), 0, Math.cos(P.facing));
@@ -1291,7 +1315,7 @@ export function createGame(ctx) {
   function fellTree(r, dir) {
     NW.fell = [+dir.x.toFixed(2), +dir.z.toFixed(2)]; world.hideRes(r); NW.fell = null; removed.add(r.id); st.stats.trees++;
     treeFalls(r, dir);
-    const got = {}; for (const k in RES[r.kind].drop) got[k] = (RES[r.kind].drop[k] + (weapon().chop >= 3 ? 1 : 0)) * (lucky() ? 2 : 1); got.tree_seeds = Math.random() < .3 ? 2 : 1; if (!st.tips.has('seeds')) { st.tips.add('seeds'); UI.guide('Насіння дерева 🌰: посади його в землю. Тримай Q → «Двір» → «Саджанець».'); } gather('r' + r.id, got); heroXp(1);
+    const got = {}; for (const k in RES[r.kind].drop) got[k] = (RES[r.kind].drop[k] + (weapon().chop >= 3 ? 1 : 0)) * (lucky() ? 2 : 1); got.tree_seeds = Math.random() < .3 ? 2 : 1; if (!st.tips.has('seeds')) { st.tips.add('seeds');  } gather('r' + r.id, got); heroXp(1);
   }
   function treeFalls(r, dir) {
     const m = new THREE.Mesh(world.KG[r.geoKey || r.kind], world.pmat);
@@ -1359,7 +1383,7 @@ export function createGame(ctx) {
       const L = lineOf(id), prev = L && L.line.ids.slice(0, L.tier).find(x => st.owned.has(x));
       st.owned.add(id); delete st.upg[id]; const e = EQUIP[id];
       if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = id;
-      if (e.slot === 'shield') st.equip.light = null; if (e.slot === 'light') UI.guide('Ліхтар у лівій руці, зброя — у правій. L — увімкнути або сховати. Поки він світить, щит за спиною і блокувати не можна.');
+      if (e.slot === 'shield') st.equip.light = st.equip.back = null; if (e.ranged && !st.equip.shield) st.equip.back = id;
       normalizeLines();
       dressPlayer(P.obj, st.equip, EQUIP); UI.toast(prev ? `⬆ Перековано: ${EQUIP[prev].n} → ${e.i} ${e.n}` : `Створено: ${e.i} ${e.n}`, 'gold');
     }
@@ -1367,10 +1391,16 @@ export function createGame(ctx) {
   }
   function equip(id) {
     const e = EQUIP[id]; if (!e || !st.owned.has(id)) return;
+    if (e.ranged) { st.equip.back = st.equip.back === id ? null : id; if (st.equip.back) { st.equip.shield = null; if (!st.tips.has('back')) { st.tips.add('back');  } } dressPlayer(P.obj, st.equip, EQUIP); return UI.markDirty(); }
     // clicking the shield that is put away behind the lantern takes it back into the hand
     if (e.slot === 'weapon') st.equip.weapon = id; else st.equip[e.slot] = st.equip[e.slot] === id && !(e.slot === 'shield' && st.equip.light) ? null : id;
-    if (e.slot === 'shield') st.equip.light = null;
+    if (e.slot === 'shield') st.equip.light = st.equip.back = null;
     dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
+  }
+  function swapHand() { // the bow from the back into the hands and back again
+    const b = st.equip.back; P.draw = 0; P.work = null;
+    if (st.equip.weapon !== b) { P.main = st.equip.weapon; st.equip.weapon = b; } else st.equip.weapon = st.owned.has(P.main) && !EQUIP[P.main]?.ranged ? P.main : hotbar().find(w => !EQUIP[w].ranged) || 'fists';
+    AU.sfx('clink', { vol: .4, pitch: 1.3 }); dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
   }
   // hotbar: one slot per kind (weapon, axe, pickaxe, bow, rod) — the equipped one, else the best you own
   function toggleLamp() {
@@ -1407,7 +1437,7 @@ export function createGame(ctx) {
       }
       if (p.id === 'garden') {
         const stg = cropStage(p);
-        if (stg < 0) { const seeds = Object.keys(CROPS).filter(c => has(CROPS[c].seed)); if (seeds.length) for (const c of seeds) res.push({ d, text: `посадити ${c === 'carrot' ? 'моркву 🥕' : 'ячмінь 🌾'}`, act: () => { st.inv[CROPS[c].seed]--; p.crop = { type: c, at: absT() }; p._stg = null; AU.sfx('place', { pitch: 1.3 }); UI.markDirty(); if (!st.tips.has('farm')) { st.tips.add('farm'); UI.guide('Посаджено! Урожай достигне приблизно за пів дня. Повертайся й збирай (E).'); } } }); else res.push({ d, text: 'грядка порожня — потрібне насіння 🌱', act: () => UI.toast('Насіння: дика морква в Бору, дикий ячмінь у Пагорбах, торговець') }); }
+        if (stg < 0) { const seeds = Object.keys(CROPS).filter(c => has(CROPS[c].seed)); if (seeds.length) for (const c of seeds) res.push({ d, text: `посадити ${c === 'carrot' ? 'моркву 🥕' : 'ячмінь 🌾'}`, act: () => { st.inv[CROPS[c].seed]--; p.crop = { type: c, at: absT() }; p._stg = null; AU.sfx('place', { pitch: 1.3 }); UI.markDirty(); if (!st.tips.has('farm')) { st.tips.add('farm');  } } }); else res.push({ d, text: 'грядка порожня — потрібне насіння 🌱', act: () => UI.toast('Насіння: дика морква в Бору, дикий ячмінь у Пагорбах, торговець') }); }
         else if (stg === 2) res.push({ d, text: 'зібрати врожай 🧺', act: () => { for (const k in CROPS[p.crop.type].yield) give(k, CROPS[p.crop.type].yield[k]); p.crop = null; p._stg = null; AU.sfx('pickup'); heroXp(4); } });
         else res.push({ d, text: `росте… ${Math.round((absT() - p.crop.at) / CROPS[p.crop.type].grow * 100)}%`, act: () => {} });
       }
@@ -1448,6 +1478,7 @@ export function createGame(ctx) {
       const done = st.bosses.has(a.boss), h = done && st.flags.beacon ? (st.flags.bheat?.[a.boss] || 0) + 1 : 0;
       res.push({ d, text: done ? h > 3 ? `${a.def.n} — підкорений ★★★` : h ? `Виклик ${'★'.repeat(h)}: ${a.def.n} (${costStr(a.def.offer)})` : `${a.def.n} — переможений ✓` : lookedAt(a, 0) ? `ще раз — розбудити: ${a.def.n}!` : `вівтар: ${a.def.n} (${costStr(a.def.offer)})`, act: () => { if (!done) wakeBoss(a, 0); else if (h && h <= 3) wakeBoss(a, h); } });
     }
+    wild.interact(res);
     st.graves.forEach((gr, i) => {
       const d = Math.hypot(gr.x - P.pos.x, gr.z - P.pos.z); if (d > 2.5) return;
       res.push({ d, text: 'забрати речі з могили ⚰️', act: () => { for (const k in gr.inv) give(k, gr.inv[k], true); UI.toast('Речі повернено'); st.graves.splice(i, 1); rebuildGraves(); } });
@@ -1567,7 +1598,7 @@ export function createGame(ctx) {
     pc.hp -= dmg;
     const at = new V3(pc.x, pc.y + 1, pc.z);
     burst(at, def.mat === 'stone' ? 0x8b8b86 : 0x8a6235, 8, 4); snd(def.mat === 'stone' ? 'mine' : 'chop', at, { pitch: .8 });
-    if (pc.hp > 0) { builder.retint(); if (byPlayer) { UI.floatText(at.clone().setY(pc.y + 2.2), `${def.n} ${Math.ceil(pc.hp / pc.maxHp * 100)}%`, '#e8d8b8'); if (!st.tips.has('break')) { st.tips.add('break'); UI.guide('У режимі будівництва X прибирає деталь і повертає всі ресурси. Зброєю повернеш лише половину.'); } } return; }
+    if (pc.hp > 0) { builder.retint(); if (byPlayer) { UI.floatText(at.clone().setY(pc.y + 2.2), `${def.n} ${Math.ceil(pc.hp / pc.maxHp * 100)}%`, '#e8d8b8'); if (!st.tips.has('break')) { st.tips.add('break');  } } return; }
     builder.remove(pc); if (byPlayer && pc.items) giveLoot(pc.items);
     let refund = '';
     if (byPlayer) { const back = {}; for (const k in def.cost) { back[k] = Math.floor(def.cost[k] / 2); if (back[k]) give(k, back[k], true); } refund = costStr(back); }
@@ -1612,7 +1643,7 @@ export function createGame(ctx) {
       if (builder.sheltered(p.x, p.y + 1, p.z)) continue;
       p.hp = Math.max(p.maxHp * .5, p.hp - p.maxHp * .02); changed = true;
     }
-    if (changed) { builder.retint(); if (!st.tips.has('wear')) { st.tips.add('wear'); UI.guide('Дощ точить дерев\'яні деталі без даху: вони темнішають і слабшають (до 50%). У режимі будівництва T — полагодити деталь, Shift+T — все поруч. Дах над стінами їх береже.'); } }
+    if (changed) { builder.retint(); if (!st.tips.has('wear')) { st.tips.add('wear');  } }
   }
   // base defense: spikes hurt foes that push into them, the ballista shoots by itself, the bell warns you
   let defT = 0, bellCd = 0, wardT = 0; const tracers = [];
@@ -1709,6 +1740,7 @@ export function createGame(ctx) {
   // ---------- input ----------
   let noShieldT = 0;
   function guard() {
+    if (st.equip.back) return swapHand();
     if (hasShield()) { P.blocking = true; P.work = null; return; }
     if (performance.now() < noShieldT) return; noShieldT = performance.now() + 4000;
     UI.toast(st.equip.shield ? 'Щит за спиною: сховай ліхтар (L), щоб блокувати' : 'Без щита не заблокуєш: двічі W, A, S чи D — перекид');
@@ -1855,7 +1887,7 @@ export function createGame(ctx) {
     zNight: new THREE.Color(0x050a1a), hNight: new THREE.Color(0x1a2a48), sunW: new THREE.Color(0xfff1d6), sunD: new THREE.Color(0xff9a55), moon: new THREE.Color(0x8fa6ff),
   };
   const bFog = BIOMES.map(b => new THREE.Color().setRGB(...b.fog, THREE.SRGBColorSpace));
-  const sunDir = new V3();
+  const sunDir = new V3(); let mistK = 0, mistAt = [4, 34]; // the air on the island of mist
   function updateEnv(dt) {
     const a = st.t * Math.PI * 2;
     sunDir.set(Math.sin(a) * .85, -Math.cos(a), .4).normalize();
@@ -1903,6 +1935,7 @@ export function createGame(ctx) {
     if (!D) { scene.fog.near /= WX.fog; scene.fog.far /= Math.sqrt(WX.fog); sky.uniforms.uCloud.value = Math.max(sky.uniforms.uCloud.value, WX.cloud); if (WX.dark) { sun.intensity *= 1 - WX.dark; hemi.intensity *= 1 - WX.dark * .5; } }
     sky.mesh.visible = !D;
     if (st.blood && night > .3) { const red = new THREE.Color(.5, .05, .04); scene.fog.color.lerp(red, .55); sky.uniforms.uHorizon.value.lerp(red, .6); sky.uniforms.uZenith.value.lerp(new THREE.Color(.15, .01, .02), .5); post.grade.uniforms.uTint.value.set(1.18, .86, .84); }
+    const mist = !D && wild.fog(); mistK = lerp(mistK, mist ? 1 : 0, Math.min(1, dt * .7)); if (mist) mistAt = mist; if (mistK > .01) { sky.uniforms.uCloud.value = Math.max(sky.uniforms.uCloud.value, .97 * mistK); scene.fog.near = lerp(scene.fog.near, mistAt[0], mistK); scene.fog.far = lerp(scene.fog.far, mistAt[1], mistK); }
     if (D) { // underground: no sun, warm dim ambient, close dark fog
       sun.intensity = 0; hemi.intensity = .5; hemi.color.setHex(0x9a8670); hemi.groundColor.setHex(0x2a2218);
       scene.fog.color.setHex(0x07060a); scene.fog.near = 6; scene.fog.far = 60; wu.uAlpha.value = 0; U.uDayL.value = .25; DET.uEnv.value = .22;
@@ -1936,6 +1969,7 @@ export function createGame(ctx) {
       if (Math.hypot((i - ci) * cs, (j - cj) * cs) < R) st.explored[j * EXPN + i] = 1;
     }
   }
+  const SEE_ALTAR = 45; // how close one has to come to find an altar: until then no map shows it
   let fogSent = false;
   function reveal() {
     if (NW.role) { // friends explore for each other
@@ -1944,7 +1978,7 @@ export function createGame(ctx) {
         openFog(r.pos.x, r.pos.z);
         if (!D && Math.hypot(r.pos.x - P.pos.x, r.pos.z - P.pos.z) < 60) continue; // side by side: I find the same things myself
         for (const sv of sites) if (!st.sitesSeen.has(sv.id) && Math.hypot(sv.x - r.pos.x, sv.z - r.pos.z) < 110) { st.sitesSeen.add(sv.id); UI.toast(`🤝 ${r.name}: ${sv.kind === 'ruin' ? 'знайдено руїни ✦' : 'знайдено курган ⛬'}`, 'gold'); }
-        for (const a of altars) if (!st.discovered.has(a.boss) && Math.hypot(a.x - r.pos.x, a.z - r.pos.z) < 130) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(q => q.boss !== a.boss); UI.toast(`🤝 ${r.name}: знайдено вівтар ◆ ${a.def.n}`, 'gold'); }
+        for (const a of altars) if (!st.discovered.has(a.boss) && Math.hypot(a.x - r.pos.x, a.z - r.pos.z) < SEE_ALTAR) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(q => q.boss !== a.boss); UI.toast(`🤝 ${r.name}: знайдено вівтар ◆ ${a.def.n}`, 'gold'); }
       }
     } else fogSent = false;
     if (D) return;
@@ -1952,7 +1986,7 @@ export function createGame(ctx) {
     // remember ore deposits you have seen, so the map can show where to mine
     for (const r of world.query(P.pos.x, P.pos.z, 45, [])) if ((r.kind.startsWith('ore_') || r.kind === 'crystal') && !st.ores.has(r.id) && st.ores.size < 600) { st.ores.add(r.id); if (!st.tips.has('ore_' + r.kind)) { st.tips.add('ore_' + r.kind); UI.toast(`⛏️ Знайдено: ${ORE_NAMES[r.kind]} — позначено на карті`, 'gold'); } }
     openFog(P.pos.x, P.pos.z);
-    for (const a of altars) if (Math.hypot(a.x - P.pos.x, a.z - P.pos.z) < 130 && !st.discovered.has(a.boss)) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(r => r.boss !== a.boss); UI.toast(`◆ Знайдено вівтар: ${a.def.n}`, 'gold'); tip('altar'); }
+    for (const a of altars) if (Math.hypot(a.x - P.pos.x, a.z - P.pos.z) < SEE_ALTAR && !st.discovered.has(a.boss)) { st.discovered.add(a.boss); st.flags.rumors = rumors().filter(r => r.boss !== a.boss); UI.toast(`◆ Знайдено вівтар: ${a.def.n}`, 'gold'); tip('altar'); }
   }
 
   // ---------- goals (help tracker) ----------
@@ -1966,6 +2000,7 @@ export function createGame(ctx) {
     const g = [], line = (t, how = '') => `<b>${t}</b>${how ? `<small class="how">${how}</small>` : ''}`;
     if (raid || raidG) g.push(raidText());
     if (st.blood) g.push('🩸 <b>Кривавий місяць</b>: здобич ×2');
+    for (const q of wild.goal()) g.push(line(...q));
     for (const gr of st.graves.slice(-1)) g.push(line('⚰️ Твої речі', dirText(gr.x, gr.z)));
     if (st.waypoint) g.push(line('📍 Мітка', dirText(st.waypoint.x, st.waypoint.z)));
     const tr = trackLine(); if (tr) g.push(line(...tr));
@@ -1981,6 +2016,7 @@ export function createGame(ctx) {
       } else if (!st.flags.beacon) g.push(line('Запали маяк Ейра', 'Q → Двір. Корона Змія стане його вогнем.'));
       else { const n = Object.values(st.flags.bheat || {}).reduce((a, b) => a + b, 0); g.push(line(`Виклики босів ★ ${n}/${ALL_BOSSES.length * 3}`, 'Поклич переможеного боса біля його вівтаря.')); }
     }
+    if (!D && st.bosses.has('b2') && ISLE_BOSSES.some(b => !st.bosses.has(b.id))) { const k = islands.find(i => earned() >= i.tier && !st.bosses.has(ISLE_BOSSES[i.k].id)); if (k) g.push(line(`За бажанням: ${k.name}`, st.islVisited.has(k.k) ? ISLE_RULE[k.k] : `Попливи плотом: ${dirText(k.cx, k.cz)}`)); }
     const c = !D && !q && st.daily?.tasks.find(t => !t.done); if (c) g.push(line(`Виклик дня: ${DAILY_TXT(c)}`, `${Math.floor(c.have)}/${c.need} · ${c.coin} 🪙`));
     return g.slice(0, tr ? 4 : 3);
   }
@@ -2008,16 +2044,26 @@ export function createGame(ctx) {
     { t: 'Обчисти руїни ✦', how: 'Варта скарб не віддасть. Серед здобичі бувають чутки про вівтарі.', target: () => nearestSite('ruin'), done: () => st.flags.ruin, reward: { coin: 20 } },
     { t: 'Спустися в курган ⛬', how: 'Поїж і візьми зілля. Унизу чекає Страж.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest, reward: { potion_heal: 2 } },
     { t: 'Вистеж вівтар Вепра', how: 'Підкажуть чутки з руїн і торговець.', target: () => rumorOf('b1'), done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
-    { t: 'Повали Вепра-Громовика', how: 'Підношення: 3 ікла. На половині здоров\'я він лютішає.', prog: () => `🦷 ${Math.min(st.inv.tusk || 0, 3)}/3`, target: () => altars[0], done: () => st.bosses.has('b1') },
+    { t: 'Повали Вепра-Громовика', how: 'Підношення: 3 ікла. На половині здоров\'я він лютішає.', prog: () => `🦷 ${Math.min(st.inv.tusk || 0, 3)}/3`, target: () => st.discovered.has('b1') ? altars[0] : null, done: () => st.bosses.has('b1') },
+    // Later chapters: get ready, find, beat. Only ever add to the end: saves remember the number of the quest
+    ...[['b2', 'Готуйся до Бору', 'Кайло I добуде мідь. Перетопи її в плавильні й викуй мідну зброю.', () => metal() >= 1, { potion_heal: 2, dust: 1 }, 'Вистеж вівтар Королеви', 'Він у Сутінковому Бору. Чутки є в руїнах і в торговця.', { coin: 40 }, 'Здолай Королеву Павутини', 'Спершу вбивай помічників, а кокони розбивай, поки не вилупились.'],
+      ['b3', 'Готуйся до Топів', 'Кайло II бере залізо. Викуй залізну зброю.', () => metal() >= 2, { potion_anti: 2, dust: 1 }, 'Вистеж вівтар Гідри', 'Він у Гнилих Топях. Візьми протиотруту.', { coin: 60 }, 'Здолай Гідру Трясовини', 'Не відступай надовго: вона лікується. Коли пірне, тікай із калюж.'],
+      ['b4', 'Готуйся до Вершин', 'Без хутряного плаща в горах замерзнеш. Його роблять у кузні.', () => st.owned.has('cloak') || Object.values(EQUIP).some(e => e.cold && st.equip.cloak && EQUIP[st.equip.cloak] === e), { potion_warm: 2, dust: 1 }, 'Вистеж вівтар Ярла', 'Він у Крижаних Вершинах.', { coin: 80 }, 'Здолай Ярла Інею', 'Панцир ламай важкими ударами (R). У хуртовину торкнись жаровні.'],
+      ['b5', 'Готуйся до Згарищ', 'Викуй срібну зброю й зроби Кайло IV.', () => metal() >= 3 && st.owned.has('pick4'), { potion_heal: 3, dust: 2 }, 'Вистеж вівтар Змія', 'Він у Згарищах.', { coin: 120 }, 'Здолай Попелястого Змія', 'Після вогняного подиху він перегрівається: бий. Коли все горить, стій у синіх колах.'],
+    ].flatMap(([id, t1, h1, d1, r1, t2, h2, r2, t3, h3]) => { const a = altars.find(q => q.boss === id), past = () => st.bosses.has(id); return [
+      { t: t1, how: h1, done: () => past() || d1(), reward: r1 }, { t: t2, how: h2, target: () => rumorOf(id), done: () => past() || st.discovered.has(id), reward: r2 },
+      { t: t3, how: h3, prog: () => Object.entries(a.def.offer).map(([k, n]) => `${ITEMS[k].i} ${Math.min(st.inv[k] || 0, n)}/${n}`).join(' '), target: () => st.discovered.has(id) ? a : null, done: past }]; }),
   ];
+  // the best metal the hero wears or wields: 0 none, 1 copper, 2 iron, 3 silver, 4 obsidian or gold
+  function metal() { let m = 0; for (const id of st.owned) { if (EQUIP[id]?.mine) continue; const c = RECIPES.find(r => r.id === id)?.cost || {}; m = Math.max(m, c.obsidian || c.gold ? 4 : c.silver ? 3 : c.iron && id !== 'cloak' ? 2 : c.copper ? 1 : 0); } return m; }
+  let questReady = false;
   function checkQuest() {
+    if (!questReady) { questReady = true; if (st.quest >= 6) while (QUESTS[st.quest]?.done()) st.quest++; } // a save older than these quests: what is done is done, without prizes
     let guard = 0;
     while (QUESTS[st.quest] && QUESTS[st.quest].done() && guard++ < 20) {
       const q = QUESTS[st.quest]; st.quest++; heroXp(15);
       if (q.reward) for (const k in q.reward) give(k, q.reward[k], true);
       UI.toast(`✅ ${q.t}${q.reward ? ' · нагорода: ' + costStr(q.reward) : ''}`, 'gold'); AU.sfx('craft');
-      const n = QUESTS[st.quest];
-      if (!n) UI.guide('Далі острови твої. Кожен бос відкриває наступний край.');
     }
   }
   function checkStory() {
@@ -2064,7 +2110,7 @@ export function createGame(ctx) {
     }
     for (const gr of st.graves) m.push({ x: gr.x, z: gr.z, icon: '⚰️', label: 'Твої речі', compass: true, target: true, color: '#9fd8ff' });
     for (const id of st.ores) { const r = world.resources[id]; if (r && r.alive) m.push({ x: r.x, z: r.z, icon: '●', label: '', small: true, ore: true, color: ORE_COL[r.kind] }); }
-    eventMarks(m);
+    eventMarks(m); wild.marks(m);
     for (const b of boats) m.push({ x: b.x, z: b.z, icon: '⛵', label: BOATS[b.type].n, small: true });
     for (const p of piecesOf('portal')) m.push({ x: p.x, z: p.z, icon: '🌀', label: p.label || 'Портал', color: '#b08aff' });
     for (const c of comps) m.push({ x: c.pos.x, z: c.pos.z, icon: '🧔', label: c.name, small: true });
@@ -2142,7 +2188,7 @@ export function createGame(ctx) {
       st.flags.ruinGuards ||= {}; st.flags.ruinGuards[id] = true;
     }
     if (!st.chests[id] && (id[0] === 'r' ? !st.flags.ruin || Math.random() < .5 : big)) addRumor(!st.flags.ruin);
-    if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big, earned()); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
+    if (!st.chests[id]) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = rollLoot(tier, mulberry(h), big, earned()); const lk = amu('luck'); if (lk) for (const k in st.chests[id]) if (st.chests[id][k] > 1) st.chests[id][k] = Math.round(st.chests[id][k] * (1 + lk)); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
     openChestUI(title, st.chests[id], obj, () => {
       if (id[0] === 'r') { st.flags.ruin = true; if (!Object.keys(st.chests[id]).length && !st.cleared.has(id)) { st.cleared.add(id); UI.toast('✔ Руїни зачищено', 'gold'); } }
       else st.flags.dchest = true;
@@ -2206,7 +2252,7 @@ export function createGame(ctx) {
          pieceT = 0; AU.sfx('pickup'); onLoot?.(); UI.markDirty(); dressPlayer(P.obj, st.equip, EQUIP);
       },
       capacity: { slots: CHEST_SLOTS },
-      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), fx: runeOf(id), on: st.equip[EQUIP[id].slot] === id })) : null,
+      gear: piece ? () => [...st.owned].filter(id => id !== 'fists' && gearOf(id)).map(id => ({ id, L: lvlOf(id), fx: runeOf(id), on: st.equip[EQUIP[id].slot] === id || st.equip.back === id })) : null,
       putGear: id => {
         if (!st.owned.has(id) || id === 'fists') return;
         const L = lvlOf(id), key = gearKey(id, L, runeOf(id));
@@ -2253,7 +2299,7 @@ export function createGame(ctx) {
       UI.fade(false);
       const tw = TWISTS[D.twist]; // the rooms are for the player to discover
       UI.banner(`⛬ ${tw ? tw.n : D.theme.n}${heat ? ' ' + '★'.repeat(heat) : ''}`, `Поверх ${floor + 1}/${D.floors} · ${STYLE_NAMES[D.style]}${tw && floor === 0 ? ' · ' + tw.d : ''}`, '#c9a4ff');
-      if (!st.tips.has('dungeon')) { st.tips.add('dungeon'); UI.guide('Червоне світіння на підлозі — пастка. Внизу чекає Страж.'); }
+      if (!st.tips.has('dungeon')) { st.tips.add('dungeon');  }
       updateLights();
     }, 450);
   }
@@ -2297,7 +2343,7 @@ export function createGame(ctx) {
     D.braziers.forEach((b, i) => { const db = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (db < 2 && b.lit <= 0) res.push({ d: db, text: 'запалити жаровню 🔥', act: () => lightBrazier(i) }); });
     D.veins.forEach((v, i) => { const dv = Math.hypot(v.x - P.pos.x, v.z - P.pos.z); if (dv < 2.4 && v.left > 0) res.push({ d: dv, text: `виламати руду (${v.left}) ⛏️`, act: () => mineVein(i) }); });
     D.pacts.forEach((p, i) => { const dp = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (dp < 2.4 && !p.used) res.push({ d: dp, text: 'віддати третину здоров\'я за скарб 🩸', act: () => { if (P.hp < maxHp() * .4) return UI.toast('Замало сил для такої угоди'); P.hp -= maxHp() * .33; post.grade.uniforms.uHurt.value = .5; makePact(i); } }); });
-    D.captives.forEach((c, i) => { const dc = Math.hypot(c.x - P.pos.x, c.z - P.pos.z); if (dc < 2.6 && !c.free) { const g = enemies.filter(e => (e.jailer || e.remote && e.dungeon) && Math.hypot(e.g.position.x - c.x, e.g.position.z - c.z) < 16).length; res.push({ d: dc, text: g ? `клітку стережуть (${g}) ⚔️` : 'звільнити бранця 🗝️', act: () => { if (g) UI.toast('Спершу здолай тюремників'); else freeCaptive(i); } }); } });
+    D.captives.forEach((c, i) => { const dc = Math.hypot(c.x - P.pos.x, c.z - P.pos.z); if (dc < 2.6 && !c.free) { const g = enemies.filter(e => (e.jailer || e.remote && !e.tame) && Math.hypot(e.g.position.x - c.x, e.g.position.z - c.z) < 16).length; res.push({ d: dc, text: g ? `клітку стережуть (${g}) ⚔️` : 'звільнити бранця 🗝️', act: () => { if (g) UI.toast('Спершу здолай тюремників'); else freeCaptive(i); } }); } });
     D.mimics.forEach((q, i) => { const dq = Math.hypot(q.x - P.pos.x, q.z - P.pos.z); if (dq < 2.4 && !q.done) res.push({ d: dq, text: 'відкрити велику скриню 👑', act: () => wakeMimic(i) }); });
     D.shrines.forEach((s, i) => { const ds = Math.hypot(s.x - P.pos.x, s.z - P.pos.z); if (ds < 2.4 && !s.used) res.push({ d: ds, text: 'помолитися біля святилища ✨', act: () => useShrine(i) }); });
   }
@@ -2415,7 +2461,7 @@ export function createGame(ctx) {
     const dir = new V3(); camera.getWorldDirection(dir);
     const from = P.pos.clone().add(new V3(0, 1.25, 0)).addScaledVector(new V3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)), .3);
     const v = camera.position.clone().addScaledVector(dir, 70).sub(from).normalize().multiplyScalar(speed); v.y += up;
-    m.position.copy(from); m.castShadow = true; scene.add(m); P.facing = cam.yaw + Math.PI; return v;
+    const eye = P.pos.clone().add(new V3(0, 1.25, 0)); m.position.copy(wallHit(eye, from) ? eye : from); m.castShadow = true; scene.add(m); P.facing = cam.yaw + Math.PI; return v;
   }
   function shootArrow(pull = 0) {
     if (st.dead || P.swingT > 0 || P.rollT > 0) return;
@@ -2423,9 +2469,9 @@ export function createGame(ctx) {
     const k = clamp(pull / DRAW, 0, 1), cost = (4 + 4 * k) * stFactor(); if (P.st < cost) return UI.toast('Бракує витривалості');
     st.inv[kind]--; P.st -= cost; P.stDelay = .8; P.swingDur = .4; P.swingT = P.swingDur; P.combo++;
     P.draw = 0; const m = new THREE.Mesh(arrowGeo, arrowMat), v = launch(m, 26 + 30 * k, 1.2);
-    arrows.push({ m, v, life: 4, stuck: false, fx: k > .6 ? ARROW_FX[kind] : null, dmg: weapon().dmg * (.4 + .85 * k * k) * dmgMul() * (powerOn('p5') ? 1.5 : 1) });
+    arrows.push({ m, v, life: 4, stuck: false, fx: k > .6 ? ARROW_FX[kind] || weapon().fx : null, fx2: k > .6 && ARROW_FX[kind] && weapon().fx !== ARROW_FX[kind] ? weapon().fx : null, dmg: weapon().dmg * (.4 + .85 * k * k) * dmgMul() * (powerOn('p5') ? 1.5 : 1) });
     AU.sfx('shoot', { pitch: 1.6 - .4 * k }); UI.markDirty();
-    if (k < .5 && !st.tips.has('draw')) { st.tips.add('draw'); UI.guide('Лук натягується сам: дочекайся, поки кільце прицілу стиснеться, і стріляй. Повний натяг б\'є втричі сильніше.'); }
+    if (k < .5 && !st.tips.has('draw')) { st.tips.add('draw');  }
   }
   const bombGeo = new THREE.SphereGeometry(.16, 10, 8), bombMat = new THREE.MeshStandardMaterial({ color: 0x6a9a2a, emissive: 0x1a3a08 }); let bombCd = 0;
   function throwBomb() {
@@ -2445,7 +2491,7 @@ export function createGame(ctx) {
       P.hp = Math.min(maxHp(), P.hp + 45); S.healCd = 45;
     } else if (id === 'blueprint') readBlueprint();
     else if (id.startsWith('rune_')) {
-      const fx = id.slice(5), w = st.equip.weapon; if (!runeable(w)) return UI.toast('Візьми в руки меч, спис, булаву або сокиру без власного ефекту'); if (runeOf(w) === fx) return UI.toast('Ця руна вже на зброї'); setRune(w, fx); UI.toast(`${EQUIP[w].i} ${EQUIP[w].n}: ${RUNES[fx].d}`, 'gold');
+      const fx = id.slice(5), w = st.equip.weapon; if (!runeable(w)) return UI.toast('Візьми в руки меч, спис, булаву, сокиру або лук без власного ефекту'); if (runeOf(w) === fx) return UI.toast('Ця руна вже на зброї'); putRune(w, fx); UI.toast(`${EQUIP[w].i} ${EQUIP[w].n}: ${RUNES[fx].d}`, 'gold');
     } else if (id === 'potion_anti') { S.poison = 0; S.anti = 240; } else if (id === 'potion_warm') S.warm = 360;
     st.inv[id]--; AU.sfx('eat'); UI.toast(`${ITEMS[id].i} ${ITEMS[id].n}`); burst(P.pos.clone().add(new V3(0, 1.2, 0)), id === 'potion_warm' ? 0xffa040 : 0x7fe08a, 14, 3, .7, true); UI.markDirty();
   }
@@ -2453,13 +2499,13 @@ export function createGame(ctx) {
     for (let i = arrows.length - 1; i >= 0; i--) {
       const a = arrows[i]; a.life -= dt;
       if (!a.stuck) {
-        a.v.y -= 9.8 * dt; a.m.position.addScaledVector(a.v, dt); a.m.lookAt(a.m.position.clone().add(a.v));
+        const was = a.m.position.clone(); a.v.y -= 9.8 * dt; a.m.position.addScaledVector(a.v, dt); const wall = wallHit(was, a.m.position); if (wall) a.m.position.copy(wall); a.m.lookAt(a.m.position.clone().add(a.v));
         for (const e of enemies) {
           if (e.tame || e.trader) continue;
           const c = e.g.position.clone(); c.y += e.size * .9;
-          if (c.distanceTo(a.m.position) < .45 + e.size * .55) { if (a.bomb) { explode(a); break; } if (a.fx) applyFx(e, a, a.dmg); damageEnemy(e, a.dmg * (.9 + Math.random() * .2), a.m.position.clone().addScaledVector(a.v, -.05), { mine: true, ty: 'pierce', fx: a.fx }); skillXp('combat', 1); a.life = 0; break; }
+          if (passes(was, a.m.position, c) < .45 + e.size * .55 && !wallHit(a.m.position, c)) { if (a.bomb) { explode(a); break; } if (a.fx2) applyFx(e, { fx: a.fx2 }, a.dmg); if (a.fx) applyFx(e, a, a.dmg); damageEnemy(e, a.dmg * (.9 + Math.random() * .2), a.m.position.clone().addScaledVector(a.v, -.05), { mine: true, ty: 'pierce', fx: a.fx }); skillXp('combat', 1); a.life = 0; break; }
         }
-        if (a.life > 0 && a.m.position.y < gY(a.m.position.x, a.m.position.z)) { if (a.bomb) explode(a); else a.stuck = true; a.life = Math.min(a.life, 6); }
+        if (a.life > 0 && (wall || a.m.position.y < gY(a.m.position.x, a.m.position.z))) { if (a.bomb) explode(a); else a.stuck = true; a.life = Math.min(a.life, 6); }
       }
       if (a.life <= 0) { scene.remove(a.m); arrows.splice(i, 1); }
     }
@@ -2481,7 +2527,7 @@ export function createGame(ctx) {
     if (!spot || Math.hypot(spot.x - P.pos.x, spot.z - P.pos.z) > 18) return UI.toast('🎣 Наведи приціл на воду (до 18 м)');
     fishing = { x: spot.x, z: spot.z, t: rand(3, 8), bite: false, biteT: 0, ox: P.pos.x, oz: P.pos.z };
     bobber.position.set(spot.x, .05, spot.z); bobber.visible = true; AU.sfx('swing', { pitch: .7 }); P.swingT = .4; P.swingDur = .4;
-    if (!st.tips.has('fish')) { st.tips.add('fish'); UI.guide('Поплавок у воді. Чекай, поки клюне (❗ і сплеск), — тоді швидко тисни ЛКМ. Риба смажиться на вогнищі.'); }
+    if (!st.tips.has('fish')) { st.tips.add('fish');  }
   }
   function updateFishing(dt) {
     if (!fishing) return;
@@ -2617,6 +2663,9 @@ export function createGame(ctx) {
   function updateRuinGuards() {
     if (NW.remoteMode() || D) return;
     st.flags.ruinGuards ||= {};
+    // left alone they wander off (see updateEnemies) and are back at the next visit. Only once everybody is far away:
+    // a hero who falls next to a ruin and wakes up near it must not meet a new guard at once.
+    for (const id of ruinGuardSpawned) { const sv = sites.find(s => s.id === id); if (!enemies.some(e => e.ruinGuard && e.ruinId === id) && !targets().some(T => Math.hypot(sv.x - T.pos.x, sv.z - T.pos.z) < 90)) ruinGuardSpawned.delete(id); }
     for (const sv of sites) {
       if (sv.kind !== 'ruin' || st.flags.ruinGuards[sv.id] || st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length || ruinGuardSpawned.has(sv.id)) continue;
       if (!targets().some(T => Math.hypot(sv.x - T.pos.x, sv.z - T.pos.z) < 48)) continue;
@@ -2668,20 +2717,20 @@ export function createGame(ctx) {
       const id = 'r' + i, gone = o.sold ? 'Продано' : '';
       if (o.k.startsWith('rune:')) {
         const r = RUNES[o.k.slice(5)], w = st.equip.weapon, okW = runeable(w);
-        return { id, pic: 'rune_' + o.k.slice(5), i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Назавжди ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Замінить: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву або сокиру без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
+        return { id, pic: 'rune_' + o.k.slice(5), i: r.i, n: r.n, stat: r.d, d: gone ? '' : okW ? `Ляже на зброю в руках: ${EQUIP[w].n}${runeOf(w) ? `. Повернеться в сумку: ${RUNES[runeOf(w)].n}` : ''}` : 'Візьми в руки меч, спис, булаву, сокиру або лук без власного ефекту', price: o.price, lock: gone || (okW ? runeOf(w) === o.k.slice(5) ? 'Ця руна вже на зброї' : '' : 'Немає на що накласти') };
       }
-      const g = gearOf(o.k), e = g.def, cur = st.equip[e.slot], own = cur && cur !== 'fists' && EQUIP[cur];
-      const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : Math.round((q.block ? blockAt(q, L) : armorAt(q, L)) * 100);
-      const v = val(e, g.L), dv = own ? v - val(own, lvlOf(cur)) : 0, u = e.dmg != null ? 'шкоди' : e.block ? '%блок' : '%захист';
+      const g = gearOf(o.k), e = g.def, cur = st.equip[e.slot], own = cur && cur !== 'fists' && EQUIP[cur].give === e.give && EQUIP[cur];
+      const val = (q, L) => q.dmg != null ? strike(q === e ? g.id : cur, L).hit : gearStat(q, L)?.v || 0;
+      const v = val(e, g.L), dv = own ? v - val(own, lvlOf(cur)) : 0, u = e.dmg != null ? 'шкоди' : (q => (q.p || ' ') + q.u.toLowerCase())(gearStat(e));
       return { id, pic: g.id, i: e.i, n: `${e.n}${g.L ? ' +' + g.L : ''}`, stat: `${v}${u.replace(/^%/, '% ').replace(/^ш/, ' ш')}${dv ? ` <i class="${dv > 0 ? 'got' : 'nope'}">${dv > 0 ? '+' : ''}${dv}</i>` : ''}${g.fx || e.fx ? `<br>${RUNES[g.fx || e.fx].i} ${RUNES[g.fx || e.fx].d}` : ''}`, d: e.dmg != null ? (e.ranged ? 'Стріляє здалеку' : wtype(e).d) : '', price: o.price, lock: gone || (!rareGain(g) ? 'У тебе вже є не гірше' : stepNeeds(g.id) ? `Спершу: ${EQUIP[stepNeeds(g.id)].n} +3` : '') };
     });
   }
   function buyRare(i) {
     const o = goodsLeft().rare[i]; if (!o || o.sold) return; o.sold = true;
-    if (o.k.startsWith('rune:')) { const fx = o.k.slice(5), w = st.equip.weapon; setRune(w, fx); UI.toast(`${RUNES[fx].i} ${RUNES[fx].n}: ${EQUIP[w].n}`, 'gold'); }
+    if (o.k.startsWith('rune:')) { const fx = o.k.slice(5), w = st.equip.weapon; putRune(w, fx); UI.toast(`${RUNES[fx].i} ${RUNES[fx].n}: ${EQUIP[w].n}`, 'gold'); }
     else {
       const g = gearOf(o.k), e = g.def; gainGear(gearKey(g.id, Math.max(g.L, lvlOf(g.id)), g.fx || runeOf(g.id)), true);
-      st.equip[e.slot] = g.id; if (e.slot === 'shield') st.equip.light = null; dressPlayer(P.obj, st.equip, EQUIP);
+      st.equip[e.slot] = g.id; if (e.slot === 'shield') st.equip.light = st.equip.back = null; dressPlayer(P.obj, st.equip, EQUIP);
     }
     AU.sfx('craft');
   }
@@ -2751,7 +2800,7 @@ export function createGame(ctx) {
     const e = spawnEnemy('trader', s.x, s.z, { stars: 0 }); e.trader = true; e.aggro = false; e.leaveT = 360;
     events.push({ kind: 'trader', e, get x() { return e.g.position.x; }, get z() { return e.g.position.z; } });
     UI.toast('🧺 Неподалік з\'явився мандрівний торговець — позначено на компасі', 'gold'); AU.sfx('ui'); tell('trader');
-    if (!st.tips.has('trader')) { st.tips.add('trader'); UI.guide('Мандрівний торговець продає товари, вишкіл, благословення й послуги за монети 🪙. Монети падають з ворогів і лежать у скринях. Свою ятку можна збудувати на базі: B → «Ремесло».'); }
+    if (!st.tips.has('trader')) { st.tips.add('trader');  }
   }
   function spawnCamp() {
     const s = findSpot(90, 140, true); if (!s) return;
@@ -2775,9 +2824,9 @@ export function createGame(ctx) {
       for (const ev of events) if (ev.kind === 'meteor' && !ev.landed) { ev.t += dt; const k = Math.min(1, ev.t / 2.4), y = world.groundY(ev.x, ev.z); ev.fall.position.set(ev.x + 80 * (1 - k), y + 140 * (1 - k), ev.z + 50 * (1 - k)); }
       return;
     }
-    if (slot.menu || slot.demo) return;
+    if (slot.menu) return;
     tEvent -= dt;
-    if (tEvent <= 0 && !D && !st.dead) {
+    if (tEvent <= 0 && !slot.demo && !D && !st.dead) {
       tEvent = rand(240, 420);
       const opts = [];
       if (!events.some(e => e.kind === 'trader')) opts.push(['trader', 3]);
@@ -2925,7 +2974,7 @@ export function createGame(ctx) {
     const p = ev.e.g.position; scene.remove(ev.e.g); enemies.splice(enemies.indexOf(ev.e), 1); events.splice(events.indexOf(ev), 1);
     const c = makeComp(ev.name, { x: p.x, z: p.z }); st.stats.comps++;
     UI.banner(`🧔 ${c.name} у загоні!`, 'E біля товариша — змінити наказ: за мною / збирай / бийся / чекай', '#9fd8ff'); AU.sfx('craft'); heroXp(10);
-    if (!st.tips.has('comp')) { st.tips.add('comp'); UI.guide(`${c.name} ходить з тобою. Наказ змінюється клавішею E біля нього: «збирай» — рубає дерева й носить тобі ресурси, «бийся» — сам нападає на ворогів. Він їсть твою їжу з інвентаря й може загинути — тоді лишить могилу, де його можна воскресити за монети.`); }
+    if (!st.tips.has('comp')) { st.tips.add('comp');  }
   }
   function spawnWanderer() {
     const s = findSpot(25, 40, false); if (!s) return;
@@ -3099,7 +3148,7 @@ export function createGame(ctx) {
       rename: name => { p.label = (name || '').slice(0, 24) || p.label; },
     });
     game.openPanel?.('portals');
-    if (!st.tips.has('portal')) { st.tips.add('portal'); UI.guide('Портальні камені з\'єднані між собою. Збудуй ще один далеко (біля кургану, на іншому острові) — і переходь між ними миттєво. Назву можна змінити у вікні порталу.'); }
+    if (!st.tips.has('portal')) { st.tips.add('portal');  }
   }
   // ---- ambushes & wolf packs ----
   function spawnAmbush() {
@@ -3152,7 +3201,7 @@ export function createGame(ctx) {
   for (const b of slot.boats || []) addBoat(b.type, b.x, b.z, b.rot, b.id);
   if (slot.player) boatRide = boats.find(b => Math.hypot(b.x - P.pos.x, b.z - P.pos.z) < 1) || null; // saved aboard: wake up aboard, not in the water
   function waterAhead() { const fx = Math.sin(P.facing), fz = Math.cos(P.facing); for (const d of [2.5, 3.5, 5]) { const x = P.pos.x + fx * d, z = P.pos.z + fz * d; if (world.groundY(x, z) < -.9) return { x, z }; } return null; }
-  function boardBoat(b) { boatRide = b; b.track = null; sendBoat(b); boatT = 0; P.vel.set(0, 0, 0); st.buildMode = false; UI.buildbar(null); builder.showGhost(null); if (!st.tips.has('boat')) { st.tips.add('boat'); UI.guide(`${BOATS[b.type].n}: W — вперед, S — назад, A/D — кермо${b.type === 'drakkar' ? ', Shift — підняти вітрило' : ''}. E біля берега — зійти. Інші острови видно на великій карті (M) — пливи до них!`); } AU.sfx('splash'); }
+  function boardBoat(b) { boatRide = b; b.track = null; sendBoat(b); boatT = 0; P.vel.set(0, 0, 0); st.buildMode = false; UI.buildbar(null); builder.showGhost(null); if (!st.tips.has('boat')) { st.tips.add('boat');  } AU.sfx('splash'); }
   function leaveBoat() {
     const b = boatRide;
     for (let r = 2; r <= 18; r++) for (let a = 0; a < 24; a++) { const x = b.x + Math.cos(a / 24 * 6.28) * r, z = b.z + Math.sin(a / 24 * 6.28) * r; if (world.groundY(x, z) > .3) { sendBoat(b, true); boatRide = null; P.pos.set(x, world.groundY(x, z) + .05, z); P.vel.set(0, 0, 0); AU.sfx('jump'); return; } }
@@ -3186,6 +3235,7 @@ export function createGame(ctx) {
   }
   // island discovery
   st.islSeen = new Set(slot.islSeen || []); st.islVisited = new Set(slot.islVisited || []);
+  const ISLE_RULE = ['Три уламки мапи ведуть до схованки.', 'Туман густий: іди на голос дзвонів і бери ліхтар.', 'Лютий мороз: перебігай від вогнища до вогнища.', 'Вулкан не спить: під час виверження ховайся в печері.'];
   function updateIslands() {
     for (const isl of islands) {
       const d = Math.hypot(isl.cx - P.pos.x, isl.cz - P.pos.z);
@@ -3193,7 +3243,7 @@ export function createGame(ctx) {
       if (d < isl.r + 380 && !st.islSeen.has(isl.k)) { st.islSeen.add(isl.k); UI.toast(`🏝️ На обрії: ${isl.name} — позначено на карті`, 'gold'); }
       if (!boatRide && !D && world.islandAt(P.pos.x, P.pos.z) === isl && P.pos.y > .2 && !st.islVisited.has(isl.k)) {
         st.islVisited.add(isl.k); st.stats.islands = st.islVisited.size; heroXp(60);
-        UI.banner(`🏝️ ${isl.name}`, `${isl.d} · рівень ${isl.tier}. Тут є руїни й курган.`, '#9fd8ff');
+        UI.banner(`🏝️ ${isl.name}`, `${ISLE_RULE[isl.k]} Рівень ${isl.tier}: ${earned() >= isl.tier ? 'ти готовий' : 'ще зарано, вороги тут значно сильніші'}.`, '#9fd8ff');
       }
     }
   }
@@ -3213,7 +3263,7 @@ export function createGame(ctx) {
     if (!isNight() && st.t > .66 && st.t < .7 && duskWarned !== st.day) {
       duskWarned = st.day;
       UI.toast(`🌅 Сутеніє: до ночі ≈${Math.max(1, Math.round(untilNight() / 60))} хв`, 'gold');
-      if (!st.tips.has('dusk')) { st.tips.add('dusk'); UI.guide('Скоро ніч. Розпали вогнище (B → Вогнище) і тримайся біля нього: тіньові вовки бояться вогню. Ліжко під дахом дозволить проспати ніч.'); }
+      if (!st.tips.has('dusk')) { st.tips.add('dusk');  }
     }
     // hold E to keep picking things up
     if (keys.KeyE && !st.buildMode && !st.dead && !st.uiOpen) { eHoldT -= dt; if (eHoldT <= 0) { eHoldT = .18; const it = findInteract(); if (it?.pickup) it.act(); } } else eHoldT = .35;
@@ -3232,12 +3282,12 @@ export function createGame(ctx) {
     if (P.exhausted && P.st > maxSt() * .3) P.exhausted = false;
     const sprint = keys.ShiftLeft && moving && !P.exhausted && !P.swimming && !P.blocking;
     let speed = P.swimming ? 3 * (1 + (sk('swim') - 1) / 200) : sprint ? 9.5 * (1 + (sk('run') - 1) / 400) : 5.3;
-    if (P.blocking) speed *= .45;
-    if (st.status.slow > 0) speed *= .55;
+    speed *= 1 + bootsK(); if (P.blocking) speed *= .45;
+    if (st.status.slow > 0 && !firm()) speed *= .55;
     if (powerOn('p2')) speed *= 1.35; if (blessed('wind')) speed *= 1.12;
-    if (st.wx?.type === 'blizzard' && !D) speed *= .85;
+    if (st.wx?.type === 'blizzard' && !D && !firm()) speed *= .85;
     if (st.buildMode) speed = Math.min(speed, 5.3);
-    if (sprint) { P.st -= 14 * dt * (1 - (sk('run') - 1) / 200) * stFactor(); P.stDelay = .9; skillXp('run', dt * .35); }
+    if (sprint) { P.st -= 14 * dt * (1 - (sk('run') - 1) / 200) * (1 - 2 * bootsK()) * stFactor(); P.stDelay = .9; skillXp('run', dt * .35); }
     if (P.swimming) { P.st -= 6 * dt * (1 - (sk('swim') - 1) / 150) * stFactor(); P.stDelay = .9; skillXp('swim', dt * .4); if (P.st <= 0 && !st.dead) P.hp -= 6 * dt; }
     if (P.st <= 0) { P.st = 0; P.exhausted = true; }
     // roll
@@ -3273,7 +3323,7 @@ export function createGame(ctx) {
     if (P.swingT > 0) P.swingT -= dt;
     if (P.hitPending > 0) { P.hitPending -= dt; if (P.hitPending <= 0) doHit(); }
     // the bow draws itself between the shots
-    if (weapon().ranged && !st.dead && !st.buildMode && has(arrowKind())) { if (P.swingT <= 0) P.draw = Math.min(DRAW, (P.draw || 0) + dt); } else P.draw = 0;
+    if (weapon().ranged && !st.dead && !st.buildMode && has(arrowKind())) { if (P.swingT <= 0) P.draw = Math.min(DRAW, (P.draw || 0) + dt * (st.equip.back === st.equip.weapon ? 1.25 : 1)); } else P.draw = 0;
     // one click on a tree or a rock: the hero works on until it is done, he moves or a foe comes
     if (P.work) { if (moving || st.dead || st.buildMode || !P.work.alive || P.rollT > 0 || enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7)) P.work = null; else if (P.swingT <= 0 && P.st > 14) { if (aimResource() === P.work) swing(); else P.work = null; } }
 
@@ -3286,7 +3336,7 @@ export function createGame(ctx) {
     if (S2.power) { S2.power.left -= dt; if (S2.power.left <= 0) S2.power = null; }
     st.powerCd = Math.max(0, st.powerCd - dt); UI.sagaTick(dt);
     for (const k in st.flags.bless || {}) if ((st.flags.bless[k] -= dt) <= 0) { delete st.flags.bless[k]; if (BLESS[k]) UI.toast(`${BLESS[k].i} ${BLESS[k].n} минуло`, 'dim'); }
-    const shelter = builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z), warm = nearFire(P.pos.x, P.pos.z, 6);
+    const shelter = builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z), warm = nearFire(P.pos.x, P.pos.z, 6) || wild.warmAt(P.pos);
     S2.cold = !st.dead && !D && (P.biome === 3 || season() === 2 && isNight() && yearPos() % 1 > .12 || st.wx?.type === 'blizzard') && !st.equip.cloak && !(S2.warm > 0) && !powerOn('p4') && !warm && !shelter;
     if (S2.cold) tip('cold');
     if (WEATHER[st.wx?.type || 'clear'].p === 'rain' && !shelter && !D) S2.wet = 60; else S2.wet = Math.max(0, S2.wet - dt);
@@ -3297,8 +3347,8 @@ export function createGame(ctx) {
     S2.hungry = st.foodlessT >= 120;
     if (S2.hungry && !wasHungry) UI.toast('Голод: витривалість відновлюється повільніше. З’їж щось (F)', 'gold');
     if (!st.dead) {
-      if (S2.poison > 0) P.hp -= 2.5 * dt;
-      if (S2.cold) P.hp -= 1.1 * dt;
+      if (S2.poison > 0) P.hp -= 2.5 * dt * (1 - Math.min(.8, amu('anti')));
+      if (S2.cold) P.hp -= 1.1 * dt * (1 - (EQUIP[st.equip.boots]?.warm || 0));
       if (st.foods.length && !S2.cold) P.hp += (1.4 * (S2.rested > 0 ? 1.6 : 1) + (powerOn('p3') ? 2 : 0) + (warm ? 1.5 : 0) + (st.flags.beacon && nearPiece('beacon', P.pos.x, P.pos.z, 60) ? 1.5 : 0)) * dt;
       P.stDelay -= dt;
       if (P.stDelay <= 0 && !sprint) P.st += 24 * dt * (S2.rested > 0 ? 1.4 : 1) * (powerOn('p1') ? 2 : 1) * (S2.wet > 0 ? .75 : 1) * (S2.cold ? .5 : 1) * (S2.hungry ? .65 : 1);
@@ -3310,7 +3360,7 @@ export function createGame(ctx) {
 
     // ----- world sim -----
     tSpawn -= dt; if (tSpawn <= 0) { tSpawn = st.blood ? 3.5 : isNight() ? 6 : 9; spawnManager(); }
-    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt);
+    safe('features', updateFeatures, dt); safe('dungeon', updateDungeon, dt); safe('net', netTick, dt); safe('pets', petsTick, dt); safe('wear', updateWear, dt); safe('defense', updateDefense, dt); safe('wild', wild.update, dt);
     safe('enemies', updateEnemies, dt); safe('projectiles', updateProjectiles, dt); safe('zones', updateZones, dt);
     if (raid && raid.waves > 0 && !D) { const was = raid.nextWave; raid.nextWave -= dt; if (raid.first) raidRemind(was, raid.nextWave); if (raid.nextWave <= 0) raidWave(); }
     if (raid && !isNight() && raid.waves <= 0) raidEnd('dawn');
@@ -3324,7 +3374,7 @@ export function createGame(ctx) {
       safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); safe('islands', updateIslands);
       if (b !== P.biome || P.lastBiome < 0) {
         if (P.lastBiome >= 0) { tSpawn = Math.max(tSpawn, 20); // breathing room after entering a new biome
-          const ready = st.bosses.size + 1; if (BIOMES[b].tier > ready) UI.toast(`⚠️ ${BIOMES[b].name} — небезпечний край (рівень ${BIOMES[b].tier}). Спершу переможи боса попереднього біому й зроби краще спорядження.`); }
+          const ready = earned(); if (BIOMES[b].tier > ready) UI.toast(`⚠️ ${BIOMES[b].name} — небезпечний край (рівень ${BIOMES[b].tier}). Спершу переможи боса попереднього біому й зроби краще спорядження.`); }
         P.biome = b; if (P.lastBiome >= 0 || true) UI.biomeTitle(BIOMES[b].name, BIOMES[b].tier); if (b > 0) tip('biome' + b); P.lastBiome = b; }
       world.updateChunks(P.pos.x, P.pos.z, settings.view);
       UI.goals(goals());
@@ -3586,6 +3636,7 @@ export function createGame(ctx) {
     });
   }
   function saveGame(auto) {
+    if (slot.demo) return; // a demo world is for looking only: it must not appear among the saves
     if (st.dead) return false;
     try { saveSlot(serialize()); UI.toast(auto ? '💾 Автозбереження' : '💾 Гру збережено', auto ? 'dim' : 'gold'); return true; }
     catch (err) { UI.toast('Помилка збереження: ' + err.message); return false; }
@@ -3602,11 +3653,11 @@ export function createGame(ctx) {
   const game = {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
-    spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, runeOf, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    wild, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
-    _dbg: { addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
+    _dbg: { noBoss: () => { boss = null; zones.length = 0; UI.bossBar(null); }, addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
   };

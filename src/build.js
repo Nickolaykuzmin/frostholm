@@ -807,6 +807,19 @@ export function createBuilder(ctx) {
       }
     }
   }
+  // Where something flying from a to b meets a wall, a floor, a roof or a stone (null = the way is clear).
+  // Low things let it pass, and so does the opening of a window. What it starts inside of does not count.
+  const inSolid = (p, o, x, y, z) => { if (o.low || y < o.y0 || y > o.y1 + (o.door ? .25 : 0)) return false; const [lx, lz] = local(o, x, z); if (Math.abs(lx) > o.hx || Math.abs(lz) > o.hz) return false; const h = (y - o.y0) / (o.y1 - o.y0); return !(WINDOWS.has(p.id) && Math.abs(lx) < .42 && h > .38 && h < .78); };
+  const inSlab = (w, x, y, z) => { const [lx, lz] = local(w, x, z); if (Math.abs(lx) > w.hx || Math.abs(lz) > w.hz) return false; const top = w.ramp ? w.ya + (w.yb - w.ya) * (w.hz - lz) / (2 * w.hz) : w.y; return y < top && y > top - .24; };
+  const WINDOWS = new Set(['window', 'swindow']);
+  function wallHit(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.hypot(dx, dy, dz), n = Math.max(1, Math.ceil(L / .1)), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, R = L / 2 + 3, near = pieces.filter(p => (p.solids.length || p.walks.length) && Math.abs(p.x - mx) < R && Math.abs(p.z - mz) < R), stones = new Set();
+    for (let k = 0; k <= Math.ceil(L / 4); k++) { const t = Math.min(1, k * 4 / (L || 1)); for (const s of cells.get(cellKey(a.x + dx * t, a.z + dz * t)) || NONE) if (standing(s)) stones.add(s); }
+    const parts = []; for (const p of [...near, ...stones]) { if (p.dome) parts.push((x, y, z) => y < domeY(p, x, z)); for (const o of p.solids) parts.push((x, y, z) => inSolid(p, o, x, y, z)); for (const w of p.walks) parts.push((x, y, z) => inSlab(w, x, y, z)); }
+    if (!parts.length) return null; const solid = parts.filter(f => !f(a.x, a.y, a.z));
+    for (let i = 1; i <= n; i++) { const t = i / n, x = a.x + dx * t, y = a.y + dy * t, z = a.z + dz * t; if (solid.some(f => f(x, y, z))) { const q = (i - 1) / n; return new THREE.Vector3(a.x + dx * q, a.y + dy * q, a.z + dz * q); } }
+    return null;
+  }
   // is there a roof/floor above this point? (shelter)
   function sheltered(x, y, z) {
     for (const p of pieces) {
@@ -1292,6 +1305,6 @@ export function createBuilder(ctx) {
   }
   function load(list) { fixOldRoofs(list); for (const b of list) add(b.id, b.x, b.y, b.z, b.r * Math.PI / 2, { open: !!b.o, k: b.k || 1, ...(b.c ? { items: b.c } : {}), ...(b.h != null ? { hp: b.h } : {}), ...(b.cr ? { crop: b.cr } : {}), ...(b.lb ? { label: b.lb } : {}), ...(b.u ? { uid: b.u } : {}) }); solveStability(pieces); applyTint(); }
 
-  const api = { applySwap, applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
+  const api = { applySwap, applyMoves, movesBack, group, held, drapeAll: () => pieces.forEach(drapePiece), flueTop, buried, batch, pieces, structureOf, add, addStatics, addMound, statics, remove, collapse, wouldFall, plan, validate, showGhost, pieceAt, supportY, collide, wallHit, sheltered, setDoor, setIntegrityView, solve: () => { stabilityDirty = true; solveStability(pieces); applyTint(); }, retint: () => applyTint(), serialize, load, get integrity() { return showIntegrity; } };
   return api; // the game wraps add and remove, so moved pieces reach friends too
 }

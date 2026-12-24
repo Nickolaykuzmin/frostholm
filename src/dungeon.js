@@ -27,6 +27,7 @@ export function rollLoot(tier, rng, quality = 0, cap = 5) {
     const [id, a, b] = pool.splice(k, 1)[0]; out[id] = int(a, b);
   }
   if (rng() < PLAN_CH[Q]) out.blueprint = 1;
+  if (rng() < [.15, .35, .7, 1][Q]) out.dust = int(1, 1 + Q); // for boots and amulets
   return out;
 }
 

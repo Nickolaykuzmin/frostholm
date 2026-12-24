@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { PINS, armorAt, blockAt, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon, glyph, pretty, esc, signOf, drawSign } from './icons.js';
 import { hero, turntable } from './studio.js';
@@ -60,7 +60,7 @@ export function fade(on) { $('#fade').classList.toggle('on', on); }
 export function bossBar(name, frac) {
   const b = $('#bossbar');
   if (!name) { b.style.display = 'none'; return; }
-  b.style.display = 'block'; if (b._n !== name) { b._n = name; b.querySelector('.bbn').textContent = name; }
+  b.style.display = 'block'; if (b._n !== name) { b._n = name; b.querySelector('.bbn').innerHTML = pretty(esc(name)); }
   b.querySelector('.bbf').style.width = (Math.max(0, frac) * 100).toFixed(1) + '%';
 }
 export function goals(list) {
@@ -285,7 +285,7 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
     ctx.globalAlpha = 1;
   }
   for (const a of d.altars) {
-    if (!d.discovered.has(a.boss) && !(big && known(a.x, a.z))) continue;
+    if (!d.discovered.has(a.boss) && !d.bosses.has(a.boss)) continue; // only what the hero has found with his own eyes
     const [x, y] = P(a.x, a.z), done = d.bosses.has(a.boss); ctx.globalAlpha = done ? .55 : 1; drawSign(ctx, 'altar', x, y, big ? 27 * z : 24, done ? INK : RED, EDGE); if (big && near) { font(17); inkText(ctx, a.def.n, x, y + 24 * z, done ? INK : RED); } ctx.globalAlpha = 1;
   }
   for (const e of G.enemies) { if (big ? !e.bossDef : !e.aggro && !e.bossDef) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#c0301c'; ctx.strokeStyle = EDGE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, e.bossDef ? 7 : 4, 0, 7); ctx.fill(); ctx.stroke(); }
@@ -301,9 +301,9 @@ const BM = { open: false, span: 0, cx: 0, cz: 0 };
 const fullSpan = () => G.islands?.length ? 3300 : SIZE;
 function drawBig() { const c = $('#bigmap canvas'); if (!lastHud) return; drawMap(c.getContext('2d'), c.width, BM.cx, BM.cz, BM.span, lastHud, true); $('#mzoom').textContent = `${Math.round(fullSpan() / BM.span * 10) / 10}×`; }
 function mapSides() { // what is written around the sheet
-  const st = G.st, nb = BOSSES.find(b => !st.bosses.has(b.id)), ore = [['#e8935a', 'мідь'], ['#9a6a4a', 'залізо'], ['#eef2f7', 'срібло'], ['#b07ae0', 'обсидіан'], ['#9fe8ff', 'кристали']], sg = [['home', 'дім'], ['bed', 'ліжко'], ['chest', 'скриня'], ['flame', 'вогнище'], ['altar', 'вівтар боса'], ['ruin', 'руїни, курган'], ['check', 'зачищено'], ['tomb', 'твої речі']];
+  const st = G.st, nb = BOSSES.find(b => !st.bosses.has(b.id)), ore = [['#e8935a', 'мідь'], ['#9a6a4a', 'залізо'], ['#eef2f7', 'срібло'], ['#b07ae0', 'обсидіан'], ['#ffcf4a', 'золото'], ['#9fe8ff', 'кристали']], sg = [['home', 'дім'], ['bed', 'ліжко'], ['chest', 'скриня'], ['flame', 'вогнище'], ['altar', 'вівтар боса'], ['ruin', 'руїни, курган'], ['check', 'зачищено'], ['tomb', 'твої речі']];
   $('#bigmap .navAt').innerHTML = headH('map');
-  $('#bigmap .mleg').innerHTML = `<h3>Розвідано</h3><div class="pct">${Math.round(seenShare(W.mapCanvas, G.explored()) * 100)}%</div><div class="cutl"></div>${nb ? `<p><span>Наступний бос</span></p><h3>${nb.n}</h3><p>${BIOMES[nb.biome].name}. Для виклику:</p><div class="offr">${Object.entries(nb.offer).map(([k, n]) => `<div class="${(st.inv[k] || 0) >= n ? '' : 'no'}">${icon(k, 44)}<b>${st.inv[k] || 0} з ${n}</b></div>`).join('')}</div><div class="cutl"></div>` : ''}<h3>Позначки</h3><div class="legl">${sg.map(([k, n]) => `<div>${glyph(k)}${n}</div>`).join('')}${ore.map(([c, n]) => `<div><i style="background:${c}"></i>${n}</div>`).join('')}</div>`;
+  $('#bigmap .mleg').innerHTML = `<h3>Розвідано</h3><div class="pct">${Math.round(seenShare(W.mapCanvas, G.explored()) * 100)}%</div><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}</p><div class="cutl"></div>${nb ? `<p><span>Наступний бос</span></p><h3>${nb.n}</h3><p>${BIOMES[nb.biome].name}. Для виклику:</p><div class="offr">${Object.entries(nb.offer).map(([k, n]) => `<div class="${(st.inv[k] || 0) >= n ? '' : 'no'}">${icon(k, 44)}<b>${st.inv[k] || 0} з ${n}</b></div>`).join('')}</div><div class="cutl"></div>` : ''}<h3>Позначки</h3><div class="legl">${sg.map(([k, n]) => `<div>${glyph(k)}${n}</div>`).join('')}${ore.map(([c, n]) => `<div><i style="background:${c}"></i>${n}</div>`).join('')}</div>`;
 }
 export function toggleMap(on) {
   const m = $('#bigmap'); m.style.display = on ? 'flex' : 'none'; if (on) mapSides();
@@ -352,9 +352,9 @@ export function renderInv(force) {
   if (!dirty && !force) return; dirty = false; hideTip();
   const st = G.st, p = $('#inv'), lv = id => st.upg[id] || 0, stage = p.querySelector('.stage');
   // the one number that matters for a piece of gear
-  const main = (id, L = lv(id)) => { const e = EQUIP[id]; return e.light || e.fishing ? null : e.dmg != null ? { v: G.strike(id, L).hit, p: '', u: 'Шкода' } : e.block ? { v: Math.round(blockAt(e, L) * 100), p: '%', u: 'Блок' } : e.armor ? { v: Math.round(armorAt(e, L) * 100), p: '%', u: 'Захист' } : null; };
-  const extra = id => { const e = EQUIP[id], li = G.lineInfo(id); return e.light ? 'Світло в руці (L)' : e.fishing ? 'Риболовля' : e.mine ? `Добуває: ${li?.what || 'камінь'}` : e.chop > 1 ? `Рубка ${e.chop}` : e.cold ? 'Захищає від холоду' : e.dmg != null ? (e.ranged ? 'Здалеку' : wtype(e).s) : e.block ? 'Щит' : 'Броня'; };
-  const owned = [...st.owned].filter(id => EQUIP[id] && id !== 'fists'), worn = id => st.equip[EQUIP[id].slot] === id;
+  const main = (id, L = lv(id)) => { const e = EQUIP[id]; return e.light || e.fishing ? null : e.dmg != null ? { v: G.strike(id, L).hit, p: '', u: 'Шкода' } : gearStat(e, L); };
+  const extra = id => { const e = EQUIP[id], li = G.lineInfo(id); return e.light ? 'Світло в руці (L)' : e.fishing ? 'Риболовля' : e.mine ? `Добуває: ${li?.what || 'камінь'}` : e.chop > 1 ? `Рубка ${e.chop}` : e.slot === 'boots' ? `Взуття${e.warm ? `, холод шкодить на ${e.warm * 100}% менше` : ''}${e.firm ? ', ніщо не сповільнює' : ''}` : e.slot === 'amulet' ? 'Амулет' : e.slot === 'cloak' && e.speed ? `Захищає від холоду, швидкість +${e.speed * 100}%` : e.cold ? 'Захищає від холоду' : e.dmg != null ? (e.ranged ? 'Здалеку' : wtype(e).s) : e.block ? 'Щит' : 'Броня'; };
+  const owned = [...st.owned].filter(id => EQUIP[id] && id !== 'fists'), worn = id => st.equip[EQUIP[id].slot] === id || st.equip.back === id;
   const scrapGot = id => ({ ...scrapOf(id, lv(id)), ...(G.runeOf(id) ? { ['rune_' + G.runeOf(id)]: 1 } : {}) });
   const gearInfo = (id, L = lv(id), mine = st.owned.has(id)) => { // everything about a piece of gear
     const e = EQUIP[id], m = main(id, L); let h = '';
@@ -371,22 +371,22 @@ export function renderInv(force) {
     if (!pick || (kind === 'g' ? !st.owned.has(id0) || !EQUIP[id0] : !(st.inv[id0] > 0))) pick = st.equip.weapon && st.equip.weapon !== 'fists' ? 'g:' + st.equip.weapon : items[0] ? 'i:' + items[0][0] : '';
     const isG = pick[0] === 'g', id = pick.slice(2), gear = id => slotH(id, `data-pick="g:${id}"`, { on: pick === 'g:' + id, q: lv(id), fx: EQUIP[id].fx || G.runeOf(id) });
     const eq = (slot, g) => { const id = st.equip[slot]; return id && id !== 'fists' ? gear(id) : `<div class="sl none" data-tt="Порожньо">${glyph(g)}</div>`; };
-    const kinds = [['Зброя', id => EQUIP[id].slot === 'weapon' && ['melee', 'spear', 'club', 'bow'].includes(wcat(EQUIP[id]))], ['Знаряддя', id => EQUIP[id].slot === 'light' || EQUIP[id].slot === 'weapon' && ['axe', 'pick', 'rod'].includes(wcat(EQUIP[id]))], ['Захист', id => ['shield', 'armor', 'cloak'].includes(EQUIP[id].slot)]];
+    const kinds = [['Зброя', id => EQUIP[id].slot === 'weapon' && ['melee', 'spear', 'club', 'bow'].includes(wcat(EQUIP[id]))], ['Знаряддя', id => EQUIP[id].slot === 'light' || EQUIP[id].slot === 'weapon' && ['axe', 'pick', 'rod'].includes(wcat(EQUIP[id]))], ['Захист', id => ['shield', 'armor', 'cloak', 'boots', 'amulet'].includes(EQUIP[id].slot)]];
     const rest = owned.filter(x => !worn(x)), order = l => l.sort((x, y) => (main(y)?.v || 0) - (main(x)?.v || 0));
     let bag = kinds.map(([n, f]) => [n, order(rest.filter(f))]).filter(q => q[1].length).map(([n, l]) => `<h4>${n}</h4><div class="sgrid">${l.map(gear).join('')}</div>`).join('');
     for (const gk of ['res', 'food', 'boss', 'misc']) { const l = items.filter(([k]) => ITEM_GROUP(k) === gk); if (l.length) bag += `<h4>${GROUP_N[gk]}</h4><div class="sgrid">${l.map(([k, n]) => slotH(k, `data-pick="i:${k}"`, { n, on: pick === 'i:' + k })).join('')}</div>`; }
     const w = main(st.equip.weapon || 'fists'), arm = st.equip.armor ? main(st.equip.armor) : null;
     let det = '<p>Порожньо. Збирай гілки й камінці (E).</p>'; act = () => {};
     if (id && isG) {
-      const e = EQUIP[id], on = worn(id), { m, h } = gearInfo(id), cur = !on && st.equip[e.slot] && st.equip[e.slot] !== 'fists' ? main(st.equip[e.slot]) : null, got = scrapGot(id), no = G.scrapNo(id), sure = armed?.key === id;
-      act = () => { if (!on || e.slot !== 'weapon') G.equip(id); };
-      det = `<div class="pic">${icon(id, 236)}</div><h2>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</h2><div class="sub">${extra(id)}${on ? ', у користуванні' : ''}</div>${m ? statH(m.u, m.v + m.p, cur ? deltaH(m.v - cur.v) : '') : ''}${h}
-        <div class="acts">${on && e.slot === 'weapon' ? '' : `<button class="ibtn warm" data-act>${on ? 'Зняти' : 'Взяти'}</button>`}${no ? '' : `<button class="ibtn${sure ? ' warm' : ''}" data-scrap="${id}">${sure ? 'Точно розібрати?' : 'Розібрати'}</button><div class="got2">Дасть: ${Object.entries(got).map(([k, n]) => `${icon(k, 26)}${n}`).join(' ') || 'нічого'}</div>`}</div>`;
+      const e = EQUIP[id], on = worn(id), { m, h } = gearInfo(id), now = e.ranged ? st.equip.back : st.equip[e.slot], cur0 = !on && now && now !== 'fists' ? main(now) : null, cur = cur0?.u === m?.u ? cur0 : null, rn = G.runeOf(id), got = scrapGot(id), no = G.scrapNo(id), sure = armed?.key === id;
+      act = () => { if (!on || e.slot !== 'weapon' || e.ranged) G.equip(id); };
+      det = `<div class="pic">${icon(id, rn ? 170 : 236)}</div><h2>${e.n}${lv(id) ? ` +${lv(id)}` : ''}</h2><div class="sub">${extra(id)}${on ? ', у користуванні' : ''}</div>${m ? statH(m.u, m.v + m.p, cur ? deltaH(m.v - cur.v) : '') : ''}${h}
+        <div class="acts">${e.ranged ? `<button class="ibtn warm" data-act>${st.equip.back === id ? 'Зняти зі спини' : 'За спину замість щита'}</button>` : on && e.slot === 'weapon' ? '' : `<button class="ibtn warm" data-act>${on ? 'Зняти' : 'Взяти'}</button>`}${rn ? `<button class="ibtn" data-unrune="${id}">Зняти руну</button>` : ''}${no ? '' : `<button class="ibtn${sure ? ' warm' : ''}" data-scrap="${id}">${sure ? 'Точно розібрати?' : 'Розібрати'}</button><div class="got2">Дасть: ${Object.entries(got).map(([k, n]) => `${icon(k, 26)}${n}`).join(' ') || 'нічого'}</div>`}</div>`;
     } else if (id) {
       const use = FOODS[id] || ITEMS[id].use; act = () => { if (use || ['meat', 'fish'].includes(id)) G.eatItem(id); };
-      det = `<div class="pic">${icon(id, 236)}</div><h2>${ITEMS[id].n}</h2><div class="sub">У сумці: ${st.inv[id]}</div>${itemRows(id)}<div class="acts">${use ? `<button class="ibtn warm" data-act>${FOODS[id] ? 'З’їсти' : /^potion/.test(id) ? 'Випити' : 'Використати'}</button>` : ''}</div>`;
+      det = `<div class="pic">${icon(id, 236)}</div><h2>${ITEMS[id].n}</h2><div class="sub">У сумці: ${st.inv[id]}</div>${itemRows(id)}<div class="acts">${use ? `<button class="ibtn warm" data-act>${FOODS[id] ? 'З’їсти' : /^potion/.test(id) ? 'Випити' : /^rune_/.test(id) ? 'На зброю в руках' : 'Використати'}</button>` : ''}${/^rune_/.test(id) ? `<button class="ibtn${armed?.key === id ? ' warm' : ''}" data-brk="${id}">${armed?.key === id ? 'Точно розбити?' : 'Розбити'}</button><div class="got2">Дасть: ${icon('dust', 26)}${RUNE_DUST}</div>` : ''}</div>`;
     }
-    html += `<div class="halo"></div><div class="heroAt"></div><div class="eqs">${eq('weapon', 'sword')}${eq('armor', 'torso')}</div><div class="eqs rr">${eq('shield', 'shield')}${eq('cloak', 'cape')}${eq('light', 'lamp')}</div>
+    html += `<div class="halo"></div><div class="heroAt"></div><div class="eqs">${eq('weapon', 'sword')}${eq(st.equip.back ? 'back' : 'shield', 'shield')}${eq('light', 'lamp')}</div><div class="eqs rr">${eq('armor', 'torso')}${eq('cloak', 'cape')}${eq('boots', 'boot')}${eq('amulet', 'drop')}</div>
       <div class="sums"><div data-tt="Здоров’я">${glyph('heart')}<b>${Math.round(G.maxHp())}</b></div><div data-tt="Шкода">${glyph('sword')}<b>${w ? w.v : 0}</b></div><div data-tt="Захист">${glyph('shield')}<b>${arm ? arm.v : 0}%</b></div><div data-tt="Витривалість">${glyph('bolt')}<b>${Math.round(G.maxSt())}</b></div></div>
       <div class="brd bagb"><div class="scr" data-k="bag">${bag || '<p>Сумка порожня.</p>'}</div></div><div class="detb scr" data-k="det">${det}</div>`;
     mount = root => mountHero(root.querySelector('.heroAt'));
@@ -409,7 +409,7 @@ export function renderInv(force) {
     if (x) {
       const { r } = x, b = better(x), fr = from(x), d = def(r), m = r.item ? null : main(r.id, b ? x.L : 0), wearing = st.equip[d.slot];
       // compared with what is in use now (an improvement: with the same thing before it; re-forging: with the piece it is made from)
-      const cur = !m ? null : b ? main(r.id) : fr ? main(fr) : wearing && wearing !== 'fists' && !(d.mine || d.chop > 1) ? main(wearing) : null, tracked = G.tracked(r.id, b);
+      const cur1 = !m ? null : b ? main(r.id) : fr ? main(fr) : wearing && wearing !== 'fists' && !(d.mine || d.chop > 1) ? main(wearing) : null, cur = cur1?.u === m?.u ? cur1 : null, tracked = G.tracked(r.id, b);
       act = () => { flash = 1; b ? G.upgrade(r.id) : G.craft(r.id); };
       html += `<div class="turnAt${flash ? ' forged' : ''}"></div><div class="ttl"><h1>${title(x)}</h1><p>${r.item ? `Уже є: ${G.stock(r.id)}` : extra(r.id)}</p></div>
         <div class="brd needb"><h3>Що потрібно<small class="${x.reqOk ? '' : 'dn'}">${r.station ? STATION_NAMES[r.station] : 'Руками'}</small></h3><div class="scr" data-k="need">${Object.entries(r.cost).map(([k, n]) => `<div class="ingr${G.stock(k) >= n ? '' : ' no'}"><span class="sl">${icon(k, 50)}</span><span>${ITEMS[k].n}</span><b>${G.stock(k)}<i> / ${n}</i></b></div>`).join('')}<div class="cutl"></div>
@@ -428,6 +428,7 @@ export function bindInv() {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (navClick(t)) return;
     if (d.track) G.track(d.track, d.tup === '1'); else if (d.rcat) recTab = d.rcat; else if (d.rec) recPick = d.rec;
+    else if (d.unrune) G.takeRune(d.unrune); else if (d.brk) { if (scrapSure(d.brk)) G.breakRune(d.brk); }
     else if (d.scrap) { if (scrapSure(d.scrap)) G.scrap(d.scrap); } else if ('act' in d) act();
     else if (d.pick) { if (pick === d.pick) act(); else pick = d.pick; } // the second click on the same thing takes, eats or drinks it
     renderInv(true);
@@ -502,7 +503,8 @@ export function renderChar() {
   else {
     const ach = G.achievements(), got = ach.filter(a => a.done).length;
     mid = `<div class="scr" data-k="deeds">${st.daily ? `<h4>Виклики дня</h4>${st.daily.tasks.map(t => `<div class="dly${t.done ? ' ok' : ''}"><span>${pretty(G.dailyText(t)).replace(/^./u, c => c.toUpperCase())}</span><b>${t.done ? glyph('check') : `${Math.floor(t.have)} з ${t.need}`}</b>${bar(t.have / t.need, '#8c8064')}<small>Нагорода: ${icon('coin', 24)}${t.coin}, досвід ${t.xp}</small></div>`).join('')}` : ''}
-      <h4>Боси: ${st.bosses.size} з ${BOSSES.length + LORDS.length}</h4><div class="bossg">${[...BOSSES, ...LORDS].map(b => { const w = st.bosses.has(b.id), n = st.flags.bheat?.[b.id] || 0, kn = w || st.discovered.has(b.id); return `<div class="${w ? 'got' : ''}"><span class="sl${w ? '' : ' none'}">${w ? b.trophy && ITEMS[b.trophy] ? icon(b.trophy, 56) : glyph('altar') : glyph('skull')}</span>${kn ? b.n : 'Невідомий'}${n ? `<em>${'◆'.repeat(n)}</em>` : ''}</div>`; }).join('')}</div>
+      <h4>Боси: ${st.bosses.size} з ${BOSSES.length + LORDS.length + ISLE_BOSSES.length}</h4><div class="bossg">${[...BOSSES, ...LORDS, ...ISLE_BOSSES].map(b => { const w = st.bosses.has(b.id), n = st.flags.bheat?.[b.id] || 0, kn = w || st.discovered.has(b.id); return `<div class="${w ? 'got' : ''}"><span class="sl${w ? '' : ' none'}">${w ? b.trophy && ITEMS[b.trophy] ? icon(b.trophy, 56) : glyph('altar') : glyph('skull')}</span>${kn ? b.n : 'Невідомий'}${n ? `<em>${'◆'.repeat(n)}</em>` : ''}</div>`; }).join('')}</div>
+      <h4>Знахідки</h4><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}. Кожен додає +1 до здоров’я й витривалості.</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}. У кожному краї одне, і в ньому річ, якої більше ніде немає.</p>
       <h4>Досягнення: ${got} з ${ach.length}</h4><div class="achl">${ach.map(a => `<div class="${a.done ? 'ok' : ''}"><i>${a.done ? glyph('check') : ''}</i><span>${a.n}<small>${pretty(a.d)}</small></span><b>${icon('coin', 24)}${a.coin}</b></div>`).join('')}</div></div>`;
   }
   const S = G.season(), root = putStage('#char', `${headH('char')}<div class="halo" style="left:-90px"></div><div class="heroAt"></div><div class="lvlb"><h1>Рівень ${h.lvl}</h1>${bar(h.xp / need, '#5f93a8')}<p>Досвід ${Math.floor(h.xp)} з ${need}</p></div>

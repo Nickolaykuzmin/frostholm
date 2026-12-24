@@ -40,11 +40,11 @@ const ingots = c => g => { const s = poly([[-.3, 0], [.3, 0], [.21, .2], [-.21, 
 const ore = c => g => { add(g, rock(.55, 3), M(0x5c5751, { b: 6 }), 0, .4); const m = metal(c, .4); for (let i = 0; i < 15; i++) { const a = i * 2.39, y = 1 - i / 15 * 1.3, r = Math.sqrt(Math.max(0, 1 - y * y)); add(g, rock(.09 + (i % 3) * .035, i), m, Math.cos(a) * r * .49, .4 + y * .4, Math.sin(a) * r * .49); } };
 const shard = (c, o) => g => { const m = new THREE.MeshPhysicalMaterial({ color: c, roughness: .12, clearcoat: 1, flatShading: true, ...o }); [[0, 0, 0, 1.15, .2], [.24, .03, .3, .8, .15], [-.25, .05, -.3, .72, .14], [.08, .2, .1, .55, .12], [-.1, -.2, .12, .6, .12]].forEach(([x, z, rz, h, r]) => { const q = new THREE.Group(); q.position.set(x, 0, z); q.rotation.set(z, 0, -rz); add(q, cyl(r, r * .85, h * .72, 6), m, 0, h * .36); add(q, new THREE.ConeGeometry(r, h * .3, 6), m, 0, h * .87); g.add(q); }); };
 const shield = (id) => g => {
-  const face = id === 'cu' ? null : planks(id === 'moss' ? '#2f4a24' : id === 'fe' ? '#1d2a33' : '#6d1f18'), rimM = metal(id === 'cu' ? 0xb0673a : id === 'fe' ? 0x8d939a : 0x55585c, .6), q = new THREE.Group(); q.rotation.set(-.12, -.42, .1); g.add(q);
+  const face = id === 'cu' ? null : planks(id === 'moss' ? '#2f4a24' : id === 'fe' ? '#1d2a33' : id === 'ag' ? '#24405a' : '#6d1f18'), rimM = metal(id === 'cu' ? 0xb0673a : id === 'ag' ? 0xdfe6ec : id === 'fe' ? 0x8d939a : 0x55585c, .6), q = new THREE.Group(); q.rotation.set(-.12, -.42, .1); g.add(q);
   add(q, cyl(.8, .8, .07, 64), [M(C.dark), face ? new THREE.MeshStandardMaterial({ map: face, roughness: .8, bumpMap: T.grain, bumpScale: 2 }) : metal(0xa75f33, .6), M(C.dark)], 0, 0, 0, Math.PI / 2, 0, 0);
   add(q, tor(.8, .055), rimM); add(q, tor(.27, .03), rimM, 0, 0, .05); add(q, new THREE.SphereGeometry(.24, 30, 14, 0, 7, 0, Math.PI / 2), rimM, 0, 0, .03, Math.PI / 2);
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(q, sph(.035, 10), rimM, Math.cos(a) * .7, Math.sin(a) * .7, .05); }
-  if (id === 'fe') for (const a of [0, 1]) add(q, new THREE.BoxGeometry(1.5, .1, .03), rimM, 0, 0, .045, 0, 0, a * Math.PI / 2 + .4);
+  if (id === 'fe' || id === 'ag') for (const a of [0, 1]) add(q, new THREE.BoxGeometry(1.5, .1, .03), rimM, 0, 0, .045, 0, 0, a * Math.PI / 2 + .4);
 };
 const armor = (col, isMetal) => g => {
   const cloth = M(0x4a3527), m = isMetal ? metal(col, .55) : M(col, { b: 4 });
@@ -85,7 +85,14 @@ const bow = (col, isMetal) => g => { // drawn flat, tilted like the other weapon
   add(q, cap(.075, .22), M(C.leather), .25); add(q, cyl(.009, .009, 1.84, 6), M(0xd8cfba, { b: 0 }), -.09); const a = new THREE.Group(); a.position.set(.15, 0, .07); a.rotation.z = -Math.PI / 2; q.add(a);
   add(a, cyl(.02, .02, 1.1, 8), M(0x8a6238, { t: 'grain' })); add(a, new THREE.ConeGeometry(.05, .17, 4), metal(C.fe), 0, .62); for (const z of [0, 2.1, 4.2]) add(a, new THREE.BoxGeometry(.08, .24, .008), M(0xc8bda6), Math.cos(z) * .04, -.42, Math.sin(z) * .04, 0, -z);
 };
-I.bow = bow(0x6e4526, false); I.bow_fe = bow(0x8d939a, true); I.bow_spirit = bow(0xa8c4d0, true);
+I.bow = bow(0x6e4526, false); I.bow_fe = bow(0x8d939a, true); I.bow_spirit = bow(0xa8c4d0, true); I.bow_ag = bow(0xdfe6ec, true); I.bow_ob = bow(0x4a2a6a, true);
+I.shield_ag = shield('ag'); I.armor_au = armor(0xd9a63a, true); I.gold = ingots(0xd9a63a); I.gold_ore = ore(0xe0aa3a);
+I.dust = g => { add(g, lathe([[0, 0], [.4, .02], [.5, .22], [.36, .5], [.26, .56], [.33, .68], [0, .5]]), M(0x4a4038, { b: 6 })); add(g, tor(.28, .03), M(C.rope), 0, .55, 0, Math.PI / 2); const m = new THREE.MeshStandardMaterial({ color: 0x8fdcff, emissive: 0x4ab8e8, emissiveIntensity: 1.2 }); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = Math.sqrt(i) * .07; add(g, rock(.045 + (i % 3) * .014, i), m, .6 + Math.cos(a) * r, .05 + Math.max(0, .12 - r * .3), .3 + Math.sin(a) * r); } };
+const boots = (c, o = {}) => g => { const m = o.metal ? metal(c, .5) : M(c, { b: 4 }), sole = M(C.dark); for (const s of [-1, 1]) { const q = new THREE.Group(); q.position.set(s * .32, 0, s * -.08); q.rotation.y = -.45 + s * .06; g.add(q); add(q, lathe([[.2, .1], [.21, .3], [.2, .55], [.25, .95], [.22, .95], [.17, .55], [0, .5]]), o.metal ? M(0x4a3527) : m); add(q, cap(.17, .34), m, 0, .19, .2, Math.PI / 2).scale.set(1, 1, .85); add(q, cap(.18, .36), sole, 0, .06, .19, Math.PI / 2).scale.set(1, 1, .3); if (o.metal) for (let k = 0; k < 4; k++) add(q, tor(.205 + k * .01, .05), m, 0, .38 + k * .13, 0, Math.PI / 2); else for (const y of [.42, .62]) add(q, tor(.215, .025), M(C.rope), 0, y, 0, Math.PI / 2 + .1); if (o.fur) for (let i = 0; i < 22; i++) { const a = i * .9; add(q, new THREE.ConeGeometry(.06, .2, 6), M(0xb09a7c, { b: 10, t: 'fine' }), Math.cos(a) * .24, .94 - (i % 3) * .04, Math.sin(a) * .24, Math.sin(a) * 2, 0, -Math.cos(a) * 2); } } };
+I.boots_lea = boots(0x6e4a2c); I.boots_fur = boots(0x5a4636, { fur: true }); I.boots_fe = boots(0x8a9098, { metal: true }); I.boots_ag = boots(0xdfe6ec, { metal: true });
+const amulet = (tier, gem) => g => { const m = tier ? metal(tier === 1 ? 0xdfe6ec : 0xd9a63a, .4) : M(C.bone, { b: 2 }), q = new THREE.Group(); q.rotation.x = -.1; g.add(q); add(q, tor(.5, .022), M(tier ? 0x6a6f76 : C.rope), 0, 1.0).scale.y = 1.05; add(q, cyl(.3, .3, .07, 40), m, 0, .3, .03, Math.PI / 2); add(q, tor(.3, .035), m, 0, .3, .03); add(q, sph(.13, 24), new THREE.MeshStandardMaterial({ color: gem, emissive: gem, emissiveIntensity: .45, roughness: .15 }), 0, .3, .08).scale.z = .6; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; add(q, sph(.028, 10), m, Math.cos(a) * .22, .3 + Math.sin(a) * .22, .08); } };
+for (const [k, gem] of [['hp', 0xc8322a], ['st', 0x4fae5a], ['dmg', 0xe08a2a]]) for (let t = 0; t < 3; t++) I[`amu_${k}${t + 1}`] = amulet(t, gem);
+I.amu_luck = amulet(2, 0x3a6ad8); I.amu_anti = amulet(0, 0x7cc23a); I.boots_ice = boots(0xbfe6ff, { metal: true }); I.bow_mirror = bow(0xcff4ff, true);
 I.mors = flask(0x5a1f4a); I.bread = g => { const m = M(0x9a6430, { b: 7 }); add(g, sph(.5, 32), m, 0, .28).scale.set(1.25, .62, .82); for (let i = -1; i < 2; i++) add(g, cap(.03, .4), M(0xd8b07a), i * .28, .58 - Math.abs(i) * .06, 0, Math.PI / 2, .4); };
 
 // the rest of the game's things
@@ -108,7 +115,7 @@ Object.assign(I, {
   arrow_poison: arrows(0x7cc23a), arrow_frost: arrows(0x8fdcff), arrow_fire: arrows(0xff7a2a), treasure_map: scroll(true), blueprint: scroll(false),
   rune_bleed: runeStone(0xff5a48, [[0, -.25, 0, .25], [0, .25, .15, .1], [.15, .1, 0, -.02]]), rune_poison: runeStone(0xa4e650, [[-.1, -.25, -.1, .25], [-.1, .2, .14, .06], [.14, .06, -.1, -.1]]), rune_fire: runeStone(0xffa040, [[.12, .24, -.12, 0], [-.12, 0, .12, -.24]]),
   fists: g => { const q = new THREE.Group(); q.rotation.set(.15, -.5, -.35); g.add(q); const m = M(0xc98f68, { roughness: .65, b: 1.2 }); add(q, sph(.34, 28), m, 0, .62, 0).scale.set(1.05, .95, .8); for (let i = 0; i < 4; i++) { add(q, cap(.095, .2), m, -.27 + i * .18, .74 - Math.abs(i - 1.4) * .03, .24, .25); add(q, sph(.1, 16), m, -.27 + i * .18, .9 - Math.abs(i - 1.4) * .03, .12); } add(q, cap(.1, .3), m, .02, .5, .36, 0, 0, 1.25); add(q, cyl(.21, .26, .5, 24), M(C.leather, { b: 4 }), 0, .08, 0); for (const y of [-.08, .08, .24]) add(q, tor(.25 - y * .08, .022), M(C.rope), 0, y, 0, Math.PI / 2); },
-  armor_ash: armor(0x4a3a44, true), cloak_wolf: g => I.cloak(g),
+  armor_ash: armor(0x4a3a44, true), cloak_wolf: g => I.cloak(g), cloak_wind: g => I.cloak(g),
 });
 export const has = id => !!I[id] || !!EQUIP[id]?.model;
 export const model = id => withEnv(R, () => build(id));
