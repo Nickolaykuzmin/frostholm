@@ -7,11 +7,11 @@ import { createGame } from './game.js';
 import { initDetail, detailQuality } from './detail.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
-import { listSlots, loadSlot, saveSlot, deleteSlot, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
+import { listSlots, loadSlot, saveSlot, deleteSlot, restoreSlot, eraseSlot, emptyBin, listBin, BIN_DAYS, newSlot, exportSlot, importFile, loadSettings, saveSettings } from './save.js';
 import * as NET from './net.js';
 import { forge, relief } from './forge.js';
 import { drawIcons, pretty, esc } from './icons.js';
-import { say, ask } from './dialog.js';
+import { say, ask, askDanger } from './dialog.js';
 import { LOOK, randomLook, applyLook, dressPlayer } from './actors.js';
 
 const $ = s => document.querySelector(s);
@@ -305,12 +305,16 @@ function fillSettings() {
 
 // ---------- main menu ----------
 function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} год ${m} хв` : `${m} хв`; }
+let binOpen = false; emptyBin();
 function renderMenu() {
   const slots = listSlots();
   const nameOf = s => esc(s.name.replace('🤝 ', ''));
   $('#menu .slots').innerHTML = slots.map(s => `<div class="slotc" data-id="${esc(s.id)}"><div class="sn">${nameOf(s)}</div><div class="sm">День ${s.day}, ${(DIFFS[s.diff]?.n || s.diff).toLowerCase()} складність. Босів ${s.bosses} з 5, зіграно ${fmtTime(s.playTime)}</div>
-      <div class="sa"><button data-del>Видалити</button><button data-exp>У файл</button>${s.join ? '<button data-play>Самому</button><button data-join class="go">Зайти</button>' : '<button data-play class="go">Грати</button>'}</div></div>`).join('');
-  $('#menu .worlds').style.display = slots.length ? '' : 'none'; $('#btnContinue').style.display = slots.length ? '' : 'none';
+      <div class="sa"><button data-del class="del">Видалити</button><button data-more title="Ще" aria-label="Ще">•••</button><button data-exp>У файл</button>${s.join ? '<button data-play>Самому</button><button data-join class="go">Зайти</button>' : '<button data-play class="go">Грати</button>'}</div></div>`).join('');
+  const bin = listBin(), left = s => Math.max(1, Math.ceil(BIN_DAYS - (Date.now() - s.gone) / 864e5));
+  if (bin.length) $('#menu .slots').insertAdjacentHTML('beforeend', `<div class="binh"><button data-bin>Видалені світи: ${bin.length}</button></div>` + (binOpen ? bin.map(s => `<div class="slotc old" data-id="${esc(s.id)}"><div class="sn">${nameOf(s)}</div><div class="sm">День ${s.day}, босів ${s.bosses} з 5. Зникне за ${left(s)} дн.</div>
+      <div class="sa"><button data-erase class="del">Стерти</button><button data-more title="Ще" aria-label="Ще">•••</button><button data-back class="go">Повернути</button></div></div>`).join('') : ''));
+  $('#menu .worlds').style.display = slots.length || bin.length ? '' : 'none'; $('#btnContinue').style.display = slots.length ? '' : 'none';
 }
 function showMenu() {
   $('#menu').style.display = 'flex'; $('#hud').style.display = 'none';
@@ -324,7 +328,12 @@ $('#menu').addEventListener('click', e => {
   if (c && e.target.closest('[data-play]')) location.search = '?play=' + c.dataset.id;
   if (c && e.target.closest('[data-join]')) location.search = '?join=' + listSlots().find(s => s.id === c.dataset.id).join;
   if (c && e.target.closest('[data-exp]')) exportSlot(c.dataset.id);
-  if (c && e.target.closest('[data-del]')) ask(`Видалити «${listSlots().find(s => s.id === c.dataset.id)?.name.replace('🤝 ', '')}» назавжди? Повернути світ буде неможливо.`, 'Видалити').then(ok => { if (ok) { deleteSlot(c.dataset.id); renderMenu(); } });
+  const of = (list, id) => (list.find(s => s.id === id)?.name || '').replace('🤝 ', '');
+  if (c && e.target.closest('[data-more]')) { const on = c.classList.toggle('more'); document.querySelectorAll('.slotc.more').forEach(q => q !== c && q.classList.remove('more')); if (on) setTimeout(() => c.classList.remove('more'), 6000); }
+  if (e.target.closest('[data-bin]')) { binOpen = !binOpen; renderMenu(); }
+  if (c && e.target.closest('[data-del]')) askDanger(`Прибрати «${of(listSlots(), c.dataset.id)}»? Ще ${BIN_DAYS} днів його можна буде повернути внизу списку світів.`, 'Прибрати', 'Лишити').then(ok => { if (!ok) return; if (!deleteSlot(c.dataset.id)) return say('Не вдалося прибрати світ. Він лишився на місці.'); emptyBin(); renderMenu(); });
+  if (c && e.target.closest('[data-back]')) { restoreSlot(c.dataset.id); if (!listBin().length) binOpen = false; renderMenu(); }
+  if (c && e.target.closest('[data-erase]')) askDanger(`Стерти «${of(listBin(), c.dataset.id)}» назавжди? Повернути вже не вийде.`, 'Стерти', 'Лишити').then(ok => { if (ok) { eraseSlot(c.dataset.id); renderMenu(); } });
 });
 $('#btnContinue').onclick = () => { const s = listSlots()[0]; if (s) location.search = s.join ? '?join=' + s.join : '?play=' + s.id; };
 $('#btnNew').onclick = () => { $('#newWorld').style.display = 'flex'; };

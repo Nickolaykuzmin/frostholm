@@ -12,3 +12,4 @@ function open(text, buttons) {
 }
 export const say = text => open(text, [[1, 'Зрозуміло', 1]]);
 export const ask = (text, yes) => open(text, [[1, yes, 1], [0, 'Скасувати']]);
+export const askDanger = (text, yes, no) => open(text, [[1, yes], [0, no, 1]]); // the safe answer is the bright one

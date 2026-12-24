@@ -1,19 +1,33 @@
 // Save slots in localStorage + export/import to .json files + settings.
 const IDX = 'fh2_slots', SLOT = id => 'fh2_slot_' + id, SET = 'fh2_settings';
 
-export function listSlots() {
-  try { return JSON.parse(localStorage.getItem(IDX) || '[]').sort((a, b) => b.updated - a.updated); } catch { return []; }
-}
+// `gone` = when the player deleted it: such a world waits in the bin and can be brought back
+const allSlots = () => { try { return JSON.parse(localStorage.getItem(IDX) || '[]').sort((a, b) => b.updated - a.updated); } catch { return []; } };
+export const listSlots = () => allSlots().filter(s => !s.gone);
+export const BIN_DAYS = 30, BIN_MAX = 5;
+export const listBin = () => allSlots().filter(s => s.gone).sort((a, b) => b.gone - a.gone);
 function writeIndex(list) { localStorage.setItem(IDX, JSON.stringify(list)); }
 export function loadSlot(id) { try { return JSON.parse(localStorage.getItem(SLOT(id))); } catch { return null; } }
 export function saveSlot(state) {
   state.updated = Date.now();
-  localStorage.setItem(SLOT(state.id), JSON.stringify(state));
-  const list = listSlots().filter(s => s.id !== state.id);
+  const data = JSON.stringify(state);
+  for (;;) try { localStorage.setItem(SLOT(state.id), data); break; } catch (e) { const old = listBin().pop(); if (!old) throw e; eraseSlot(old.id); } // no room left: the living world comes before the bin
+  const list = allSlots().filter(s => s.id !== state.id);
   list.push({ id: state.id, name: state.name, seed: state.seed, diff: state.diff, day: state.day, bosses: (state.bosses || []).length, created: state.created, updated: state.updated, playTime: state.playTime || 0, join: state.join });
   writeIndex(list);
 }
-export function deleteSlot(id) { localStorage.removeItem(SLOT(id)); writeIndex(listSlots().filter(s => s.id !== id)); }
+export function eraseSlot(id) { localStorage.removeItem(SLOT(id)); writeIndex(allSlots().filter(s => s.id !== id)); }
+// moves the world under another id, so that joining the same friend again does not write over it
+function moveSlot(id, to, gone) {
+  const list = allSlots(), s = list.find(q => q.id === id), raw = localStorage.getItem(SLOT(id)); if (!s || !raw) return false;
+  localStorage.removeItem(SLOT(id)); // first, because there may be no room for two copies
+  try { localStorage.setItem(SLOT(to), JSON.stringify({ ...JSON.parse(raw), id: to })); } catch { localStorage.setItem(SLOT(id), raw); return false; }
+  s.id = to; if (gone) s.gone = gone; else delete s.gone; writeIndex(list); return true;
+}
+const freshId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export const deleteSlot = id => moveSlot(id, freshId(), Date.now());
+export const restoreSlot = id => moveSlot(id, freshId(), 0);
+export function emptyBin() { listBin().forEach((s, i) => { if (i >= BIN_MAX || Date.now() - s.gone > BIN_DAYS * 864e5) eraseSlot(s.id); }); }
 export function newSlot({ name, seed, diff, dayLen = 'normal' }) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const s = { v: 2, id, name, seed, diff, dayLen, created: Date.now(), updated: Date.now(), playTime: 0, day: 1, t: .3, fresh: true };
