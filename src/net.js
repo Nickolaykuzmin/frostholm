@@ -11,6 +11,9 @@ const HOST_SILENCE = 8000; // a guest gives up on a silent link sooner: the worl
 const LOADING = 90000;       // a friend who has just joined is still generating the world
 const RETRY_FOR = 120000;    // how long a guest tries to come back
 const VOLATILE = new Set(['s', 'en', 'coopworld', 'boat', 'pets']); // only the newest one matters: skipped when the channel is clogged
+// STUN lets two home networks find a direct way to each other. Where that is impossible (mobile internet, strict routers)
+// only a TURN relay helps: the ones built into PeerJS no longer exist, so add a working one here: { urls, username, credential }
+const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 let PeerCls = null;
 async function loadPeer() {
   if (!PeerCls) await new Promise((ok, no) => { // kept next to the game, loaded only when friends play
@@ -64,7 +67,7 @@ function newPeer(Peer, id) {
     // Always use TLS to PeerJS Cloud. On localhost the page itself is HTTP,
     // and PeerJS otherwise picks an insecure ws:// signaling socket which the
     // public cloud endpoint may reject.
-    const options = { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 1 };
+    const options = { host: '0.peerjs.com', port: 443, path: '/', secure: true, debug: 1, config: { iceServers: ICE } };
     const p = id ? new Peer(id, options) : new Peer(options);
     let opened = false;
     const t = setTimeout(() => { p.destroy(); rej(new Error('PeerJS сервер не відповідає через WSS. Перевір інтернет або блокування порту 443.')); }, 12000);
@@ -124,6 +127,7 @@ export async function host(name, getHello, opts = {}) {
 
 // ---------- guest ----------
 const stop = text => Object.assign(new Error(text), { stop: true }); // waiting for the host won't help
+const why = (kind, text) => Object.assign(new Error(text), { kind }); // 'absent': no such room now, 'link': the room is there but no way to it, otherwise our own internet
 export async function join(code, name) {
   code = String(code || '').trim().toUpperCase();
   if (!/^[A-HJ-NP-Z2-9]{4}$/.test(code)) throw stop('Код має містити 4 символи (без I, O, 0 та 1).');
@@ -139,9 +143,9 @@ async function connect(code, name) {
       log('join failed', err?.type || err?.message || String(err));
       peer.destroy(); rej(err);
     };
-    const t = setTimeout(() => fail(new Error('Друг не відповідає. З’єднання з ним не встановилося: перевірте, що обидва відкрили гру з однакової публічної HTTPS адреси, а хост залишив вікно гри відкритим.')), 15000);
-    peer.on('error', e => fail(e.type === 'peer-unavailable' ? new Error(`Світу з кодом ${code} не знайдено. Перевір код і чи хост уже створив кімнату.`) : new Error(`Мережева помилка (${e.type || 'PeerJS'}). Перевірте інтернет і спробуйте ще раз.`)));
-    conn.on('error', e => { log('conn error', String(e?.type || e)); fail(new Error(`Не вдалося з’єднатися з хостом (${e.type || 'канал даних'}). Спробуйте іншу мережу або перезапустіть кімнату.`)); });
+    const t = setTimeout(() => fail(why('link', 'Друг не відповідає. З’єднання з ним не встановилося: перевірте, що обидва відкрили гру з однакової публічної HTTPS адреси, а хост залишив вікно гри відкритим.')), 15000);
+    peer.on('error', e => fail(e.type === 'peer-unavailable' ? why('absent', `Світу з кодом ${code} не знайдено. Перевір код і чи хост уже створив кімнату.`) : new Error(`Мережева помилка (${e.type || 'PeerJS'}). Перевірте інтернет і спробуйте ще раз.`)));
+    conn.on('error', e => { log('conn error', String(e?.type || e)); fail(why('link', `Не вдалося з’єднатися з хостом (${e.type || 'канал даних'}). Спробуйте іншу мережу або перезапустіть кімнату.`)); });
     conn.on('open', () => conn.send({ t: 'join', name, v: VER, cid: CID }));
     conn.on('data', d => {
       if (d?.t === 'full') return fail(stop('У цьому світі вже максимум гравців (4).'));

@@ -48,7 +48,9 @@ if (params.get('join')) {
     try { hello = await NET.join(code, settings.playerName || 'Друг'); }
     catch (e) {
       if (e.stop) { await say('Не вдалося приєднатися: ' + e.message); await menu(); }
-      $('#loading .lt').textContent = known ? `${known.name}: друг ще не відкрив світ. Зайду сам, щойно він з'явиться…` : `Світ із кодом ${code} зараз не відкрито. Зайду сам, щойно він з'явиться…`;
+      $('#loading .lt').textContent = e.kind === 'link' ? `Світ ${code} знайдено, але зв'язок із другом не встановлюється. Вимкніть обидва VPN або спробуй іншу мережу. Пробую ще раз…`
+        : e.kind !== 'absent' ? 'Немає зв\'язку із сервером кодів. Перевір інтернет. Пробую ще раз…'
+        : known ? `${known.name}: друг ще не відкрив світ. Зайду сам, щойно він з'явиться…` : `Світ із кодом ${code} зараз не відкрито. Зайду сам, щойно він з'явиться…`;
       $('#joinWait').style.display = 'flex'; await new Promise(r => setTimeout(r, 4000));
     }
   }
