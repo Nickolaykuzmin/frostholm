@@ -18,7 +18,7 @@ import { makeChest } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava'; // a trial is played by a person: the mouse works as in the real game
+const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava' || DEMO === 'isle'; // a trial is played by a person: the mouse works as in the real game
 const settings = loadSettings();
 if (params.get('q')) settings.quality = params.get('q');
 settings.musicVol ??= .6; settings.sfxVol ??= .8;
@@ -465,6 +465,14 @@ function demoSetup() {
       applyLook(P.obj, { ...settings.look, helm: false, hair: 0, tunic: 1 });
       dressPlayer(P.obj, g.st.equip, EQUIP);
     }
+  }
+  if (kind === 'isle') { // on the shore with a ship in the bag, dressed for the nearest island
+    const S = g.st, isl = g.islands.slice().sort((a, b) => a.tier - b.tier || Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz))[+params.get('n') || 0], d = Math.hypot(isl.cx, isl.cz), ux = isl.cx / d, uz = isl.cz / d;
+    let r = 0; for (let k = 0; k < d - isl.r; k += .5) if (world.groundY(ux * k, uz * k) > .5) r = k; const x = ux * r, z = uz * r;
+    for (const b of ['b1', 'b2', 'b3'].slice(0, isl.tier - 1)) S.bosses.add(b); S.quest = 12; S.activePower = 'p1'; S.status.rested = 600;
+    for (const [id, L] of [['sword_ag', 2], ['bow_fe', 2], ['pick3', 0], ['shield_fe', 2], ['armor_ag', 1], ['boots_fe', 1], ['cloak', 0]]) { S.owned.add(id); if (L) S.upg[id] = L; g.equip(id); } g.equip('sword_ag');
+    Object.assign(S.inv, { drakkar: 1, arrow: 80, arrow_fire: 20, potion_heal: 6, potion_anti: 3, potion_warm: 3, stew: 6, skewer: 6, mead: 4 }); S.foods = [{ id: 'stew', left: 880 }, { id: 'skewer', left: 700 }, { id: 'mead', left: 600 }];
+    P.pos.set(x, world.groundY(x, z) + .1, z); P.facing = Math.atan2(ux, uz); g.cam.yaw = P.facing + Math.PI; g.cam.pitch = .2; g.cam.dist = 6; S.spawn = { x, z }; S.waypoint = { x: isl.cx, z: isl.cz }; S.wx = { type: 'clear', t: 900, b: 0 }; S.t = .34; P.hp = g.maxHp(); P.st = g.maxSt();
   }
   if (kind === 'ruin') { const sv = g.sites.find(x => x.kind === 'ruin' && (!params.get('place') || x.place === params.get('place'))); P.pos.set(sv.x + 7, world.groundY(sv.x + 7, sv.z + 4), sv.z + 4); g.cam.yaw = Math.atan2(7, 4); }
   if ((kind === 'siege' || kind === 'lava') && g.siege.fort) { // try the burnt lands at once, dressed like somebody who has just beaten the Jarl
