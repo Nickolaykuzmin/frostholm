@@ -76,7 +76,7 @@ export function terrainMaterial(uCut = NO_CUT, SIZE = 1400, uBio = NO_BIO, bioK 
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tp = vWP.xz;
         float tn1 = fh_vn(tp * .16), tn2 = fh_vn(tp * .85), tn3 = fh_vn(tp * 3.6);
-        diffuseColor.rgb *= .8 + .24 * tn1 + .16 * (tn2 - .5) + .12 * (tn3 - .5);
+        diffuseColor.rgb *= vec3(1.08, 1.01, .84) * (.8 + .24 * tn1 + .16 * (tn2 - .5) + .12 * (tn3 - .5));
         float tSlope = 1. - normalize(vWN).y;
         vec3 tb = uBioK.x < 0. ? texture2D(uBio, vWP.xz / ${SIZE.toFixed(1)} + .5).rgb : uBioK.rgb;
         float tFlat = 1. - smoothstep(.12, .34, tSlope);
@@ -128,7 +128,12 @@ export function treeMaterial() {
   };
   return leafy(detail(m, 'bark', { s: .42, bump: .1, leafy: 'leaf', season: 1 }));
 }
-export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .8, bump: .035, amt: .75, leafy: 'leaf', season: 1 }); }
+// small plants that are not things of the world disappear where the grass is cut and sink into it far away
+export function notWhereCut(m, uCut, SIZE) {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.uCutMap = uCut; sh.vertexShader = 'uniform sampler2D uCutMap;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vec2 cq = (instanceMatrix * vec4(0., 0., 0., 1.)).xz; transformed *= (1. - step(.3, texture2D(uCutMap, cq / ${SIZE.toFixed(1)} + .5).r)) * (1. - smoothstep(44., 58., length(cq - cameraPosition.xz)));`); };
+  m.customProgramCacheKey = () => key + 'cut'; return m;
+}
+export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .7, bump: .014, amt: .42, rim: .3, leafy: 'leaf', season: 1 }); }
 
 // ---------- GPU grass: positions wrap around the player, height/tint/density read from textures ----------
 function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
@@ -177,7 +182,7 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
         transformed.y -= push * .35 * hgt;
         transformed += vec3(wp.x, gy, wp.y);
         float dry = smoothstep(.45, .8, fh_vn(wp * .045 + 17.));
-        vec3 gcol = mix(gi.rgb, gi.rgb * vec3(1.25, 1.05, .55), dry * .55);
+        vec3 gcol = mix(gi.rgb * vec3(1.14, 1.02, .74), gi.rgb * vec3(1.62, 1.2, .55), dry * .62); // olive, golden in the dry places
         gcol = mix(gcol, gcol * vec3(1.7, 1.05, .45), uSeason.x * (.45 + .4 * dry)); gcol = mix(gcol, gcol * vec3(.95, 1.14, .8), uSeason.z * .6); gcol = mix(gcol, vec3(.72, .77, .84) * (.6 + .5 * hk), uSeason.y * .82);
         vGCol = gcol * mix(.28, 1.05, hk) * (.8 + aRnd * .3);
         vGH = hk;`);
@@ -237,7 +242,7 @@ export function makeSky() {
           float th = fh_fbm(cp * 1.3 + uSun.xz * .06);
           float lit = clamp(1.15 - (th - cl) * 6. , .55, 1.25);
           vec3 cBase = mix(vec3(.05, .07, .12), vec3(1.), uDay);
-          vec3 cCol = cBase * lit * mix(vec3(1.), vec3(1.15, .72, .5), uDusk);
+          vec3 cCol = cBase * lit * mix(vec3(1.), vec3(.86, .66, .8), uDusk);
           cCol += sunCol * pow(sd, 5.) * .6 * uDay;
           col = mix(col, cCol, cov * smoothstep(0., .12, y) * .95);
         }
@@ -296,7 +301,7 @@ export function makeWater(world, SIZE) {
         float fres = .02 + .98 * pow(1. - max(dot(N, V), 0.), 5.);
         vec3 R = reflect(-V, N);
         vec3 sky = mix(uSkyH, uSkyZ, pow(clamp(R.y, 0., 1.), .45));
-        vec3 shallow = vec3(.06, .34, .33), deep = vec3(.008, .055, .09);
+        vec3 shallow = mix(vec3(.045, .13, .21), vec3(.06, .29, .32), smoothstep(.6, .97, uDayL)) /* evening water is deep blue */, deep = vec3(.008, .055, .09);
         vec3 wc = mix(shallow, deep, 1. - exp(-depth * .28)) * (.25 + .75 * uDayL);
         vec3 col = mix(wc, sky, clamp(fres, 0., 1.) * .9);
         vec3 Hh = normalize(uSun + V);

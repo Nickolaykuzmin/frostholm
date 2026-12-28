@@ -1,9 +1,13 @@
 // Procedural low-poly models for the player, enemies and bosses + their animation.
 import * as THREE from 'three';
-import { refine } from './timber.js';
 import { detail, addFur, copyFur } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { quadruped, people, crawler, giant, soft, toad, hydra, serpent } from './beasts.js';
+import { restyle } from './hero.js';
+import { weaponModels, dressWeapon } from './weapons.js';
+import { people } from './folk.js';
+import { fortPart } from './relics.js';
+export { makeAltar, makeGrave } from './relics.js';
+import { dress, quadruped, crawler, giant, soft, toad, hydra, serpent } from './beasts.js';
 export { loft, tube, strap, SM, mk, pivot, glowMat }; // for beasts.js
 
 const M = (color, o = {}) => detail(new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: .85, ...o }), 'rock', { s: .6, bump: .04 });
@@ -44,25 +48,6 @@ function bake(root, keep) {
 function mk(geo, mat, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent?.add(m); return m; }
 const capsule = (r, l, seg = 12) => new THREE.CapsuleGeometry(r, l, 4, seg);
 
-// ---------- weapons ----------
-function weaponModels(parent) {
-  const metal = SM(0xc3cad2, { metalness: .85, roughness: .3 }), wood = SM(0x6b4a2f, { roughness: .85, t: 'wood' }), leather = SM(0x3a2a1a, { roughness: .9 }), gold = SM(0xd9a441, { metalness: .9, roughness: .3 });
-  const W = {};
-  const g = (k) => { W[k] = pivot(parent, 0, 0, 0); W[k].rotation.x = -1.15; return W[k]; }; // `parent` is the hand: turning it is the wrist
-  { const w = g('club'); mk(new THREE.CylinderGeometry(.035, .045, .6, 8).rotateX(Math.PI / 2), wood, 0, 0, .2, w); const h = mk(new THREE.CylinderGeometry(.09, .14, .5, 10).rotateX(Math.PI / 2), wood.clone(), 0, 0, .7, w); w.userData.head = h; for (let k = 0; k < 5; k++) mk(new THREE.ConeGeometry(.03, .09, 5), metal, Math.cos(k * 1.26) * .12, Math.sin(k * 1.26) * .12, .75, w).rotation.z = k * 1.26 - Math.PI / 2; }
-  { const w = g('axe'); mk(new THREE.CylinderGeometry(.03, .035, 1.05, 8).rotateX(Math.PI / 2), wood, 0, 0, .42, w); const hd = new THREE.Shape(); hd.moveTo(0, -.05); hd.quadraticCurveTo(.12, -.2, .1, -.32); hd.quadraticCurveTo(.22, -.12, .22, .14); hd.quadraticCurveTo(.12, .1, 0, .07); hd.lineTo(0, -.05); const geo = new THREE.ExtrudeGeometry(hd, { depth: .03, bevelEnabled: false }); geo.rotateY(Math.PI / 2); w.userData.head = mk(geo, SM(0x8a8a86, { metalness: .7, roughness: .4 }), -.015, .05, .82, w); w.userData.head.rotation.x = Math.PI / 2; mk(new THREE.TorusGeometry(.035, .012, 6, 10), leather, 0, 0, .1, w); }
-  { const w = g('pick'); mk(new THREE.CylinderGeometry(.03, .035, 1.05, 8).rotateX(Math.PI / 2), wood, 0, 0, .42, w); const h = mk(new THREE.CylinderGeometry(.02, .05, .75, 8), metal.clone(), 0, 0, .9, w); h.rotation.x = 0; w.userData.head = h; }
-  { const w = g('sword'); mk(new THREE.CylinderGeometry(.03, .03, .22, 8).rotateX(Math.PI / 2), leather, 0, 0, .04, w); mk(new THREE.SphereGeometry(.05, 10, 8), gold, 0, 0, -.09, w); mk(new THREE.BoxGeometry(.32, .045, .06), gold, 0, 0, .17, w);
-    const bg = new THREE.BoxGeometry(.075, .018, .95, 1, 1, 4); bg.translate(0, 0, .67); const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) if (bp.getZ(i) > 1.1) bp.setX(i, 0); bg.computeVertexNormals();
-    w.userData.blade = mk(bg, metal.clone(), 0, 0, 0, w); mk(new THREE.BoxGeometry(.015, .022, .75), SM(0x8a9098, { metalness: .8 }), 0, 0, .6, w); }
-  { const w = g('spear'); mk(new THREE.CylinderGeometry(.024, .03, 2, 8).rotateX(Math.PI / 2), wood, 0, 0, .55, w); w.userData.head = mk(new THREE.ConeGeometry(.075, .36, 4).rotateX(Math.PI / 2), metal.clone(), 0, 0, 1.7, w); mk(new THREE.CylinderGeometry(.04, .04, .14, 8).rotateX(Math.PI / 2), leather, 0, 0, 1.48, w); }
-  { const w = g('bow'); w.rotation.set(-.2, 0, 0); const arc = mk(new THREE.TorusGeometry(.62, .028, 6, 20, Math.PI * .8), wood.clone(), 0, 0, .12, w); arc.rotation.set(0, Math.PI / 2, Math.PI / 2 + Math.PI * .1); w.userData.head = arc;
-    mk(new THREE.CylinderGeometry(.006, .006, 1.18, 4), SM(0xeeeeee), 0, 0, -.06, w); mk(new THREE.CylinderGeometry(.035, .035, .16, 8), leather, 0, 0, .1, w); }
-  { const w = g('rod'); mk(new THREE.CylinderGeometry(.012, .03, 1.9, 6).rotateX(Math.PI / 2), wood, 0, 0, .8, w); mk(new THREE.TorusGeometry(.05, .012, 6, 10), metal, 0, -.04, .15, w); w.userData.tip = pivot(w, 0, 0, 1.75); }
-  for (const k in W) W[k].visible = false;
-  return W;
-}
-
 // ---------- player viking (smooth, detailed) ----------
 function shieldTexture() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
@@ -101,7 +86,7 @@ function tube(pts, rad, { n = 12, seg = 7, flat = 1 } = {}) {
 function strap(pts, w, th = .012) {
   const P = [], ix = [], a = new THREE.Vector3(), t = new THREE.Vector3(), nn = new THREE.Vector3(), b = new THREE.Vector3(), k = pts.length;
   pts.forEach((p, i) => { const u = pts[Math.max(0, i - 1)], v = pts[Math.min(k - 1, i + 1)]; t.set(v[0] - u[0], v[1] - u[1], v[2] - u[2]).normalize(); nn.set(p[3], p[4], p[5]).normalize(); b.copy(t).cross(nn).normalize(); for (const [e, f] of [[-1, 0], [-.86, 1], [.86, 1], [1, 0]]) { a.set(p[0], p[1], p[2]).addScaledVector(b, e * w / 2).addScaledVector(nn, f * th); P.push(a.x, a.y, a.z); } });
-  for (let i = 0; i < k - 1; i++) for (let j = 0; j < 3; j++) { const q = i * 4 + j; ix.push(q, q + 4, q + 1, q + 1, q + 4, q + 5); }
+  for (let i = 0; i < k - 1; i++) for (let j = 0; j < 3; j++) { const q = i * 4 + j; ix.push(q, q + 1, q + 4, q + 1, q + 5, q + 4); }
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(ix); g = g.toNonIndexed(); g.computeVertexNormals(); return g;
 }
 const brick = (w, h, d, e = 5) => loft([[-h / 2, w * .43, d * .4, 0, 0, e], [-h * .4, w * .5, d * .5, 0, 0, e], [h * .4, w * .5, d * .5, 0, 0, e], [h / 2, w * .43, d * .4, 0, 0, e]], { seg: 20, sub: 1, cap: true });
@@ -249,8 +234,9 @@ export function makePlayerModel() {
   mk(new THREE.TorusGeometry(.055, .009, 6, 16), dmetal, 0, -.045, 0, lantern); mk(new THREE.ConeGeometry(.1, .075, 8), dmetal, 0, -.125, 0, lantern);
   mk(new THREE.CylinderGeometry(.062, .062, .15, 10), glowMat(0xffb84a, 3), 0, -.235, 0, lantern).castShadow = false;
   for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; mk(new THREE.CylinderGeometry(.008, .008, .165, 5), dmetal, Math.cos(a) * .08, -.235, Math.sin(a) * .08, lantern); } mk(new THREE.CylinderGeometry(.092, .1, .03, 10), dmetal, 0, -.325, 0, lantern);
-  const keep = new Set([disc, rim, bw.bow.userData.head, ...furs.map(f => f[0])]); for (const k in weapons) for (const q in weapons[k].userData) keep.add(weapons[k].userData[q]);
-  g.userData = { pack, braid, backBow, backHead: bw.bow.userData.head, amulet, amuM, ribs, boneM, bootM, pads, pauld, plate, skirtF, skirtB, mantle, body, hip, head, knees, elbows, hand, legs, armR, armL, weapons, shield, lantern, cloak, cloakM, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  const keep = new Set([disc, rim, ...furs.map(f => f[0])]);
+  g.userData = { pack, braid, backBow, backHead: bw.bow, amulet, amuM, ribs, boneM, bootM, pads, pauld, plate, skirtF, skirtB, mantle, body, hip, head, knees, elbows, hand, legs, armR, armL, weapons, shield, lantern, cloak, cloakM, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  restyle(g, furs); // the clothes and the face (hero.js)
   for (const k in weapons) weapons[k].scale.setScalar(k === 'bow' || k === 'rod' || k === 'spear' ? 1 : .94);
   bake(g, keep); for (const [m, len] of furs) addFur(m, { len });
   g.scale.setScalar(.79); // 1.8 m: rooms are 2 m high and doors 1.8 m
@@ -265,7 +251,7 @@ export function gearModel(id, EQUIP) {
     for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.14, 12, 8), cloth, s * .27, 1.33, 0, g).scale.set(1, .75, 1);
   } else if (e.model) {
     const W = weaponModels(g), w = W[e.model]; for (const k in W) if (W[k] !== w) g.remove(W[k]);
-    w.visible = true; w.rotation.set(-Math.PI / 2, 0, 0); const h = w.userData.blade || w.userData.head; if (h && e.color) h.material.color.setHex(e.color);
+    w.visible = true; w.rotation.set(-Math.PI / 2, 0, 0); dressWeapon(w, id, e);
   }
   bake(g, new Set()); return g;
 }
@@ -283,36 +269,29 @@ export function dressPlayer(model, eq, EQUIP) {
   const w = EQUIP[eq.weapon];
   if (w?.model) {
     const m = u.weapons[w.model]; m.visible = true;
-    if (w.model === 'sword') m.userData.blade.material.color.setHex(w.color || 0xb9c2cc);
-    if (w.model === 'pick') m.userData.head.material.color.setHex(w.color || 0xb9c2cc);
-    if (w.model === 'axe') m.userData.head.material.color.setHex(w.color || 0x8a8a86);
-    if (w.model === 'club') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
-    if (w.model === 'spear') m.userData.head.material.color.setHex(w.color || 0x8a8a86);
-    if (w.model === 'bow') m.userData.head.material.color.setHex(w.color || 0x6b4a2f);
+    dressWeapon(m, eq.weapon, w);
   }
   u.lantern.visible = !!eq.light; u.shield.visible = !!eq.shield && !eq.light; // one hand: lantern or shield
-  if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : eq.shield === 'shield_ag' ? 0xd8e0ea : eq.shield === 'shield_fort' ? 0x5a4470 : 0x7d5530);
-  u.backBow.visible = !!eq.back && eq.weapon !== eq.back; if (eq.back) u.backHead.material.color.setHex(EQUIP[eq.back]?.color || 0x6b4a2f);
+  if (eq.shield) u.shieldLook(eq.shield);
+  u.backBow.visible = !!eq.back && eq.weapon !== eq.back; if (eq.back) dressWeapon(u.backHead, eq.back, EQUIP[eq.back] || { model: 'bow' });
   u.bootM.color.setHex(EQUIP[eq.boots]?.color || 0x5a3a22); u.bootM.metalness = /^boots_(fe|ag|ice)$/.test(eq.boots) ? .45 : 0;
   const am = eq.amulet || eq.amulet2; u.amulet.visible = !!am; if (am) u.amuM.color.setHex(EQUIP[am]?.color || 0xddcfae);
   u.pack.visible = !eq.cloak && !u.backBow.visible; u.cloak.visible = !!eq.cloak; if (eq.cloak) u.cloakM.color.setHex(EQUIP[eq.cloak]?.color || CLOAK[eq.cloak] || 0x6a5a4a);
-  const hunt = /^armor_hunt/.test(eq.armor), bony = /^armor_bone/.test(eq.armor); for (const p of u.pads) p.visible = !!eq.armor && !hunt; for (const p of u.pauld) p.visible = !eq.armor || hunt; u.ribs.visible = bony; if (bony) u.boneM.color.setHex(EQUIP[eq.armor].color);
-  const mail = eq.armor && !hunt && !bony && eq.armor !== 'armor_lea'; u.plate.color.setHex(bony ? 0x3b2c22 : eq.armor ? EQUIP[eq.armor].color : 0x6e4426); u.plate.metalness = mail ? .75 : 0; u.plate.roughness = mail ? .4 : .75;
+  u.wear(eq, EQUIP); // plate, bones or a hood (armour.js)
   u.tunic.color.setHex(u.tunicBase ?? 0x7c2f24); // armour is worn over the coat: the coat keeps its own colour
 }
 const CLOAK = { cloak: 0x6a5a4a, cloak_wolf: 0x4a4c54, cloak_wind: 0x5a7690 };
 // hero look: skin, hair & beard colour, tunic colour, helmet on/off, beard on/off
 export const LOOK = {
-  skin: [0xf0c4a6, 0xdcaa84, 0xb07a52, 0x7a5236], hair: [0x7d432a, 0x2a1d14, 0xd8c07a, 0xbdbdbd, 0x6a2e14],
-  tunic: [0x7c2f24, 0x2f4f7c, 0x3f6a2f, 0x5a3f7c, 0x8a6a2a, 0x3a3a3a],
+  skin: [0xe6ac88, 0xcf9166, 0xa06a45, 0x6c4630], hair: [0xa4522a, 0x2c1f18, 0xc79a55, 0xa9a39c, 0x642d18],
+  tunic: [0x6b3a32, 0x4b5674, 0x47593a, 0x51446a, 0x7a6236, 0x34363e],
   skinN: ['Світла', 'Смаглява', 'Засмагла', 'Темна'], hairN: ['Руде', 'Чорне', 'Русяве', 'Сиве', 'Каштанове'], tunicN: ['Червона', 'Синя', 'Зелена', 'Фіолетова', 'Вохра', 'Чорна'],
 };
 export const randomLook = () => ({ skin: Math.floor(Math.random() * 4), hair: Math.floor(Math.random() * 5), tunic: Math.floor(Math.random() * 6), helm: Math.random() < .6, beard: Math.random() < .8 });
 export function applyLook(model, L) {
   const u = model.userData; if (!L || !u.skin) return;
-  u.skin.color.setHex(LOOK.skin[L.skin] ?? LOOK.skin[0]); u.hair.color.setHex(LOOK.hair[L.hair] ?? LOOK.hair[0]);
-  u.helm.visible = L.helm !== false; /* hair fits under the helmet */ u.beard.visible = L.beard !== false;
-  u.tunicBase = LOOK.tunic[L.tunic] ?? LOOK.tunic[0];
+  u.paint(L);
+  u.helm.visible = L.helm !== false; /* hair fits under the helmet */ u.beard.visible = L.beard !== false; if (u.worn) u.wear(...u.worn);
 }
 // ---------- movement ----------
 const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), mix = (a, b, k) => a + (b - a) * k;
@@ -385,6 +364,8 @@ export function animatePlayer(model, p, dt) {
   if (u.skirtF) { u.skirtF.rotation.x = Math.min(0, h0, h1) * .62 - ln * .4; u.skirtB.rotation.x = Math.max(0, h0 + k0 * .3, h1 + k1 * .3) * .5; u.cloak.rotation.x = .04 + run * .16 + fast * .22 + sn * run * .03; }
   u.hip.rotation.set(ln, tw, 0); u.head.rotation.set(-ln * .6, -tw * .7, 0);
   u.armR.rotation.set(J.r[0], J.r[1], J.r[2]); u.armL.rotation.set(J.l[0], J.l[1], J.l[2]);
+  for (const i of [0, 1]) { const r = (i ? u.armL : u.armR).rotation, s = i ? -1 : 1, q = u.cape[i].rotation; q.x = Math.max(-.42, Math.min(.42, r.x * .42)); q.z = s * Math.max(0, Math.min(.7, r.z * s * .5 - .03 + Math.max(0, -r.x - .5) * .16)) * (i ? 1 - .7 * (u.g || 0) : 1); } // the halves of the cape are lifted by the arms
+  { const k = u.g || 0, A = u.shRest, B = u.shGuard; u.shield.rotation.y = mix(A.ry, B.ry, k); u.shield.position.lerpVectors(A.p, B.p, k); }
   u.elbows[0].rotation.x = re; u.elbows[1].rotation.x = le; u.hand.rotation.x = w;
 }
 
@@ -406,9 +387,9 @@ function cast(src) {
   const g = copy(src); g.userData = link(src.userData); g.userData.phase = Math.random() * 6; return g;
 }
 function buildCreature(def, opts) {
-  smCache = {}; const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  def = dress(def); smCache = {}; const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   const skinT = { spider: 'hide', beetle: 'wet', frog: 'wet', blob: 'wet', hydra: 'scale', serpent: 'scale' }[def.shape] || 'hide', gloss = { beetle: .35, frog: .4, hydra: .55, serpent: .5 }[def.shape] ?? .85;
-  const m1 = SM(def.c1, { t: skinT, roughness: gloss }), m2 = SM(def.c2 ?? def.c1, { t: skinT, roughness: gloss }), eye = glowMat(def.eyes ?? 0xff3a22, opts.boss ? 8 : 4);
+  const m1 = SM(def.c1, { t: skinT, roughness: gloss }), m2 = SM(def.c2 ?? def.c1, { t: skinT, roughness: gloss }), eye = glowMat(def.eyes ?? 0xff3a22, opts.boss ? 1.7 : 1.35);
   const u = { inner, legs: [], mats: [m1, m2], shape: def.shape, phase: Math.random() * 6 };
   const fur = (m, o) => addFur(m, { mats: u.mats, ...o });
   switch (def.shape) {
@@ -416,24 +397,11 @@ function buildCreature(def, opts) {
     case 'spider': case 'beetle': crawler(def, { u, inner, eye, fur, boss: opts.boss }); break;
     case 'biped': people(def, { u, inner, eye, fur, boss: opts.boss, crown: opts.crown || def.crown }); break;
     case 'golem': giant(def, { u, inner, eye, boss: opts.boss, crown: opts.crown || def.crown }); break;
-    case 'fort': { // parts of a stronghold: a gate, an engine that throws bolts, a furnace of bones. The front looks along +z
-      const B = (a, b, c, m, x, y, z, p = inner) => mk(new THREE.BoxGeometry(a, b, c), m, x, y, z, p), iron = SM(0x55585e, { roughness: .5, t: 'hide' }); u.mats.push(iron);
-      if (def.part === 'gate') {
-        for (let k = 0; k < 8; k++) B(.27, 2.1 + (k % 3) * .06, .16, k % 2 ? m1 : m2, -.98 + k * .28, 1.02, -.3); for (const y of [.4, 1.1, 1.75]) B(2.3, .14, .22, iron, 0, y, -.28);
-        for (const x of [-.75, 0, .75]) for (const y of [.4, 1.1, 1.75]) mk(new THREE.ConeGeometry(.08, .3, 6).rotateX(Math.PI / 2), iron, x, y, -.05, inner); B(.08, .62, .06, eye, 0, 1.4, -.17); for (const [y, s] of [[1.58, -1], [1.42, -1]]) B(.26, .07, .06, eye, .11, y, -.17).rotation.z = s * .7;
-      } else if (def.part === 'bow') {
-        for (let k = 0; k < 3; k++) { const a = k * 2.09, l = mk(new THREE.CylinderGeometry(.05, .07, .95, 6), m1, Math.sin(a) * .28, .42, Math.cos(a) * .28, inner); l.rotation.set(Math.cos(a) * -.5, 0, Math.sin(a) * .5); }
-        B(.2, .18, 1.7, m1, 0, .95, .15); for (const s of [-1, 1]) { const w = B(.95, .12, .14, m1, s * .5, .98, .72); w.rotation.y = s * .42; const r = mk(new THREE.CylinderGeometry(.012, .012, 1.02, 4), m2, s * .46, .98, .18, inner); r.rotation.set(0, s * .62, Math.PI / 2); } mk(new THREE.CylinderGeometry(.035, .035, 1.4, 6).rotateX(Math.PI / 2), iron, 0, 1.08, .35, inner); mk(new THREE.ConeGeometry(.09, .28, 5).rotateX(Math.PI / 2), eye, 0, 1.08, 1.15, inner); B(.5, .5, .06, iron, 0, 1.1, -.35);
-      } else {
-        mk(new THREE.CylinderGeometry(.62, .85, 1.1, 8), m1, 0, .5, 0, inner); mk(new THREE.CylinderGeometry(.4, .62, .6, 8), m1, 0, 1.3, 0, inner); const f = mk(new THREE.SphereGeometry(.36, 12, 8), eye, 0, .55, .6, inner); f.scale.set(1, 1.1, .35); mk(new THREE.ConeGeometry(.26, .75, 7), eye, 0, 1.85, 0, inner);
-        for (let k = 0; k < 7; k++) { const a = -1.1 + k * .37 + Math.PI / 2, r = mk(new THREE.TorusGeometry(.42, .045, 5, 9, 2.2), m2, Math.cos(k * .9) * .62, .7 + (k % 2) * .4, Math.sin(k * .9) * .62, inner); r.rotation.set(0, a, .4); } for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.17, 10, 8), m2, s * .42, 1.05, .52, inner);
-      }
-      refine(inner, new Map([[m1, 'wood'], [m2, 'wood']])); break;
-    }
+    case 'fort': fortPart(def, { u, inner }); break; // relics.js
     case 'blob': soft(def, { u, inner, eye }); break;
     case 'frog': toad(def, { u, inner, eye }); break;
     case 'hydra': hydra(def, { u, inner, eye }); break;
-    case 'serpent': serpent(def, { u, inner, eye, g }); break;
+    case 'serpent': serpent(def, { u, inner, eye, g, boss: opts.boss }); break;
   }
   smCache = null; bake(g, new Set([u.blob, u.head, u.tail]));
   g.userData = u;
@@ -598,23 +566,3 @@ export function updateSerpentTrail(g, trail) {
   });
 }
 
-export function makeAltar(def) {
-  const g = new THREE.Group();
-  const stone = M(0x6f716e), dark = M(0x4a4b49);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; const p = box(.6, 1.2 + (i % 2) * .6, .6, i % 2 ? stone : dark, Math.cos(a) * 3.6, .6, Math.sin(a) * 3.6, g); p.rotation.y = -a; }
-  cyl(2.4, 2.6, .35, dark, 0, .17, 0, g, 12);
-  const rune = box(.9, 2.4, .5, stone, 0, 1.5, 0, g);
-  const glyph = box(.5, .5, .05, glowMat(def.glow, 4), 0, 1.9, .27, g);
-  const glyph2 = box(.5, .5, .05, glowMat(def.glow, 4), 0, 1.9, -.27, g);
-  // no lamps of their own here: every lamp in the world costs each pixel, near or far, so the few nearest come from updateLights
-  g.userData = { glyph };
-  return g;
-}
-
-export function makeGrave() {
-  const g = new THREE.Group();
-  box(.5, .8, .12, M(0x6f716e), 0, .4, 0, g);
-  box(.9, .12, 1.6, M(0x4a3a2a), 0, .06, .9, g);
-  const glow = sph(.12, glowMat(0x9fd8ff, 5), 0, .95, 0, g);
-  return g;
-}

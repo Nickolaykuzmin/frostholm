@@ -8,7 +8,7 @@ const h1 = (a, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.545
 // a bar along x with its four long edges cut off: 28 triangles
 function bar(L, h, d, c, seed, wob = 0) {
   const P = [], a = h / 2, b = d / 2, ring = [[-a + c, b], [a - c, b], [a, b - c], [a, -b + c], [a - c, -b], [-a + c, -b], [-a, -b + c], [-a, b - c]], end = s => ring.map(([y, z], i) => [s * L / 2, y + (h1(seed, i + s) - .5) * wob, z + (h1(seed + 9, i + s) - .5) * wob]), A = end(-1), B = end(1);
-  const t = (p, q, r) => P.push(...p, ...q, ...r); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; t(A[i], A[j], B[i]); t(A[j], B[j], B[i]); } for (let i = 1; i < 7; i++) { t(A[0], A[i + 1], A[i]); t(B[0], B[i], B[i + 1]); }
+  const t = (p, q, r) => P.push(...p, ...r, ...q); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; t(A[i], A[j], B[i]); t(A[j], B[j], B[i]); } for (let i = 1; i < 7; i++) { t(A[0], A[i + 1], A[i]); t(B[0], B[i], B[i + 1]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
 }
 const X = new THREE.Matrix4(), turn = { x: null, y: new THREE.Matrix4().makeRotationZ(Math.PI / 2), z: new THREE.Matrix4().makeRotationY(-Math.PI / 2) };
@@ -21,12 +21,13 @@ function wood(w, h, d) {
   }
   // a board: planks side by side. Walls lie, floors and doors run along the longer side
   const lie = o[2] === 1 ? (w >= d ? 'x' : 'z') : h > Math.max(w, d) * 1.05 ? 'y' : w >= d ? 'x' : 'z', iL = ax.indexOf(lie), iT = o[2], iM = 3 - iL - iT, n = Math.max(2, Math.min(9, Math.round(s[iM] / .24))), step = s[iM] / n, out = [];
-  for (let i = 0; i < n; i++) { const t = s[iT] * (1 - .16 * h1(seed, i)), dims = [0, 0, 0]; dims[iM] = step * .985; dims[iT] = t; const hh = lie === 'y' ? dims[0] : dims[1], dd = lie === 'z' ? dims[0] : dims[2], g = along(bar(s[iL], hh, dd, Math.min(.022, t * .22), seed + i, .008), lie), q = [0, 0, 0]; q[iM] = -s[iM] / 2 + step * (i + .5); out.push(g.applyMatrix4(X.makeTranslation(...q))); }
+  for (let i = 0; i < n; i++) { const t = s[iT] - Math.min(.012, s[iT] * .16) * h1(seed, i), dims = [0, 0, 0]; dims[iM] = step * .985; dims[iT] = t; const hh = lie === 'y' ? dims[0] : dims[1], dd = lie === 'z' ? dims[0] : dims[2], g = along(bar(s[iL], hh, dd, Math.min(.022, t * .22), seed + i, .008), lie), q = [0, 0, 0]; q[iM] = -s[iM] / 2 + step * (i + .5); out.push(g.applyMatrix4(X.makeTranslation(...q))); }
   return mergeGeometries(out);
 }
 function stone(w, h, d, u = 1) { // u: how large the blocks are
   const seed = w * 5 + h * 11 + d * 17, one = Math.max(w, h, d) < .62, out = []; if (one || Math.max(w, h, d) < .62 * u) return flat(hewn(w, h, d, seed, { rough: .5, cell: 1 }));
   const rows = Math.max(1, Math.round(h / (.42 * u))), rh = h / rows, deep = Math.max(1, Math.round(d / (.8 * u))); for (let i = 0; i < rows; i++) for (let k = 0; k < deep; k++) { const n = Math.max(1, Math.round(w / (.62 * u))), off = n > 1 && (i + k) % 2 ? .5 : 0; let x = -w / 2; for (let j = 0; j < n + (off ? 1 : 0); j++) { let L = w / n * (off && (j === 0 || j === n) ? .5 : 1); if (L > .3 * u && j < n - 1 && !off) L *= .86 + h1(seed + i, j) * .28; if (j === n + (off ? 1 : 0) - 1) L = w / 2 - x; out.push(place(hewn(L, rh, d / deep * (.95 + h1(seed + i * 3, j) * .05), seed + i * 7 + j + k * 3, { rough: .55, cell: 1 }), x + L / 2, -h / 2 + rh * (i + .5), -d / 2 + d / deep * (k + .5))); x += L; } }
+  out.push(hewn(w - .07, h - .07, d * .72, seed, { rough: .1, cell: 9 })); // a core, so that no light comes through the joints
   return flat(mergeGeometries(out));
 }
 function straw(w, h, d) { // layers of thatch, each over the next one down (z), with a ragged edge

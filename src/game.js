@@ -25,7 +25,6 @@ import { STORY, STORY_PROLOGUE, storyContext } from './story.js';
 import { RARE, runePrice, STOCK, RESTOCK, GOODS, TRAIN, TRAIN_COST, BLESS, BLESS_T, blessPrice } from './shop.js';
 import { HALF, SIZE, WATER } from './world.js';
 import { createWays } from './ways.js';
-import { refine } from './timber.js';
 import { saveSlot, packBits, unpackBits } from './save.js';
 import { Track } from './net.js';
 
@@ -469,7 +468,7 @@ export function createGame(ctx) {
   }
   const islands = createIslands(world, slot.seed, scene);
   for (const b of ISLE_BOSSES) { const at = islands.altarSpot(b.isle); if (at) world.altars.push({ boss: b.id, ...at, lord: true }); }
-  const altars = world.altars.map(a => { const def = ALL_BOSSES.find(b => b.id === a.boss); const g = makeAltar(def); g.position.set(a.x, a.y - .1, a.z); scene.add(g); builder.addStatics(g); refine(g, null, 'stone'); if (a.lord) for (const r of world.query(a.x, a.z, 7, [])) if (!RES[r.kind].pickup) world.hideRes(r); return { ...a, def, g }; });
+  const altars = world.altars.map(a => { const def = ALL_BOSSES.find(b => b.id === a.boss); const g = makeAltar(def); g.position.set(a.x, a.y - .1, a.z); scene.add(g); builder.addStatics(g); world.clearGrass(a.x, a.z, 2.6); if (a.lord) for (const r of world.query(a.x, a.z, 7, [])) if (!RES[r.kind].pickup) world.hideRes(r); return { ...a, def, g }; });
   // ruins & barrow entrances
   const finds = [...world.addFinds(), ...world.addGold(), ...islands.addGold()]; // after the islands: ids of older resources must not move
   const islandSites = islands.flatMap((isl, k) => (islands.siteSpots[k] || []).map((p, j) => ({ id: (j ? 'd' : 'r') + (900 + k * 10 + j), kind: j ? 'dungeon' : 'ruin', biome: isl.biome, tier: isl.tier, x: p.x, z: p.z, y: p.y })));
@@ -481,20 +480,21 @@ export function createGame(ctx) {
   setKinds(allSites, slot.seed);
   const sites = allSites.map(sv => {
     const wide = sv.kind === 'ruin' && !(slot.builds || []).some(b => Math.hypot(b.x - sv.x, b.z - sv.z) < 14); // don't push stones into somebody's house
+    if (sv.kind === 'dungeon') sv.snug = (slot.builds || []).some(b => Math.hypot(b.x - sv.x, b.z - sv.z) < 17); // somebody lives close by: a smaller mound
     const g = buildSiteMesh(sv, mulberry(sv.x * 13 + sv.z * 7 | 0), (wide || sv.kind === 'dungeon') && ((x, z) => world.groundY(sv.x + x, sv.z + z) - sv.y)); g.position.set(sv.x, sv.y - .05, sv.z); scene.add(g);
     const obstacles = [];
     if (sv.kind === 'ruin') obstacles.push([0, 0, 0, .58, .38, 0, .95]);
     const tree = g.userData.landmark;
     if (tree) {
-      obstacles.push([tree.position.x, tree.position.z, 0, .52, .52, tree.position.y - 1, tree.position.y + 2.4]);
+      obstacles.push([tree.position.x, tree.position.z, 0, .95, .9, tree.position.y - 1, tree.position.y + 4]);
     }
     builder.addStatics(g, { extra: obstacles });
-    if (sv.kind === 'dungeon') builder.addMound(sv.x, sv.y - .35, sv.z - 3, 6, 3.3);
+    if (sv.kind === 'dungeon') { const { mound: m, steps } = g.userData, y = g.position.y; builder.addMound(sv.x, y + m.y, sv.z + m.z, m.r, m.h); for (const s of steps) builder.addStatic({ x: sv.x, z: sv.z + s.z, solids: [], walks: [{ cx: sv.x, cz: sv.z + s.z, rot: 0, hx: s.w / 2, hz: s.d / 2, y: y + s.y }] }); }
     if (sv.kind === 'ruin' && st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length) openChestAnim(g.userData.chest);
-    for (const r of world.query(sv.x, sv.z + (sv.kind === 'dungeon' ? -1 : 0), sv.kind === 'dungeon' ? 10 : wide ? 12 : 7.5, [])) if (!RES[r.kind].pickup) world.hideRes(r); // clear trees/rocks off the site
+    for (const [dz, rad] of sv.kind === 'dungeon' ? (sv.snug ? [[-1, 10]] : [[0, 12.5], [9, 7]]) : [[0, wide ? 12 : 7.5]]) for (const r of world.query(sv.x, sv.z + dz, rad, [])) if (!RES[r.kind].pickup) world.hideRes(r); // clear trees/rocks off the site and off the way to the door
     world.clearGrass(sv.x, sv.z, sv.kind === 'dungeon' ? 2 : 1.5);
     if (tree) {
-      for (let z = 2; z <= 11; z += 1) world.clearGrass(sv.x + Math.sin(z * .55) * .32, sv.z + z, 1.15);
+      for (let z = 2; z <= 13; z += 1) world.clearGrass(sv.x + g.userData.path(z), sv.z + z, z < 6 ? 2.3 : 1.6);
     }
     return { ...sv, g };
   });
@@ -577,7 +577,8 @@ export function createGame(ctx) {
   function takeRune(id) { const fx = st.owned.has(id) && runeOf(id); if (!fx) return; setRune(id, null); give('rune_' + fx, 1); AU.sfx('clink', { vol: .6 }); }
   function breakRune(k) { if (!RUNES[k.slice(5)] || !has(k)) return; st.inv[k]--; give('dust', RUNE_DUST); AU.sfx('mine', { pitch: 1.5 }); }
   function setRune(id, fx) { if (fx) (st.flags.runes ||= {})[id] = fx; else if (st.flags.runes) delete st.flags.runes[id]; }
-  const weapon = () => { const id = st.equip.weapon, b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: dmgAt(b, L), chop: chopAt(b, L) } : b; };
+  const held = () => P.tool || st.equip.weapon; // a tool taken out for a while, or the weapon
+  const weapon = () => { const id = held(), b = EQUIP[id] || EQUIP.fists, L = lvlOf(id), fx = b.fx || runeOf(id); return L || fx ? { ...b, fx, dmg: dmgAt(b, L), chop: chopAt(b, L) } : b; };
   const armorOf = () => ['armor', 'cloak'].reduce((a, s) => a + (st.equip[s] ? armorAt(EQUIP[st.equip[s]], lvlOf(st.equip[s])) : 0), guardAt(EQUIP[st.equip.boots], lvlOf(st.equip.boots)));
   // the set that is worn: [its key, is it tempered]; both armour and boots of one kind
   const setOn = () => { const a = st.equip.armor, b = st.equip.boots, k = a && b && setOf(a); return k && k === setOf(b) ? [k, temperedOf(a, lvlOf(a)) && temperedOf(b, lvlOf(b))] : [null, false]; }, hasSet = (k, hard) => { const [q, h] = setOn(); return q === k && (!hard || h); };
@@ -1383,23 +1384,36 @@ export function createGame(ctx) {
   }
 
   // ---------- player actions ----------
+  // ---- tools are not weapons: an axe, a pickaxe or a rod is taken out where there is work for it, and the weapon comes back afterwards ----
+  const isTool = id => { const e = EQUIP[id]; return !!e && !e.unique && ['axe', 'pick', 'rod'].includes(wcat(e)); };
+  const shownEquip = () => P.tool ? { ...st.equip, weapon: P.tool } : st.equip; // what others see in the hands
+  function setTool(id) { if ((P.tool || null) === (id || null)) return; P.tool = id || null; dressPlayer(P.obj, shownEquip(), EQUIP); if (id) AU.sfx('clink', { vol: .25, pitch: 1.2 }); }
+  const bestTool = c => [...st.owned].filter(w => EQUIP[w]?.slot === 'weapon' && wcat(EQUIP[w]) === c).sort((a, b) => wscore(EQUIP[b]) - wscore(EQUIP[a]))[0] || null;
+  function toolFor(r) { // null: the hand will do, or there is nothing for it yet
+    if (!r) return siege.pillar() ? bestTool('pick') : null; const d = RES[r.kind], id = d.tree ? bestTool('axe') : d.rock ? bestTool('pick') : null, w = EQUIP[st.equip.weapon];
+    return !id || (d.tree ? w.chop >= EQUIP[id].chop : w.mine >= EQUIP[id].mine) ? null : id;
+  }
+  const foeNear = () => enemies.some(q => q.hp > 0 && !q.tame && !q.trader && (d => q.aggro ? d < 7 : d < 3.2)(q.g.position.distanceTo(P.pos)));
+  function takeTool() { if (foeNear()) return setTool(null); const r = aimResource(), id = toolFor(r); if (id) { setTool(id); P.toolT = clock + 1.5; } else if (!r) setTool(null); }
   // light attacks chain into a 3-hit combo (3rd = finisher); holding LMB charges a heavy attack
   function swing(heavy = false) {
     if (st.dead || P.swingT > 0 || P.rollT > 0 || st.buildMode) return;
+    if (heavy) setTool(null); else if (!weapon().fishing && (!EQUIP[st.equip.weapon].ranged || P.tool)) takeTool();
     if (weapon().fishing) return fishAction();
     if (weapon().ranged) return shootArrow();
     const now = performance.now() / 1000;
     P.chain = heavy ? 0 : now - (P.lastSwing || 0) < 1.05 ? (P.chain % 3) + 1 : 1;
     const fin = P.chain === 3;
     const wt = wtype(weapon()), slow = aimResource() ? 1 : wt.t; // chopping and mining keep their pace
-    const cost = (st.equip.weapon === 'fists' ? 4 : 7) * slow * (heavy ? 2.4 : fin ? 1.3 : 1) * stFactor();
+    const cost = (held() === 'fists' ? 4 : 7) * slow * (heavy ? 2.4 : fin ? 1.3 : 1) * stFactor();
     if (P.st < cost) return UI.toast('Бракує витривалості');
     P.heavy = heavy; P.finisher = fin; P.lastSwing = now; P.combo++; P.style = heavy ? 3 : fin ? 2 : P.chain === 2 ? 1 : 0; swingTrail();
     P.swingDur = (heavy ? .72 : fin ? .55 : .42) * slow; P.swingT = P.swingDur; P.hitPending = (heavy ? .4 : fin ? .25 : .17) * slow;
-    AU.sfx('swing', { pitch: heavy ? .65 : fin ? .85 : st.equip.weapon === 'fists' ? 1.3 : 1 }); P.st -= cost; P.stDelay = .9;
+    AU.sfx('swing', { pitch: heavy ? .65 : fin ? .85 : held() === 'fists' ? 1.3 : 1 }); P.st -= cost; P.stDelay = .9;
     P.facing = cam.yaw + Math.PI;
     if (!st.tips.has('heavy') && st.stats.kills >= 3) { st.tips.add('heavy'); UI.guide('R — важкий удар.'); }
   }
+  function startWork() { const w = weapon(); P.work = (w.chop > 1 || w.mine) && !enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7) ? aimResource() : null; }
   function aimResource() {
     const fw = new V3(Math.sin(P.facing), 0, Math.cos(P.facing));
     let best = null, bd = 1e9;
@@ -1407,8 +1421,8 @@ export function createGame(ctx) {
       const def = RES[r.kind]; if (def.pickup || def.deco || r.young || def.bush && !r.full) continue;
       const dx = r.x - P.pos.x, dz = r.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d > r.r + 2.4) continue;
-      if ((dx * fw.x + dz * fw.z) / (d || 1) < .35 && d > r.r + .5) continue;
-      if (d < bd) { bd = d; best = r; }
+      const look = (dx * fw.x + dz * fw.z) / (d || 1); if (look < .35 && d > r.r + .5) continue;
+      const k = d - look * 1.5 + (def.bush ? 1.2 : 0); if (k < bd) { bd = k; best = r; } // what the hero looks at, not the bush beside it or in front
     }
     return best;
   }
@@ -1436,13 +1450,13 @@ export function createGame(ctx) {
     const at = new V3(r.x, r.y + 1, r.z);
     if (def.bush) return harvestBush(r);
     if (def.tree) {
-      if (w.chop < (def.needChop || 2)) { UI.toast(st.owned.has('axe') ? 'Візьми сокиру 🪓 (клавіші 1–8)' : 'Дерева рубають сокирою 🪓. Збирай гілки (E) і зроби її на верстаку'); burst(at, 0x6b4a2f, 3, 2); AU.sfx('clink', { vol: .5, pitch: .5 }); return; }
+      if (w.chop < (def.needChop || 2)) { UI.toast(bestTool('axe') ? 'Для цього дерева потрібна краща сокира 🪓' : 'Дерева рубають сокирою 🪓. Збирай гілки (E) і зроби її на верстаку'); burst(at, 0x6b4a2f, 3, 2); AU.sfx('clink', { vol: .5, pitch: .5 }); return; }
       hurtRes(r, w.chop * (1 + (sk('wood') - 1) / 100)); burst(at.clone().setY(r.y + 1.3), 0x8a6235, 6, 3); AU.sfx('chop'); skillXp('wood', 1);
       if (r.hp <= 0) fellTree(r, fw);
     } else if (def.rock) {
       const needT = Math.max(1, def.tier);
       if (w.mine < needT) { UI.toast(w.mine ? `Потрібне Кайло ${['', 'I', 'II', 'III', 'IV'][needT]} ⛏️` : 'Скелі б\'є лише кайло ⛏️. Камінці збирай із землі (E)'); burst(at, 0x777777, 3, 2); AU.sfx('clink'); return; }
-      const pl = lvlOf(st.equip.weapon); hurtRes(r, (w.mine + 1) * (1 + .25 * pl) * (1 + (sk('mine') - 1) / 100)); skillXp('mine', 1); burst(at, 0x8b8b86, 7, 4); AU.sfx('mine', { pitch: .9 + Math.random() * .2 });
+      const pl = lvlOf(held()); hurtRes(r, (w.mine + 1) * (1 + .25 * pl) * (1 + (sk('mine') - 1) / 100)); skillXp('mine', 1); burst(at, 0x8b8b86, 7, 4); AU.sfx('mine', { pitch: .9 + Math.random() * .2 });
       if (r.hp <= 0) { world.hideRes(r); removed.add(r.id); burst(at, 0x8b8b86, 20, 6); const got = {}; for (const k in def.drop) got[k] = (def.drop[k] + (w.mine > 1 ? 1 : 0) + (pl >= 3 ? 1 : 0)) * (lucky() ? 2 : 1); gather('r' + r.id, got); heroXp(1); }
     }
   }
@@ -1570,13 +1584,14 @@ export function createGame(ctx) {
     if (st.equip.weapon !== b) { P.main = st.equip.weapon; st.equip.weapon = b; } else st.equip.weapon = st.owned.has(P.main) && !EQUIP[P.main]?.ranged ? P.main : hotbar().find(w => !EQUIP[w].ranged) || 'fists';
     AU.sfx('clink', { vol: .4, pitch: 1.3 }); dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty();
   }
-  // hotbar: one slot per kind (weapon, axe, pickaxe, bow, rod) — the equipped one, else the best you own
+  // hotbar: weapons only, one slot per kind: the equipped one, else the best you own. A plain axe stands there only while there is nothing better to fight with
   function toggleLamp() {
     if (!st.owned.has('lamp')) return UI.toast('Немає ліхтаря 🏮: створи його на верстаку (Tab)');
     equip('lamp'); AU.sfx('clink', { vol: .4, pitch: 1.5 });
   }
-  const hotbar = () => ['melee', 'spear', 'club', 'axe', 'pick', 'bow', 'rod'].map(c => {
-    const own = [...st.owned].filter(w => EQUIP[w]?.slot === 'weapon' && wcat(EQUIP[w]) === c);
+  const hotbar = () => { const l = slotsOf(false); return l.length ? l : slotsOf(true); };
+  const slotsOf = tools => ['melee', 'spear', 'club', 'axe', 'pick', 'bow', 'rod'].map(c => {
+    const own = [...st.owned].filter(w => w !== 'fists' && EQUIP[w]?.slot === 'weapon' && wcat(EQUIP[w]) === c && (tools ? c !== 'rod' : !isTool(w) || w === st.equip.weapon));
     if (!own.length) return null;
     if (own.includes(st.equip.weapon)) return st.equip.weapon;
     return own.sort((a, b) => wscore(EQUIP[b]) - wscore(EQUIP[a]))[0];
@@ -1648,6 +1663,10 @@ export function createGame(ctx) {
       const done = st.bosses.has(a.boss), h = done && st.flags.beacon ? (st.flags.bheat?.[a.boss] || 0) + 1 : 0;
       res.push({ d, text: done ? h > 3 ? `${a.def.n} — підкорений ★★★` : h ? `Виклик ${'★'.repeat(h)}: ${a.def.n} (${costStr(a.def.offer)})` : `${a.def.n} — переможений ✓` : lookedAt(a, 0) ? `ще раз — розбудити: ${a.def.n}!` : `вівтар: ${a.def.n} (${costStr(a.def.offer)})`, act: () => { if (!done) wakeBoss(a, 0); else if (h && h <= 3) wakeBoss(a, h); } });
     }
+    if (!D && !P.work && !fishing && Math.hypot(P.vel.x, P.vel.z) < 1.2 && !foeNear()) { // E works too: with a bow in the hands a click shoots
+      const r = aimResource(), id = r && toolFor(r); if (id) res.push({ d: 4 + Math.hypot(r.x - P.pos.x, r.z - P.pos.z) * .1, text: RES[r.kind].tree ? 'рубати 🪓' : 'добувати ⛏️', act: () => { P.facing = Math.atan2(r.x - P.pos.x, r.z - P.pos.z); cam.yaw = P.facing - Math.PI; setTool(id); P.toolT = clock + 1.5; swing(); startWork(); } });
+      else if (bestTool('rod') && castSpot()) res.push({ d: 4.8, text: 'закинути вудку 🎣', act: () => { setTool(bestTool('rod')); P.toolT = clock + 1.2; fishAction(); } });
+    } else if (fishing) res.push({ d: 0, text: fishing.bite ? 'підсікти ❗' : 'змотати вудку', act: () => { fishAction(); P.toolT = clock + .8; } });
     wild.interact(res); siege.interact(res);
     st.graves.forEach((gr, i) => {
       const d = Math.hypot(gr.x - P.pos.x, gr.z - P.pos.z); if (d > 2.5) return;
@@ -1975,13 +1994,13 @@ export function createGame(ctx) {
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = +e.code.slice(5), n = d === 0 ? 9 : d - 1;
       if (st.buildMode) { const q = d === 0 ? PIECES.find(p => p.id === 'level') : groupBar(ringOf(curPiece()))[n]; if (q) takePiece(q); } // the numbers seen on the bar; 0 levels the ground from any group
-      else if (n < 9) { const hb = hotbar(); if (hb[n] && hb[n] === st.equip.weapon && EQUIP[hb[n]].ranged) nextArrow(); else if (hb[n]) { P.draw = 0; P.work = null; st.equip.weapon = hb[n]; dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty(); } }
+      else if (n < 9) { const hb = hotbar(); if (hb[n] && hb[n] === st.equip.weapon && EQUIP[hb[n]].ranged) nextArrow(); else if (hb[n]) { P.draw = 0; P.work = null; P.tool = null; st.equip.weapon = hb[n]; dressPlayer(P.obj, st.equip, EQUIP); UI.markDirty(); } }
     }
   }
   function onMouseDown(e) {
     if (st.dead || st.paused || st.uiOpen) return;
     if (radial) { const p = e.button === 0 && ringPick(); if (e.button === 0 && radial.pin && (!p || radial.ii < 0 && radial.ri < 0)) return; if (p && !openPiece(p)) return selectBlueprint(p.id); return closeRadial(e.button === 0); } // a click on a group or on a locked piece leaves the board open
-    if (e.button === 0) { if (st.buildMode) placePiece(); else if (weapon().ranged) shootArrow(P.draw); else { swing(); const w = weapon(); P.work = (w.chop > 1 || w.mine) && !enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7) ? aimResource() : null; } }
+    if (e.button === 0) { if (st.buildMode) placePiece(); else if (weapon().ranged) shootArrow(P.draw); else { swing(); startWork(); } }
     if (e.button === 1) { if (st.buildMode) pickPiece(); else pingAim(); }
     if (e.button === 2 && !st.buildMode) { guard(); if (!st.tips.has('block')) tip('block'); }
   }
@@ -2070,8 +2089,8 @@ export function createGame(ctx) {
   // ---------- environment (sky, fog, lights, weather) ----------
   let sunElev = 1, clock = 0, envFog = new THREE.Color(), envK = 1, ashK = 0; const near = new THREE.Color(0, 0, 0), hereC = new THREE.Color(); /* the light of the torches where the hero stands */ const ASH_H = new THREE.Color(.8, .25, .06), ASH_Z = new THREE.Color(.42, .11, .04);
   const C = {
-    zDay: new THREE.Color(0x476797), hDay: new THREE.Color(0xb0c3d6), zDusk: new THREE.Color(0x465984), hDusk: new THREE.Color(0xf3a478),
-    zNight: new THREE.Color(0x050a1a), hNight: new THREE.Color(0x22334f), sunW: new THREE.Color(0xffe6c1), sunD: new THREE.Color(0xff9a55), moon: new THREE.Color(0x8fa6ff),
+    zDay: new THREE.Color(0x4f74a6), hDay: new THREE.Color(0xc0cbd6), zDusk: new THREE.Color(0x3f4b82), hDusk: new THREE.Color(0x8f86b2), hemiDusk: new THREE.Color(0xa3a9d6),
+    zNight: new THREE.Color(0x050a1a), hNight: new THREE.Color(0x22334f), sunW: new THREE.Color(0xffe2b4), sunD: new THREE.Color(0xffa06a), moon: new THREE.Color(0x8fa6ff),
   };
   const bFog = BIOMES.map(b => new THREE.Color().setRGB(...b.fog, THREE.SRGBColorSpace));
   const sunDir = new V3(); let mistK = 0, mistAt = [4, 34]; // the air on the island of mist
@@ -2079,13 +2098,13 @@ export function createGame(ctx) {
     const a = st.t * Math.PI * 2;
     sunDir.set(Math.sin(a) * .85, -Math.cos(a), .4).normalize();
     sunElev = sunDir.y;
-    const day = S(-.12, .25, sunElev), dusk = Math.max(0, 1 - Math.abs(sunElev + .02) / .39), night = 1 - S(-.2, .02, sunElev);
-    const z = C.zNight.clone().lerp(C.zDay, day).lerp(C.zDusk, dusk * .5);
-    const h = C.hNight.clone().lerp(C.hDay, day).lerp(C.hDusk, dusk * .65);
+    const day = S(-.12, .25, sunElev), dusk = Math.max(0, 1 - Math.abs(sunElev + .02) / .39), night = 1 - S(-.2, .02, sunElev), eve = S(.36, .1, sunElev) * S(-.32, -.08, sunElev); // eve: the blue-violet hour while the sun is low
+    const z = C.zNight.clone().lerp(C.zDay, day).lerp(C.zDusk, eve * .85);
+    const h = C.hNight.clone().lerp(C.hDay, day).lerp(C.hDusk, eve * .82);
     // biome tint of fog/horizon
     const bf = bFog[P.biome], bk = BIOMES[P.biome].fogK;
     envFog.lerp(bf, Math.min(1, dt * .8)); envK = lerp(envK, bk, Math.min(1, dt * .8));
-    const fogC = h.clone().lerp(envFog.clone().multiplyScalar(.25 + .75 * day), .35 + .15 * (envK - 1));
+    const fogC = h.clone().lerp(envFog.clone().multiplyScalar(.25 + .75 * day), (.35 + .15 * (envK - 1)) * (1 - .6 * eve));
     ashK = lerp(ashK, !D && P.biome === 4 ? 1 : 0, Math.min(1, dt * .5)); // the burnt lands lie under a red haze
     if (ashK > .01) { const l = .16 + .84 * day; fogC.lerp(ASH_H.clone().multiplyScalar(l), .62 * ashK); z.lerp(ASH_Z.clone().multiplyScalar(l), .72 * ashK); }
     sky.uniforms.uZenith.value.copy(z); sky.uniforms.uHorizon.value.copy(fogC);
@@ -2105,10 +2124,10 @@ export function createGame(ctx) {
     const sc = sun.shadow.camera, texel = (sc.right - sc.left) / sun.shadow.mapSize.x;
     const cx = Math.round(P.pos.x / texel) * texel, cz = Math.round(P.pos.z / texel) * texel;
     sun.target.position.set(cx, P.pos.y, cz); sun.position.set(cx, P.pos.y, cz).addScaledVector(L, 160);
-    hemi.intensity = .85 + .57 * day + .7 * dusk; DET.uEnv.value = .12 + .88 * day; hemi.color.copy(C.hNight).lerp(new THREE.Color(0xc0d6fa), day).lerp(new THREE.Color(0x8fa2e0), night * .75);
-    hemi.groundColor.setHex(0x65594b).multiplyScalar(.6 + .4 * day);
-    renderer.toneMappingExposure = .95 - .13 * day;
-    post.grade.uniforms.uTint.value.set(P.biome === 4 ? 1.06 : P.biome === 2 ? .98 : 1.02, P.biome === 2 ? 1.02 : 1, P.biome === 3 ? 1.04 : .97);
+    hemi.intensity = .85 + .85 * day + .75 * eve; DET.uEnv.value = .12 + .88 * day; hemi.color.copy(C.hNight).lerp(new THREE.Color(0xc0d6fa), day).lerp(new THREE.Color(0x8fa2e0), night * .75).lerp(C.hemiDusk, eve * .8);
+    hemi.groundColor.setHex(0x6e604e).multiplyScalar(.6 + .4 * day);
+    renderer.toneMappingExposure = .95 - .13 * day + .16 * eve;
+    post.grade.uniforms.uTint.value.set(P.biome === 4 ? 1.06 : P.biome === 2 ? .98 : 1.02, P.biome === 2 ? 1.02 : 1, P.biome === 3 ? 1.04 : .97 + .04 * eve); post.grade.uniforms.uSat.value = 1.14 + .04 * eve;
     // weather
     const wx = st.wx?.type || 'clear', WX = WEATHER[wx];
     const wtype = D ? null : WX.p;
@@ -2136,7 +2155,7 @@ export function createGame(ctx) {
   // nearest light sources → 4 pooled point lights (keeps shader light count constant)
   function updateLights() {
     const src = [];
-    for (const p of builder.pieces) { if (p.id === 'beacon') src.push({ x: p.x, y: p.y + 7, z: p.z, c: 0xffb060, i: 60, r: 45, flick: true }); if (p.id === 'lantern') src.push({ x: p.x, y: p.y + 1.8, z: p.z, c: 0xffc060, i: 10, r: 12, flick: true }); if (p.id === 'candles') src.push({ x: p.x, y: p.y + .6, z: p.z, c: 0xffc070, i: 5, r: 7, flick: true }); if (p.id === 'candlestick') src.push({ x: p.x, y: p.y + 1.6, z: p.z, c: 0xffc070, i: 9, r: 10, flick: true }); if (p.id === 'chandelier') src.push({ x: p.x, y: p.y + .1, z: p.z, c: 0xffc070, i: 22, r: 15, flick: true }); if (p.id === 'brazier') src.push({ x: p.x, y: p.y + 1.4, z: p.z, c: 0xff8a30, i: 24, r: 18, flick: true }); if (p.id === 'portal') src.push({ x: p.x, y: p.y + 1.6, z: p.z, c: 0x9a7aff, i: 10, r: 12 }); }
+    for (const p of builder.pieces) { if (p.id === 'beacon') src.push({ x: p.x, y: p.y + 7, z: p.z, c: 0xffb060, i: 60, r: 45, flick: true }); if (p.id === 'lantern') src.push({ x: p.x, y: p.y + 1.8, z: p.z, c: 0xffc060, i: 10, r: 12, flick: true }); if (p.id === 'candles') src.push({ x: p.x, y: p.y + .6, z: p.z, c: 0xffc070, i: 5, r: 7, flick: true }); if (p.id === 'candlestick') src.push({ x: p.x, y: p.y + 1.6, z: p.z, c: 0xffc070, i: 9, r: 10, flick: true }); if (p.id === 'chandelier') src.push({ x: p.x, y: p.y + .1, z: p.z, c: 0xffc070, i: 22, r: 15, flick: true }); if (p.id === 'brazier') src.push({ x: p.x, y: p.y + 1.4, z: p.z, c: 0xff8a30, i: 24, r: 18, flick: true }); if (p.id === 'portal') src.push({ x: p.x, y: p.y + 1.6, z: p.z, c: 0x4fe6ee, i: 10, r: 12 }); }
     for (const p of piecesOf('smelter')) if (p.crop) src.push({ x: p.x + Math.sin(p.rot) * 1.5, y: p.y + 1, z: p.z + Math.cos(p.rot) * 1.5, c: 0xff8030, i: 20, r: 16, flick: true });
     for (const p of piecesOf('oven')) src.push({ x: p.x + Math.sin(p.rot) * 1.6, y: p.y + 1.1, z: p.z + Math.cos(p.rot) * 1.6, c: 0xff9a40, i: 24, r: 20, flick: true }); // in front of the mouth
     for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'torch' || p.id === 'forge') src.push({ x: p.x, y: p.y + (p.id === 'torch' ? 1.9 : 1.1), z: p.z, c: 0xff9a40, i: p.id === 'torch' ? 14 : p.id === 'forge' ? 18 : 34, r: p.id === 'torch' ? 14 : 22, flick: true });
@@ -2144,7 +2163,8 @@ export function createGame(ctx) {
     for (const a of altars) src.push({ x: a.x, y: a.y + 2.5, z: a.z, c: a.def.glow, i: 10, r: 14 });
     if (!D) for (const sv of sites) {
       const tree = sv.g.userData.landmark;
-      if (tree) src.push({ x: sv.x + tree.position.x + 1.49, y: sv.g.position.y + tree.position.y + 2.52, z: sv.z + tree.position.z + .35, c: 0xffa047, i: 6, r: 7, flick: true });
+      if (tree) src.push({ x: sv.x + tree.lamp.x, y: sv.g.position.y + tree.lamp.y, z: sv.z + tree.lamp.z, c: 0xff9a48, i: 18, r: 12, flick: true });
+      const fire = sv.g.userData.fire; if (fire) { fire.visible = !st.cleared.has(sv.id); const l = fire.userData.light; if (fire.visible) src.push({ x: sv.x + l.x, y: sv.g.position.y + l.y, z: sv.z + l.z, c: l.c, i: 22, r: 11, flick: true }); } // the fire in the doorway burns until the barrow is cleared
     }
     if (!D) for (const sv of sites) if (sv.kind === 'ruin' && !(st.chests[sv.id] && !Object.keys(st.chests[sv.id]).length)) src.push({ x: sv.x, y: sv.y + 1.6, z: sv.z, c: sv.rank > 1 ? 0xc07aff : 0xffc35a, i: 8 + 6 * sv.rank, r: 10 + 3 * sv.rank });
     if (D) { src.length = 0; for (const t of D.torches) if (!t.low) src.push({ x: t.x, y: t.y, z: t.z, c: t.c || 0xff8a3a, i: (t.i || 16) * .7, r: t.r || 15, flick: true }); }
@@ -2194,7 +2214,7 @@ export function createGame(ctx) {
     return `≈${Math.round(d)} м, ${names[Math.round(ang / 45) % 8]}`;
   }
   // A goal is named for a moment when it changes. Its hint comes back for a while only if nothing has moved on for two and a half minutes; the map always tells it.
-  let goalKey = null, goalT = 0, armKey = null, armT = 0;
+  let goalKey = null, goalT = 0;
   function goalStage(key) { if (goalKey !== key) { goalKey = key; goalT = clock; } const t = clock - goalT, k = t % 150; return t < 16 ? (key < 2 ? 2 : 1) : t >= 150 && k < 24 ? 2 : 0; }
   const nowGoal = () => { const q = QUESTS[st.quest]; return q ? [q.t, q.how + (q.boss && !D ? ' ' + rumorWay(q.boss) : '')] : !BOSSES.every(b => st.bosses.has(b.id)) ? ['Далі', `«${BIOMES[BOSSES.find(b => !st.bosses.has(b.id)).biome].name}» ще не скорені.`] : !st.flags.beacon ? ['Маяк Ейра', 'Корона Змія стане його вогнем.'] : ['Острови', 'За обрієм лишилося ще багато.']; };
   function goals() { // whatever is urgent, and sometimes what to do next
@@ -2217,49 +2237,12 @@ export function createGame(ctx) {
     }
     else {
       const [t, how] = nowGoal(), k = goalStage(st.quest); if (k) g.push(line(t, k > 1 ? how : ''));
-      if (!tr && st.quest > 0) { const a = nextGear(), key = a && a.id + a.up + a.t + a.how.replace(/≈.*|\d+\/\d+/g, ''); if (key !== armKey) { armKey = key; armT = clock; } if (a && (clock - armT < 14 || k > 1)) g.push(line(`Наступна зброя: ${a.t}`, a.how)); }
     }
     const c = !D && !q && st.daily?.tasks.find(t => !t.done); if (c) g.push(line(`Виклик дня: ${DAILY_TXT(c)}`, `${Math.floor(c.have)}/${c.need} · ${c.coin} 🪙`));
     return g.slice(0, tr ? 4 : 3);
   }
-  // ---------- what to get next: one weapon, one step towards it and which way to go ----------
-  const LODE = { copper: [1, 1, 'ore_cu', 'помаранчеві жили'], iron: [2, 2, 'ore_fe', 'іржаві жили'], silver: [3, 3, 'ore_ag', 'світлі скелі'], gold: [4, 4, 'ore_au', 'золоті жили'], obsidian: [4, 4, 'ore_ob', 'фіолетові скелі'], crystal: [3, 3, 'crystal', 'кристали'] }; // land, pickaxe, what holds it, what it looks like
-  const PREY = { leather: [0, 'олені й кабани'], tusk: [0, 'кабани'], gland: [1, 'павуки'], slime: [2, 'слизні й жаби'], iceheart: [3, 'сніжні големи'], totem: [4, 'черепоголови й шамани'], bone: [0, 'кістяки в курганах'] };
-  function wayTo(b) { // the nearest piece of a land
-    if (D || world.biomeAt(P.pos.x, P.pos.z) === b) return ''; let best = null, bd = 1e9;
-    for (let x = -HALF + 60; x < HALF - 40; x += 40) for (let z = -HALF + 60; z < HALF - 40; z += 40) { const d = (x - P.pos.x) ** 2 + (z - P.pos.z) ** 2; if (d < bd && world.biomeAt(x, z) === b && world.biomeAt(x + 20, z) === b && world.biomeAt(x, z + 20) === b && world.groundY(x, z) > .5) { bd = d; best = [x, z]; } }
-    return best ? ', ' + dirText(...best) : '';
-  }
+  // which way the rumour about a boss leads
   const rumorWay = id => { const q = rumorOf(id); return q ? `Чутка веде ${['на північ', 'на північний схід', 'на схід', 'на південний схід', 'на південь', 'на південний захід', 'на захід', 'на північний захід'][Math.round(((Math.atan2(q.x, -q.z) * 180 / Math.PI + 360) % 360) / 45) % 8]} від берега.` : 'Чутки про місце ходять у руїнах.'; };
-  const bossStep = n => { const b = BOSSES[n - 1]; return `Спершу здолай володаря краю «${BIOMES[b.biome].name}». ${st.discovered.has(b.id) ? 'Його камінь ти вже знаєш.' : rumorWay(b.id)}`; };
-  function stepFor(id, cost, station, up) {
-    const plan = !up && !knows(id) ? planTier(id) : 0;
-    if (plan) { const k = 'plan' + plan; if (stock(k)) return `У сумці лежить сувій «${ITEMS[k].n}». Прочитай його.`; if (earned() < plan) return bossStep(plan - 1); return `Потрібен сувій «${ITEMS[k].n}». Скрині: ${BIOMES[plan - 1].name}${wayTo(plan - 1)}`; }
-    const miss = Object.keys(cost).filter(k => stock(k) < cost[k]).sort((a, b) => (LODE[b] ? 1 : 0) - (LODE[a] ? 1 : 0)), k = miss[0];
-    if (!k) return hasStation(station) ? 'Усе є. Tab: зробити.' : piecesOf(station).length ? `Усе є. Зробити: ${STATION_NAMES[station]}.` : `Усе є. Збудуй: ${STATION_NAMES[station]} (Q).`;
-    const n = `${ITEMS[k].n} ${stock(k)}/${cost[k]}`, tr = /^t(\d)$/.exec(k); if (tr) return bossStep(+tr[1]);
-    if (LODE[k]) {
-      const [land, pick, kind, look] = LODE[k]; if (stock(k + '_ore') >= cost[k] - stock(k)) return `${n}. Руда вже є: ${piecesOf('smelter').length ? 'переплав її в плавильні' : 'збудуй плавильню (Q)'}.`;
-      if (![1, 2, 3, 4].some(i => i >= pick && st.owned.has('pick' + i))) { const q = 'pick' + pick; return `Потрібне ${EQUIP[q].n}. ${stepFor(q, RECIPES.find(x => x.id === q).cost, RECIPES.find(x => x.id === q).station, true)}`; }
-      let near = null, bd = 1e9; if (!D) for (const o of st.ores) { const e = world.resources[o]; if (!e?.alive || e.kind !== kind) continue; const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (d < bd) { bd = d; near = e; } }
-      return near ? `${n}. Жила: ${dirText(near.x, near.z)}` : `${n}. Шукай ${look}: ${BIOMES[land].name}${wayTo(land)}`;
-    }
-    if (PREY[k]) return `${n}: ${PREY[k][1]}. ${BIOMES[PREY[k][0]].name}${wayTo(PREY[k][0])}`;
-    return `${n}. ${ITEM_INFO[k]?.[0] || ''}`;
-  }
-  function nextArm() { // the line of the weapon in the hand goes on; an axe and a found weapon lead over to swords
-    const ok = id => { const e = EQUIP[id]; return e && id !== 'fists' && e.slot === 'weapon' && !e.ranged && !e.mine && !e.fishing; }; let id = st.equip.weapon;
-    if (!ok(id)) id = [...st.owned].filter(ok).sort((a, b) => dmgAt(EQUIP[b], lvlOf(b)) - dmgAt(EQUIP[a], lvlOf(a)))[0]; if (!id) return { id: 'axe' };
-    let l = lineOf(id), u = upgInfo(id); const hewer = l?.line === LINES.axe;
-    if (!l && u && !u.max) return { id, up: true };
-    if (!l || hewer && (l.tier || u?.max || st.owned.has('pick1'))) { const S = LINES.sword.ids, top = S.reduce((b, x, i) => st.owned.has(x) ? i : b, -1); if (EQUIP[S.at(-1)].dmg <= dmgAt(EQUIP[id], lvlOf(id))) return null; if (top < 0) return { id: S[0] }; id = S[top]; l = lineOf(id); u = upgInfo(id); }
-    if (u && !u.max) return { id, up: true }; const next = l.line.ids[l.tier + 1]; return next ? { id: next } : null;
-  }
-  let armNow = null, armAt = -9;
-  function nextGear(fresh) { // counted at most once in two seconds: the goals ask twice a second
-    if (!fresh && clock - armAt < 2 && clock >= armAt) return armNow; armAt = clock; const a = nextArm(); if (!a) return armNow = null;
-    const c = a.up ? upgInfo(a.id) : RECIPES.find(x => x.id === a.id); return armNow = { id: a.id, up: !!a.up, t: EQUIP[a.id].n + (a.up ? ` +${c.L + 1}` : ''), how: stepFor(a.id, c.cost, c.station, a.up) };
-  }
   // ---------- a recipe pinned to the screen ----------
   function trackNeeds() {
     const t = st.flags.track; if (!t) return null;
@@ -2819,6 +2802,11 @@ export function createGame(ctx) {
   }
   // ---- fishing ----
   let fishing = null; const bobber = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe84a3a })); bobber.visible = false; scene.add(bobber);
+  function castSpot() { // where on the water the eye rests
+    const dir = new V3(); camera.getWorldDirection(dir);
+    for (let t = 2; t < 30; t += .5) { const q = camera.position.clone().addScaledVector(dir, t); if (q.y <= WATER + .1) return world.groundY(q.x, q.z) < -.5 && Math.hypot(q.x - P.pos.x, q.z - P.pos.z) <= 18 ? q : null; if (q.y < world.groundY(q.x, q.z)) return null; }
+    return null;
+  }
   function fishAction() {
     if (fishing) {
       if (fishing.bite) {
@@ -2828,9 +2816,7 @@ export function createGame(ctx) {
       } else UI.toast('Рано! Чекай, поки клюне ❗');
       fishing = null; bobber.visible = false; return;
     }
-    const dir = new V3(); camera.getWorldDirection(dir);
-    let spot = null;
-    for (let t = 2; t < 30; t += .5) { const q = camera.position.clone().addScaledVector(dir, t); if (q.y <= WATER + .1) { if (world.groundY(q.x, q.z) < -.5) spot = q; break; } if (q.y < world.groundY(q.x, q.z)) break; }
+    const spot = castSpot();
     if (!spot || Math.hypot(spot.x - P.pos.x, spot.z - P.pos.z) > 18) return UI.toast('🎣 Наведи приціл на воду (до 18 м)');
     fishing = { x: spot.x, z: spot.z, t: rand(3, 8), bite: false, biteT: 0, ox: P.pos.x, oz: P.pos.z };
     bobber.position.set(spot.x, .05, spot.z); bobber.visible = true; AU.sfx('swing', { pitch: .7 }); P.swingT = .4; P.swingDur = .4;
@@ -3448,7 +3434,7 @@ export function createGame(ctx) {
     for (const q of all) q.label ||= `Портал ${all.indexOf(q) + 1}`;
     UI.portals({
       here: p, list: all.filter(q => q !== p).map(q => ({ q, name: q.label, open: reachable(p).has(q), half: !!(roads()[stoneKey(p) + '>' + stoneKey(q)] || roads()[stoneKey(q) + '>' + stoneKey(p)]), dist: Math.round(Math.hypot(q.x - p.x, q.z - p.z)) })).sort((a, b) => b.open - a.open || a.dist - b.dist),
-      go: q => { if (!reachable(p).has(q)) return; st.flags.trek = stoneKey(q); game.closePanels?.(); UI.fade(true); AU.sfx('power');
+      go: q => { if (!reachable(p).has(q)) return; st.flags.trek = stoneKey(q); roadT = 1.2; /* the jump is not a walk: nothing is counted until he stands there */ game.closePanels?.(); UI.fade(true); AU.sfx('power');
         setTimeout(() => { const fx = Math.sin(q.rot) * 2.4, fz = Math.cos(q.rot) * 2.4; P.pos.set(q.x + fx, Math.max(world.groundY(q.x + fx, q.z + fz), builder.supportY(q.x + fx, q.z + fz, q.y + 1, 1.5)) + .05, q.z + fz); P.vel.set(0, 0, 0); st.stats.portals++; world.updateChunks(P.pos.x, P.pos.z, settings.view); UI.fade(false); UI.toast(`🌀 ${q.label}`, 'gold'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0xb08aff, 30, 5, 1, true); }, 500); },
       rename: name => { p.label = (name || '').slice(0, 24) || p.label; },
     });
@@ -3634,6 +3620,9 @@ export function createGame(ctx) {
     if (weapon().ranged && !st.dead && !st.buildMode && has(arrowKind())) { if (P.swingT <= 0) P.draw = Math.min(DRAW, (P.draw || 0) + dt * (st.equip.back === st.equip.weapon ? 1.25 : 1)); } else P.draw = 0;
     // one click on a tree or a rock: the hero works on until it is done, he moves or a foe comes
     if (P.work) { if (moving || st.dead || st.buildMode || !P.work.alive || P.rollT > 0 || enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7)) P.work = null; else if (P.swingT <= 0 && P.st > 14) { if (aimResource() === P.work) swing(); else P.work = null; } }
+
+    // the tool goes back when the work is over, at once if a foe comes
+    if (P.tool && P.swingT <= 0 && !P.work && !fishing && (clock > (P.toolT || 0) || foeNear())) setTool(null);
 
     // ----- survival -----
     for (const fd of st.foods) fd.left -= dt;
@@ -3889,7 +3878,7 @@ export function createGame(ctx) {
       lamp.position.set(bad ? P.pos.x : lx, Math.min(P.pos.y + (bad ? 3.2 : 2.6), roomY - .4), bad ? P.pos.z : lz);
     }
     else if (st.buildMode && !D) lamp.position.set(P.pos.x, Math.min(P.pos.y + 5, roomY - .4), P.pos.z); // work light: high above, so the whole room is lit
-    else lamp.position.set(P.pos.x, Math.min(P.pos.y + 2.1, roomY - .4), P.pos.z);
+    else { camDir.copy(camera.position).sub(P.pos).setY(0); const far = camDir.length(); camDir.multiplyScalar(Math.min(1.3, far) / (far || 1)); lamp.position.set(P.pos.x + camDir.x, Math.min(P.pos.y + 2.3, roomY - .4), P.pos.z + camDir.z); } // not right over the helmet, which would burn out to white
     grassRef.mesh.userData.uniforms.uCenter.value.set(P.pos.x, P.pos.z);
     updateEnv(dt);
     // falling trees
@@ -3963,7 +3952,7 @@ export function createGame(ctx) {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, craftMax: id => craftMax(RECIPES.find(r => r.id === id)), equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     scenery, warmList: () => { const c = makeCampVisual(0, 0).g; scene.remove(c); c.position.set(0, 0, 0); return [c]; }, // things that turn up later in the game, for the warm-up behind the loading screen
-    knows, hiddenRecipes: () => hidden(5).length, learn, herd, sea, boats, nowGoal, nextGear, setOn, ways, homeSpot, toggleHome, readPlan, freshPlans, placeLoot, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    knows, hiddenRecipes: () => hidden(5).length, learn, herd, sea, boats, nowGoal, shownEquip, hotbar, setOn, ways, homeSpot, toggleHome, readPlan, freshPlans, placeLoot, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,

@@ -152,6 +152,7 @@ export function hud(d) {
   $('#hpf').style.width = hpw + '%'; $('#stf').style.width = stw + '%';
   $('#stf').classList.toggle('ex', d.exhausted); $('#life').classList.toggle('low', d.hp > 0 && hpw < 30);
   const hpt = `${Math.ceil(Math.max(0, d.hp))} / ${Math.round(d.mh)}`; if ($('#hpt')._t !== hpt) { $('#hpt')._t = hpt; $('#hpt').textContent = hpt; }
+  const stt = `${Math.ceil(Math.max(0, d.st))} / ${Math.round(d.ms)}`; if ($('#stt')._t !== stt) { $('#stt')._t = stt; $('#stt').textContent = stt; }
   // foods
   const fh = d.foods.map(f => { const k = f.left / FOODS[f.id].dur; return `<div class="food">${icon(f.id, 40)}<i style="height:${(100 - k * 100).toFixed(0)}%"></i></div>`; }).join('') + (d.foods.length < 3 ? '<div class="food empty" title="F — поїсти">F</div>' : '');
   const fb = $('#foods'); if (fb._h !== fh) { fb._h = fh; fb.innerHTML = fh; }
@@ -169,7 +170,7 @@ export function hud(d) {
   for (const k in d.bless || {}) if (BLESS[k]) sl.push([k, Math.ceil(d.bless[k] / 60) + 'х']);
   let sh = sl.map(([k, t]) => `<span class="st" title="${icons[k][1]}">${pretty(icons[k][0])}<em>${t}</em></span>`).join('');
   if (d.status.power) sh += `<span class="st pw">${icon('t' + d.status.power.id.slice(1), 28)}<em>${Math.ceil(d.status.power.left)}</em></span>`;
-  const sb = $('#status'); if (sb._h !== sh) { sb._h = sh; sb.innerHTML = sh; document.documentElement.style.setProperty('--life', $('#life').offsetHeight + 'px'); }
+  const sb = $('#status'); if (sb._h !== sh) { sb._h = sh; sb.innerHTML = sh; document.documentElement.style.setProperty('--life', $('#life').offsetHeight + sb.offsetHeight + 'px'); }
   // hotbar
   let hb = d.hotbar.map((w, i) => `<div class="slot${w === d.weapon ? ' sel' : ''}"><b>${i + 1}</b>${icon(w, 54)}${EQUIP[w].ranged ? `<em${d.arrowFx ? ` class="a-${d.arrowFx}"` : ''}>${d.arrows}</em>` : ''}</div>`).join('');
   if (d.potions || d.bombs || d.power || d.lamp || d.arrowK) hb += '<div class="gap"></div>';
@@ -178,7 +179,7 @@ export function hud(d) {
   if (d.bombs) hb += `<div class="slot"><b>X</b>${icon('bomb', 54)}<em>${d.bombs}</em></div>`;
   if (d.power) hb += `<div class="slot power${d.powerCd > 0 ? ' cd' : ''}"><b>G</b>${icon('t' + d.power.slice(1), 54)}${d.powerCd > 0 ? `<em>${Math.ceil(d.powerCd)}с</em>` : ''}</div>`;
   if (d.lamp) hb += `<div class="slot${d.lamp === 'on' ? ' sel' : ''}"><b>L</b>${icon('lamp', 54)}</div>`;
-  hb = `<p>${d.weapon && d.weapon !== 'fists' ? EQUIP[d.weapon].n + (d.arrowK ? ` · ${ITEMS[d.arrowK].n}${d.arrowsN > 1 ? ` (${bowKey} — змінити)` : ''}` : '') : ''}</p><div class="hrow">${hb}</div>`; const hbb = $('#hotbar'); if (hbb._h !== hb) { hbb._h = hb; hbb.innerHTML = hb; }
+  hb = `<p${d.arrowK ? '' : ' class="nm"'}>${d.weapon && d.weapon !== 'fists' ? EQUIP[d.weapon].n + (d.arrowK ? ` · ${ITEMS[d.arrowK].n}${d.arrowsN > 1 ? ` (${bowKey} — змінити)` : ''}` : '') : ''}</p><div class="hrow">${hb}</div>`; const hbb = $('#hotbar'); if (hbb._h !== hb) { hbb._h = hb; hbb.innerHTML = hb; }
   const cr = $('#cross'), dk = d.draw > 0 ? 6 + (1 - d.draw) * 26 : 0; if (cr._d !== dk) { cr._d = dk; cr.style.cssText = dk ? `width:${dk}px;height:${dk}px;margin:${-dk / 2}px;background:none;border:2px solid ${d.draw >= 1 ? '#ffd27a' : '#fff'}` : ''; } // the ring closes as the bow is drawn
   // clock
   const hrs = (d.t * 24 + 0) % 24, hh = Math.floor(hrs), mm = Math.floor((hrs - hh) * 60 / 10) * 10;
@@ -225,7 +226,7 @@ function biomeLabels() {
   return biomeLabelCache;
 }
 const nextBoss = d => BOSSES.find(b => !d.bosses.has(b.id))?.id;
-// fog of war: what has been seen is a soft-edged stencil for the inked map
+// fog of war: what has been seen is a soft-edged stencil for the painted map
 function fogImage() {
   const N = 128;
   if (!fogCanvas) { fogCanvas = document.createElement('canvas'); fogCanvas.width = fogCanvas.height = N; }
@@ -278,7 +279,7 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
   L.globalCompositeOperation = 'destination-in'; L.filter = `blur(${Math.max(1.5, Math.min(14, mw / 128 * .7)).toFixed(1)}px)`; L.drawImage(fogCanvas, mx0, my0, mw, mw); L.filter = 'none'; L.globalCompositeOperation = 'source-over';
   const isles = (G.islands || []).map(isl => ({ isl, x: P(isl.x0, isl.z0)[0], y: P(isl.x0, isl.z0)[1], w: isl.size / span * size, seen: G.islSeen().has(isl.k) })).filter(q => q.x < size && q.y < size && q.x + q.w > 0 && q.y + q.w > 0);
   for (const q of isles) { L.globalAlpha = q.seen ? 1 : .28; L.drawImage(inked(q.isl.canvas), q.x, q.y, q.w, q.w); } L.globalAlpha = 1;
-  ctx.save(); sheetOn(ctx, size); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(mapLayer, 0, 0); ctx.globalCompositeOperation = 'source-over';
+  ctx.save(); sheetOn(ctx, size); ctx.globalAlpha = .93; ctx.drawImage(mapLayer, 0, 0); ctx.globalAlpha = 1;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (big) for (const q of isles) { font(18); inkText(ctx, q.seen ? `${G.islVisited().has(q.isl.k) ? '✓ ' : ''}${q.isl.name}, рівень ${q.isl.tier}` : 'Невідомий острів', q.x + q.w / 2, q.y + q.w + 14 * z, q.seen ? INK : '#7c6446'); }
   const ex = G.explored(), known = (x, z) => ex[Math.floor((z + HALF) / SIZE * 128) * 128 + Math.floor((x + HALF) / SIZE * 128)];
@@ -319,7 +320,7 @@ function drawBig() { const c = $('#bigmap canvas'); if (!lastHud) return; drawMa
 function mapSides() { // what is written around the sheet
   const st = G.st, nb = BOSSES.find(b => !st.bosses.has(b.id)), ore = [['#e8935a', 'мідь'], ['#9a6a4a', 'залізо'], ['#eef2f7', 'срібло'], ['#b07ae0', 'обсидіан'], ['#ffcf4a', 'золото'], ['#9fe8ff', 'кристали']], sg = [['home', 'дім'], ['bed', 'ліжко'], ['chest', 'скриня'], ['flame', 'вогнище'], ['altar', 'переможений бос'], ['ruin', 'руїни, курган'], ['check', 'зачищено'], ['tomb', 'твої речі']];
   $('#bigmap .navAt').innerHTML = headH('map');
-  $('#bigmap .mleg').innerHTML = `<h3>Розвідано</h3><div class="pct">${Math.round(seenShare(W.mapCanvas, G.explored()) * 100)}%</div><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}</p><div class="cutl"></div>${(() => { const [t, h] = G.nowGoal(); const a = G.nextGear(true); return `<h3>${t}</h3><p>${h}</p><div class="cutl"></div>${a ? `<h3>Наступна зброя</h3><p><b>${a.t}</b><br>${a.how}</p><div class="cutl"></div>` : ''}`; })()}<h3>Позначки</h3><div class="legl">${sg.map(([k, n]) => `<div>${glyph(k)}${n}</div>`).join('')}${ore.map(([c, n]) => `<div><i style="background:${c}"></i>${n}</div>`).join('')}</div>`;
+  $('#bigmap .mleg').innerHTML = `<h3>Розвідано</h3><div class="pct">${Math.round(seenShare(W.mapCanvas, G.explored()) * 100)}%</div><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}</p><div class="cutl"></div>${(() => { const [t, h] = G.nowGoal(); return `<h3>${t}</h3><p>${h}</p><div class="cutl"></div>`; })()}<h3>Позначки</h3><div class="legl">${sg.map(([k, n]) => `<div>${glyph(k)}${n}</div>`).join('')}${ore.map(([c, n]) => `<div><i style="background:${c}"></i>${n}</div>`).join('')}</div>`;
 }
 export function toggleMap(on) {
   const m = $('#bigmap'); m.style.display = on ? 'flex' : 'none'; if (on) mapSides();
@@ -376,7 +377,7 @@ export function bindTips() {
 export function renderInv(force) {
   if (!force && $('#inv').style.display === 'flex') tickInv();
   if (!dirty && !force) return; dirty = false; hideTip();
-  const st = G.st, p = $('#inv'), lv = id => st.upg[id] || 0, stage = p.querySelector('.stage');
+  const st = G.st, p = $('#inv'), lv = id => st.upg[id] || 0, stage = p.querySelector('.stage'); p.dataset.tab = invTab;
   // the one number that matters for a piece of gear
   const main = (id, L = lv(id)) => { const e = EQUIP[id]; return e.light || e.fishing ? null : e.dmg != null ? { v: G.strike(id, L).hit, p: '', u: 'Шкода' } : gearStat(e, L); };
   const extra = id => { const e = EQUIP[id], li = G.lineInfo(id); return e.light ? 'Світло в руці (L)' : e.fishing ? 'Риболовля' : e.mine ? `Добуває: ${li?.what || 'камінь'}` : e.chop > 1 ? `Рубка ${e.chop}` : e.slot === 'boots' ? `Взуття${e.warm ? `, холод шкодить на ${e.warm * 100}% менше` : ''}${e.firm ? ', ніщо не сповільнює' : ''}` : e.slot === 'amulet' ? 'Амулет, можна носити два' : e.slot === 'cloak' && e.speed ? `Захищає від холоду, швидкість +${e.speed * 100}%` : e.cold ? 'Захищає від холоду' : e.dmg != null ? (e.ranged ? 'Здалеку' : wtype(e).s) : e.block ? 'Щит' : 'Броня'; };
@@ -415,9 +416,9 @@ export function renderInv(force) {
       const use = FOODS[id] || ITEMS[id].use, shot = /^arrow/.test(id), bowOn = shot && EQUIP[st.equip.weapon]?.ranged && G.arrowKind() === id; act = () => { if (shot) return G.pickArrow(id); if (use || ['meat', 'fish'].includes(id)) G.eatItem(id); };
       det = `<div class="pic">${icon(id, 236)}</div><h2>${ITEMS[id].n}</h2><div class="sub">У сумці: ${st.inv[id]}${bowOn ? ', на тятиві' : ''}</div>${itemRows(id)}<div class="acts">${shot && !bowOn ? '<button class="ibtn warm" data-act>Стріляти цими</button>' : ''}${use ? `<button class="ibtn warm" data-act>${FOODS[id] ? 'З’їсти' : /^potion/.test(id) ? 'Випити' : /^rune_/.test(id) ? 'На зброю в руках' : /^plan/.test(id) ? 'Прочитати' : 'Використати'}</button>` : ''}${/^rune_/.test(id) ? `<button class="ibtn${armed?.key === id ? ' warm' : ''}" data-brk="${id}">${armed?.key === id ? 'Точно розбити?' : 'Розбити'}</button><div class="got2">Дасть: ${icon('dust', 26)}${RUNE_DUST}</div>` : ''}</div>`;
     }
-    html += `<div class="halo"></div><div class="heroAt"></div><div class="eqs">${eq('weapon', 'sword')}${eq(st.equip.back ? 'back' : 'shield', 'shield')}${eq('light', 'lamp')}</div><div class="eqs rr">${eq('armor', 'torso')}${eq('cloak', 'cape')}${eq('boots', 'boot')}${eq('amulet', 'drop')}${eq('amulet2', 'drop')}</div>
+    html += `<div class="heroAt"></div><div class="eqs">${eq('weapon', 'sword')}${eq(st.equip.back ? 'back' : 'shield', 'shield')}${eq('light', 'lamp')}</div><div class="eqs rr">${eq('armor', 'torso')}${eq('cloak', 'cape')}${eq('boots', 'boot')}${eq('amulet', 'drop')}${eq('amulet2', 'drop')}</div>
       <div class="sums"><div data-tt="Здоров’я">${glyph('heart')}<b>${Math.round(G.maxHp())}</b></div><div data-tt="Шкода">${glyph('sword')}<b>${w ? w.v : 0}</b></div><div data-tt="Захист">${glyph('shield')}<b>${Math.round(G.armor() * 100)}%</b></div><div data-tt="Витривалість">${glyph('bolt')}<b>${Math.round(G.maxSt())}</b></div></div>
-      <div class="brd bagb"><div class="scr fitb" data-k="bag">${bag || '<p>Сумка порожня.</p>'}</div></div><div class="detb scr" data-k="det">${det}</div>`;
+      <div class="brd bagb"><h3>Сумка</h3><div class="scr fitb" data-k="bag">${bag || '<p>Сумка порожня.</p>'}</div></div><div class="brd detp"><div class="detb scr" data-k="det">${det}</div></div>`;
     mount = root => { mountHero(root.querySelector('.heroAt')); fitCells(root.querySelector('.fitb')); };
   } else {
     const near = { null: true, bench: G.hasStation('bench'), forge: G.hasStation('forge'), fire: G.hasStation('fire') };
@@ -437,8 +438,7 @@ export function renderInv(force) {
     const all = [...open, ...shut], x = all.find(q => key(q) === M.pick[at]) || open.find(can) || all[0]; recFlat = all.map(key); recCur = x ? key(x) : ''; recOpen = open.length; recPages = Math.max(1, Math.ceil(open.length / PER)); recCols = open.length > 12 ? 6 : 4; // few things are shown larger
     if (recPage < 0) recPage = Math.max(0, Math.floor(open.indexOf(x) / PER)); recPage = Math.min(recPage, recPages - 1);
     const why = q => q.lock ? st.inv['plan' + planTier(q.r.id)] > 0 ? 'Сувій є в сумці' : ITEMS['plan' + planTier(q.r.id)].n : !q.reqOk ? 'Потрібно: ' + STATION_NAMES[q.r.station] : q.payOk ? 'Можна зробити' : 'Бракує матеріалів';
-    const arm = G.nextGear(true), isNext = q => !q.r.item && arm?.id === q.r.id && arm.up === better(q);
-    const cell = q => { const k = key(q), ok = can(q); return `<button class="rc${worn(q) ? ' worn' : ''}${k === recCur ? ' on' : ''}${ok ? ' can' : q.payOk && !q.reqOk ? ' far' : ' no'}" data-rec="${k}" data-tt="${esc(title(q))}. ${why(q)}"><span class="sl${k === recCur ? ' on' : ''}">${icon(q.r.id, 68)}${better(q) ? `<span class="q">+${q.L}</span>` : from(q) ? `<span class="q">${glyph('up')}</span>` : ''}${worn(q) ? '<span class="wn">На тобі</span>' : ''}${isNext(q) ? '<span class="wn nx">Далі</span>' : ''}${q.r.qty ? `<b>×${q.r.qty}</b>` : ''}${ok ? `<span class="ok">${glyph('check')}</span>` : q.payOk && !q.reqOk ? `<span class="ok st">${glyph(q.r.station === 'fire' ? 'flame' : 'hammer')}</span>` : ''}${M.fav[q.r.id] || G.tracked(q.r.id, better(q)) ? `<span class="fv">${M.fav[q.r.id] ? glyph('star') : ''}${G.tracked(q.r.id, better(q)) ? glyph('pin') : ''}</span>` : ''}</span><span class="nm">${title(q)}</span></button>`; };
+    const cell = q => { const k = key(q), ok = can(q); return `<button class="rc${worn(q) ? ' worn' : ''}${k === recCur ? ' on' : ''}${ok ? ' can' : q.payOk && !q.reqOk ? ' far' : ' no'}" data-rec="${k}" data-tt="${esc(title(q))}. ${why(q)}"><span class="sl${k === recCur ? ' on' : ''}">${icon(q.r.id, 68)}${better(q) ? `<span class="q">+${q.L}</span>` : from(q) ? `<span class="q">${glyph('up')}</span>` : ''}${worn(q) ? '<span class="wn">На тобі</span>' : ''}${q.r.qty ? `<b>×${q.r.qty}</b>` : ''}${ok ? `<span class="ok">${glyph('check')}</span>` : q.payOk && !q.reqOk ? `<span class="ok st">${glyph(q.r.station === 'fire' ? 'flame' : 'hammer')}</span>` : ''}${M.fav[q.r.id] || G.tracked(q.r.id, better(q)) ? `<span class="fv">${M.fav[q.r.id] ? glyph('star') : ''}${G.tracked(q.r.id, better(q)) ? glyph('pin') : ''}</span>` : ''}</span><span class="nm">${title(q)}</span></button>`; };
     const unk = G.hiddenRecipes(), CH_N = recPages > 1 ? 7 : 9, chips = shut.slice(0, CH_N); if (x?.lock && !chips.includes(x)) chips[CH_N - 1] = x;
     html += `<div class="brd recb"><div class="rcat2">${cats.map(([k, n, g]) => { const c = list.filter(q => can(q) && (k === 'all' || cat(q) === k)).length; return `<button class="${k === tab && !find ? 'on' : ''}" data-rcat="${k}">${glyph(g)}<span>${n}</span>${c ? `<i>${c}</i>` : ''}</button>`; }).join('')}</div>
       <div class="recs"><h3>${at === 'any' ? 'Ремесло' : STATION_NAMES[at]}</h3>${atSt ? '<button class="allr" data-allr>усі рецепти</button>' : ''}<label class="recq">${glyph('find')}<input type="text" id="recQ" maxlength="24" autocomplete="off" spellcheck="false" value="${esc(recQ)}" placeholder="Пошук (F)"></label><button class="recfilter${readyOnly ? ' on' : ''}" data-ready aria-pressed="${readyOnly}">Можна зробити зараз</button></div>

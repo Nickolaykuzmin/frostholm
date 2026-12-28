@@ -4,7 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cutRock, hewn, weather, place } from './stone.js';
 import { makeNoise, mulberry, S } from './noise.js';
 import { BIOMES, RES, BIOME_RES, BOSSES, LORDS } from './config.js';
-import { terrainMaterial, treeMaterial, propMaterial } from './gfx.js';
+import { terrainMaterial, treeMaterial, propMaterial, notWhereCut } from './gfx.js';
+import { heatherCards } from './painted.js';
 import { farTree, limb, joinLeafy, leafCrown, leafDepth, firBranch, firCards } from './foliage.js';
 
 export const SIZE = 1400, HALF = SIZE / 2, SEG = 400, STEP = SIZE / SEG, W = SEG + 1, WATER = 0;
@@ -23,7 +24,7 @@ const tr = (g, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
   g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
   return g;
 };
-function buildKindGeometries() {
+export function buildKindGeometries() { // also for preview/all-models.html
   const G = {};
   const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
   const cone = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
@@ -67,7 +68,7 @@ function buildKindGeometries() {
     for (let i = 0; i < 5; i++) { const a = q() * 6.28, L = .5 + q() * .6, y = (1.6 + i * .3) * tall; parts.push(limb([[0, y, 0, .045], [Math.cos(a) * L, y - .12, Math.sin(a) * L, .012]], 0x4a3a2e, 3)); } // dead twigs under the crown
     for (let i = 0; i < rows; i++) {
       const k = i / (rows - 1), y = (3.35 + k ** .92 * 5.4) * tall, n = Math.round(7 - 3.4 * k), a0 = i * 2.4 + q();
-      for (let j = 0; j < n; j++) firBranch(quads, y + (q() - .5) * .3, a0 + (j + q() * .4) / n * 6.283, (2.2 * (1 - k) ** .85 + .38) * wide * (.8 + q() * .32), .34 + .1 * k, .28 - k * .16 + q() * .1, j % 2 ? c2 : c1, .82 + q() * .4, sd * 991 + i * 31 + j, cap);
+      for (let j = 0; j < n; j++) firBranch(quads, y + (q() - .5) * .3, a0 + (j + q() * .4) / n * 6.283, (2.2 * (1 - k) ** .85 + .38) * wide * (.8 + q() * .32), .39 + .1 * k, .28 - k * .16 + q() * .1, j % 2 ? c2 : c1, .82 + q() * .4, sd * 991 + i * 31 + j, cap);
     }
     return joinLeafy([...parts, firCards(quads)]);
   };
@@ -110,9 +111,9 @@ function buildKindGeometries() {
   { const p = [], r = mulberry(21); for (let i = 0; i < 7; i++) { const a = r() * 6.28, d = r() * .15; p.push(col(tr(new THREE.ConeGeometry(.05, .45 + r() * .2, 4), Math.cos(a) * d, .25, Math.sin(a) * d, (r() - .5) * .5, 0, (r() - .5) * .5), 0x4f8a2c)); } p.push(col(tr(new THREE.ConeGeometry(.05, .16, 6), 0, .05, 0, Math.PI), 0xe8812a)); G.wild_carrot = mergeGeometries(p); }
   { const p = [], r = mulberry(23); for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = r() * .2, h = .6 + r() * .25, x = Math.cos(a) * d, z = Math.sin(a) * d; p.push(col(tr(cyl(.01, .014, h, 3), x, h / 2, z), 0xc8a85a), col(tr(new THREE.SphereGeometry(.035, 5, 4), x, h + .05, z, 0, 0, 0, 1, 2.4, 1), 0xe0c070)); } G.wild_barley = mergeGeometries(p); }
   // greenery and stones that only make the land look alive
-  { const q = mulberry(41), p = []; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28 + q() * .4, L = .55 + q() * .3; for (let k = 0; k < 3; k++) p.push(col(tr(new THREE.ConeGeometry(.13 - k * .03, L * .5, 4), Math.cos(a) * L * (.25 + k * .32), .16 + Math.sin((k + .6) * 1.05) * .26, Math.sin(a) * L * (.25 + k * .32), Math.sin(a) * (.8 + k * .45), 0, -Math.cos(a) * (.8 + k * .45), 1, 1, .35), k ? 0x4c8a34 : 0x3d7029)); } G.fern = mergeGeometries(p); }
+  { const q = mulberry(41), Q = []; for (let i = 0; i < 11; i++) firBranch(Q, .06, i / 11 * 6.28 + q() * .4, .6 + q() * .34, .26, -.5 + q() * .95, i % 2 ? 0x4c6e30 : 0x5f7a38, .8 + q() * .4, 300 + i, false); G.fern = firCards(Q); }
   { const q = mulberry(43), p = []; for (let i = 0; i < 10; i++) { const a = q() * 6.28, d = q() * .45, h = 1 + q() * .7, x = Math.cos(a) * d, z = Math.sin(a) * d; p.push(col(tr(cyl(.012, .022, h, 3), x, h / 2, z, (q() - .5) * .2, 0, (q() - .5) * .2), 0x7a9a3c)); if (i % 2) p.push(col(tr(cyl(.045, .045, .24, 5), x, h * .95, z), 0x5a3420)); } G.reed = mergeGeometries(p); }
-  { const q = mulberry(47), p = []; for (let i = 0; i < 16; i++) { const a = q() * 6.28, d = q() * .6, x = Math.cos(a) * d, z = Math.sin(a) * d, h = .25 + q() * .3; p.push(col(tr(cyl(.012, .016, h, 3), x, h / 2, z), 0x4f7a34), col(tr(new THREE.ConeGeometry(.05, .2, 4), x, h + .06, z), i % 3 ? 0xa86ac0 : 0xc88ad8)); } G.heather = mergeGeometries(p); }
+  G.heather = heatherCards(47, 30);
   G.log = mergeGeometries([col(tr(cyl(.36, .42, 3.4, 9), 0, .32, 0, 0, 0, Math.PI / 2), 0x5a4230), col(tr(cyl(.3, .3, .04, 9), 1.72, .32, 0, 0, 0, Math.PI / 2), 0xb08a5a), col(tr(cyl(.1, .14, .9, 5), -.5, .75, .15, .3, 0, .4), 0x5a4230), ...[-1.1, -.3, .6, 1.2].map((x, i) => clump(.36, x, .6, (i % 2 - .5) * .2, 0x5f8a3a, 60 + i, .35))]);
   G.stump = mergeGeometries([col(tr(cyl(.38, .55, .6, 9), 0, .28, 0), 0x5a4230), col(tr(cyl(.35, .35, .03, 9), 0, .6, 0), 0xb89060), ...[.4, 2.4, 4.5].map(a => col(tr(cyl(.06, .16, .7, 5), Math.cos(a) * .5, .1, Math.sin(a) * .5, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1), 0x503a2a)), clump(.2, .3, .6, .1, 0x5f8a3a, 71, .5)]);
   G.boulder = mergeGeometries([[0, .55, 0, 1.25], [1, .3, .5, .75], [-.85, .25, -.6, .66]].map(([x, y, z, r], i) => weather(place(cutRock(r, 40 + i), x, y, z), i ? 0x7c7a73 : 0x88857d, { moss: .8, seed: 50 + i })));
@@ -423,8 +424,8 @@ export function createWorld(seed) {
 
   // instanced meshes per chunk (every list of things has to be complete by now)
   const group = new THREE.Group();
-  const chunks = [], FAR = {};
-  const tmat = treeMaterial(), pmat = propMaterial();
+  const chunks = [], FAR = {}, drifts = new THREE.Group(); group.add(drifts);
+  const tmat = treeMaterial(), pmat = propMaterial(), tCut = notWhereCut(treeMaterial(), cutU, SIZE), pCut = notWhereCut(propMaterial(), cutU, SIZE), DECO = new Set(['flower', 'fern', 'heather']); // these do not grow through floors and paths
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const [ci, kinds] of chunkLists) {
@@ -433,7 +434,7 @@ export function createWorld(seed) {
     for (const kind in kinds) for (let vr = 0, nv = KG[kind + '#2'] ? 3 : KG[kind + '#1'] ? 2 : 1; vr < nv; vr++) {
       const list = nv > 1 ? kinds[kind].filter(r => Math.floor(Math.abs(r.x * 7 + r.z * 13)) % nv === vr) : kinds[kind]; if (!list.length) continue;
       const isTree = RES[kind]?.tree, soft = isTree || ['bush', 'bush_empty', 'fern', 'reed', 'heather'].includes(kind), geoKey = vr ? kind + '#' + vr : kind;
-      const im = new THREE.InstancedMesh(KG[geoKey], soft ? tmat : pmat, list.length); if (soft) im.customDepthMaterial = leafDepth();
+      const im = new THREE.InstancedMesh(KG[geoKey], DECO.has(kind) ? soft ? tCut : pCut : soft ? tmat : pmat, list.length); if (soft) im.customDepthMaterial = leafDepth();
       im.userData.noShadow = kind === 'mushroom' || kind === 'fern' || kind === 'reed' || kind === 'heather' || kind === 'branch' || kind === 'pebble' || kind === 'flower' || kind === 'wild_carrot' || kind === 'wild_barley'; im.castShadow = !im.userData.noShadow; im.receiveShadow = true;
       list.forEach((r, idx) => {
         e.set(0, r.rot, 0); q.setFromEuler(e);
@@ -451,6 +452,18 @@ export function createWorld(seed) {
       group.add(im); ch.meshes.push(im);
     }
     chunks.push(ch);
+  }
+  // Heather in drifts among the grass of the first two lands. Not things of the world, only a picture: no ids, its own dice; it vanishes where the grass is cut (houses, paths, barrows).
+  {
+    const hr = mulberry(seed ^ 0x4EA7), by = new Map(), geos = [KG.heather, heatherCards(53, 30, [0x7a4468, 0xb58a9e])], mat = notWhereCut(treeMaterial(), cutU, SIZE);
+    for (let t = 0, n = 0; t < 16000 && n < 3600; t++) {
+      const x = (hr() - .5) * SIZE * .9, z = (hr() - .5) * SIZE * .9, b = biomeAt(x, z), k = N.fbm(x * .018 + 9, z * .018 - 4, 3); if (b > 1 || k < (b ? .55 : .5) || groundY(x, z) < 1.7) continue;
+      const m = 3 + Math.floor(hr() * 5), r = 1.2 + hr() * 1.6; for (let i = 0; i < m; i++) { const a = hr() * 6.28, d = Math.sqrt(hr()) * r, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, s = .8 + hr() * .7, rot = hr() * 6.28, tone = .7 + hr() * .28, ci = Math.min(NC - 1, Math.max(0, Math.floor((Z + HALF) / CH))) * NC + Math.min(NC - 1, Math.max(0, Math.floor((X + HALF) / CH))), key = ci * 2 + (n & 1); if (slopeAt(X, Z) > .7 || Math.hypot(X, Z) < 7) continue; n++; if (!by.has(key)) by.set(key, []); by.get(key).push([X, groundY(X, Z) - .04, Z, s, rot, tone]); }
+    }
+    for (const [key, list] of by) {
+      const ch = chunks.find(c => c.i === key >> 1); if (!ch) continue; const im = new THREE.InstancedMesh(geos[key & 1], mat, list.length); list.forEach(([x, y, z, s, rot, tone], i) => { im.setMatrixAt(i, m4.compose(v3.set(x, y, z), q.setFromEuler(e.set(0, rot, 0)), sc.set(s, s, s))); im.setColorAt(i, cc.setScalar(tone)); });
+      im.userData.small = im.userData.noShadow = true; im.userData.reach = 58; im.receiveShadow = true; im.computeBoundingSphere(); drifts.add(im); ch.meshes.push(im);
+    }
   }
 
   // spatial hash for queries
@@ -481,7 +494,7 @@ export function createWorld(seed) {
       const ex = Math.max(Math.abs(c.x - px) - CH / 2, 0), ez = Math.max(Math.abs(c.z - pz) - CH / 2, 0);
       const vis = d < view + 120, sh = Math.hypot(ex, ez) < 70; // only chunks that touch the shadow area cast shadows
       const gap = Math.hypot(ex, ez), far = gap > 35;
-      for (const m of c.meshes) { m.visible = vis && (!m.userData.small || gap < 60); m.castShadow = sh && !m.userData.noShadow; if (m.userData.far) m.geometry = far ? m.userData.far : m.userData.near; }
+      for (const m of c.meshes) { m.visible = vis && (!m.userData.small || gap < (m.userData.reach || 60)); m.castShadow = sh && !m.userData.noShadow; if (m.userData.far) m.geometry = far ? m.userData.far : m.userData.near; }
     }
   }
 
@@ -593,5 +606,5 @@ export function createWorld(seed) {
     pool.list.forEach((t, i) => { t.mesh = pool.im; t.idx = i; pool.im.setColorAt(i, cc.setScalar(.88 + (i * 37 % 24) / 100)); if (t !== r) pool.im.setMatrixAt(i, t.matrix); }); pool.im.instanceColor.needsUpdate = true;
   }
   function addResources(list) { for (const r of list) { r.id = resources.length; resources.push(r); const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r); } }
-  return { addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addGold: () => { addResources(golds); return golds; }, addResources, trails, scorch, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
+  return { drifts, addPlanted, setPlanted, addFinds: () => { addResources(finds); return finds; }, addGold: () => { addResources(golds); return golds; }, addResources, trails, scorch, setGround, levelPlan, floorCuts, keepOff, zero, seed, H, B, groundY, biomeAt, slopeAt, terrain, group, resources, query, hideRes, setBush, updateChunks, heightTex, grassTex, cutTex, clearGrass, altars, mapCanvas, KG, tmat, pmat };
 }

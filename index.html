@@ -139,6 +139,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 .paneled #toasts { left: 50%; bottom: 8px; transform: translateX(-50%); } .paneled .toast:not(:first-child) { display: none; } .paneled #guide { opacity: 0; } /* one line under the window instead of a pile over it */
 </style>
 <link href="./src/skin.css" rel="stylesheet">
+<link href="./src/hud.css" rel="stylesheet">
 </head>
 <body>
 <div id="loading"><div class="logo carved">FROSTHOLM</div><div class="lt dim" style="max-width:min(560px,90vw);text-align:center">Завантаження…</div><div class="lbar"><i></i></div><div id="joinWait" style="display:none;gap:10px"><button id="joinSolo" class="ibtn">Грати поки самому</button><button id="joinMenu" class="ibtn">У меню</button></div></div>
@@ -170,7 +171,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
   <div id="life">
     <div id="status"></div>
     <div class="bar"><i id="hpf"></i><span id="hpt"></span></div>
-    <div class="bar"><i id="stf"></i></div>
+    <div class="bar"><i id="stf"></i><span id="stt"></span></div>
   </div>
   <div id="hotbar"></div>
 </div>
@@ -183,7 +184,7 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 <div id="radial"></div>
 <div id="trade" class="panel win"><div class="stage"></div></div>
 <div id="portals" class="panel win"><div class="stage"></div></div>
-<div id="bigmap" class="panel win"><div class="stage"><div class="navAt"></div><div class="mside"><h3>Мітки</h3><div id="pinbar"></div><p>Обери мітку й клацни по карті. Клац по своїй мітці відкриває її, правий клац прибирає. Мітки бачать і друзі.</p></div><div class="sheet"><canvas></canvas></div><div class="mzbar"><button data-mz="in" data-tt="Наблизити">+</button><span id="mzoom">1×</span><button data-mz="out" data-tt="Віддалити">−</button><button data-mz="me">До мене</button><button data-mz="all">Увесь світ</button></div><div class="mleg"></div></div><div id="pinedit"></div></div>
+<div id="bigmap" class="panel win"><div class="stage"><div class="navAt"></div><div class="mside brd"><h3>Мітки</h3><div id="pinbar"></div><p>Обери мітку й клацни по карті. Клац по своїй мітці відкриває її, правий клац прибирає. Мітки бачать і друзі.</p></div><div class="sheet"><canvas></canvas></div><div class="mzbar"><button data-mz="in" data-tt="Наблизити">+</button><span id="mzoom">1×</span><button data-mz="out" data-tt="Віддалити">−</button><button data-mz="me">До мене</button><button data-mz="all">Увесь світ</button></div><div class="mleg brd"></div></div><div id="pinedit"></div></div>
 <div id="pause" class="panel win"><div class="brd modal" style="width:500px"><h1>Пауза</h1><div class="plain">
   <button data-a="resume">Продовжити</button>
   <button data-a="save">Зберегти гру<kbd>F5</kbd></button>

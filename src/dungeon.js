@@ -6,8 +6,10 @@ import { mulberry } from './noise.js';
 import { detail } from './detail.js';
 import { RUNES } from './config.js';
 import { propMaterial, treeMaterial } from './gfx.js';
-import { limb, joinLeafy, leafCrown, leafDepth } from './foliage.js';
-import { hewn, cutRock, weather, place, dressStones, carving, STONE } from './stone.js';
+import { limb, joinLeafy, leafDepth, firBranch, firCards } from './foliage.js';
+import { hewn, cutRock, weather, place, dressStones, carving, STONE, n3 } from './stone.js';
+import { S, fbm, paintStone, snowCap, carve, swirl, paving, lantern, fireM, limbs, tuft, heatherCards } from './painted.js';
+import { chestMesh } from './village.js';
 import { lit, layStone, bakeGlow, cryptMat, shine, portal, make, mason, mesh, tint, flame } from './crypt.js';
 import { kindOf, PLANS, FURNISH, shieldGeo } from './barrows.js';
 
@@ -73,16 +75,7 @@ const SKIN = new Map([[MAT.stone, { c: STONE.grey, moss: .3 }], [MAT.stone2, { c
 const WAR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .65, metalness: .1, side: THREE.DoubleSide }); // shields, spear heads and pennants
 let rockM = null, plantM = null; // one material for all stones on the surface, one for trees and turf
 
-export function makeChest(fancy) {
-  const g = new THREE.Group();
-  bx(g, 1.1, .55, .7, MAT.wood, 0, .28, 0);
-  const lid = new THREE.Group(); lid.position.set(0, .56, -.35); g.add(lid);
-  bx(lid, 1.12, .22, .72, MAT.wood2, 0, .11, .35);
-  for (const x of [-.4, .4]) { bx(g, .08, .58, .74, fancy ? MAT.gold : MAT.iron, x, .29, 0); bx(lid, .08, .24, .74, fancy ? MAT.gold : MAT.iron, x, .12, .35); }
-  bx(g, .16, .18, .05, fancy ? MAT.gold : MAT.iron, 0, .45, .37);
-  g.userData.lid = lid; refine(g, new Map([[MAT.wood, 'wood'], [MAT.wood2, 'wood']]));
-  return g;
-}
+export const makeChest = fancy => chestMesh(fancy); // village.js
 export function openChestAnim(g) { if (g?.userData.lid) g.userData.lid.rotation.x = -1.1; }
 
 // The tall sign of a place, seen over the walls: a wrecked cart, a hunter's pole, a cold chimney, rune stones.
@@ -132,68 +125,120 @@ function makeRuin(rng, ground) {
   }
   return g;
 }
-function makeEntrance(tier, ground = () => 0, kind = null) {
-  const g = new THREE.Group(), q = mulberry(447 + tier * 31), at = (x, z) => ground(x, z) + .05, stones = [], plants = [], hot = tier >= 4, runeC = kind === 'oath' ? 0xff5a3a : kind === 'forge' ? 0xffb03a : hot ? 0xff7a3a : 0x7fd8ff, rune = glow(runeC, 2.2); rockM ||= propMaterial(); plantM ||= treeMaterial();
-  const base = hot ? STONE.ash : tier === 3 ? STONE.dark : STONE.grey, wet = hot ? .15 : tier === 3 ? .8 : .55; let n = tier * 100;
-  const put = (geo, x, y, z, rx = 0, ry = 0, rz = 0, moss = wet, c = base) => stones.push(weather(place(geo, x, y, z, rx, ry, rz), c, { moss, seed: ++n, y0: at(x, z) }));
-  // what stops the hero: plain unseen boxes, the same ones as always
-  const solid = (...a) => { const o = bx(g, ...a); o.visible = false; o.castShadow = false; }; for (const x of [-1.5, 1.5]) solid(.8, 3.4, .8, MAT.stone, x, 1.6, 2.2); solid(4, .8, 1, MAT.stone, 0, 3.5, 2.2); for (const x of [-3, 3]) solid(.7, 2.2, .5, MAT.stone2, x, 1.1, 3.5, x * .1);
-  // the mound: turf over earth, a little uneven
-  { const m = new THREE.SphereGeometry(6, 44, 20, 0, Math.PI * 2, 0, Math.PI / 2), p = m.attributes.position, c = new Float32Array(p.count * 3), A = new THREE.Color(hot ? 0x4a4440 : tier === 3 ? 0x4b4d2c : tier === 2 ? 0x445a34 : 0x55703a), B = new THREE.Color(hot ? 0x35302e : tier === 3 ? 0x3a3a26 : 0x7a8444), t = new THREE.Color();
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = Math.sin(x * 1.3 + tier) * Math.cos(z * 1.1) + Math.sin(x * 2.9 + z * 2.3) * .5; p.setXYZ(i, x * (1 + w * .012), y * .55 * (1 + w * .035) - .3 - (y < .1 ? 1.2 : 0), z * (1 + w * .012) - 3); t.copy(A).lerp(B, .5 + w * .33).multiplyScalar(.8 + .25 * y / 6); c.set([t.r, t.g, t.b], i * 3); if (Math.abs(x) < 2.1 && p.getZ(i) > 1.4) p.setZ(i, 1.4); }
-    m.setAttribute('color', new THREE.BufferAttribute(c, 3)); m.computeVertexNormals(); plants.push(m); }
-  const moundY = (x, z) => { const k = (x * x + (z + 3) ** 2) / 36; return k < 1 ? 3.3 * Math.sqrt(1 - k) - .3 : at(x, z); };
-  // the doorway: two leaning uprights, a lintel, a mossy capstone, a dark passage with a threshold
-  for (const s of [-1, 1]) { put(hewn(.98, 3.75, 1.02, n, { taper: .1 }), s * 1.56, 1.45, 2.2, 0, 0, s * .045, wet * .55); put(hewn(.7, 3.1, 1.5, n + 3), s * 1.32, 1.3, 1.35, 0, 0, 0, .2, STONE.dark); }
-  put(hewn(4.6, .86, 1.28, n, { rough: .9 }), 0, 3.62, 2.2, 0, 0, .012, wet * .8); put(hewn(3.7, .46, 1.6, n + 1), .15, 4.2, 1.95, .05, .03, -.02, 1); put(hewn(2.5, .3, .9, n + 2), 0, .02, 2.75, 0, 0, 0, .1, STONE.warm);
-  bx(g, 2.3, 3.3, .2, MAT.dark, 0, 1.6, 1.95).castShadow = false;
-  for (const s of [-1, 1]) { const c = carving('spiral', .64, 2.35, runeC); c.position.set(s * 1.54, 1.62, 2.775); c.rotation.set(-.02, 0, s * .045); g.add(c); }
-  { const c = carving('spiral', .62, 3.5, runeC); c.position.set(0, 3.62, 2.9); c.rotation.z = Math.PI / 2; g.add(c); const d = new THREE.Mesh(new THREE.OctahedronGeometry(.11), rune); d.position.set(0, 4.42, 2.72); d.scale.set(1, 1.5, .5); g.add(d); }
-  // the kerb: tall slabs beside the door, lower and lower around the mound
-  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const a = .44 + i * .275 + (q() - .5) * .05, h = Math.max(.75, 2.75 - i * .42) * (.9 + q() * .2), w = 1.15 + q() * .45, R = 5.95, x = s * Math.sin(a) * R, z = Math.cos(a) * R - 3; put(hewn(w, h + .9, .6 + q() * .3, n, { taper: .14, round: .25 }), x, at(x, z) + h / 2 - .45, z, -.09, s * a, (q() - .5) * .14); }
-  // standing stones on both sides of the path; the first pair glows
-  for (const [i, x, z, h] of [[0, -3, 3.5, 2.3], [0, 3, 3.5, 2.3], [1, 3.5, 7.3, 1.9], [1, 6.6, 1.6, 2.5], [1, -7, .6, 2.1], [1, -5.4, -7.2, 2.4], [1, 5.2, -7.6, 1.8]]) { const y = at(x, z), rz = (q() - .5) * .13, ry = i ? q() * 3 : x * -.06; put(hewn(.82, h + .8, .5, n, { taper: .2, round: .4 }), x, y + h / 2 - .4, z, 0, ry, rz, wet * .9); if (!i) { const c = carving('coil', .56, 1.35, runeC); c.position.set(x + Math.sin(ry) * .29, y + 1.12, z + Math.cos(ry) * .29); c.rotation.set(0, ry, rz); g.add(c); const d = new THREE.Mesh(new THREE.OctahedronGeometry(.075), rune); d.position.set(x + Math.sin(ry) * .28, y + 1.98, z + Math.cos(ry) * .28); g.add(d); } }
-  for (let i = 0; i < 15; i++) { const s = i % 2 ? 1 : -1, x = s * (2.5 + q() * 3.6), z = 3.3 + q() * 4.2, r = .22 + q() * q() * .75; if (Math.hypot(x + 4.3, z - 4.7) < 1.5 || Math.hypot(Math.abs(x) - 3, z - 3.5) < .7) continue; put(cutRock(r, n), x, at(x, z) + r * .22, z, 0, q() * 6, 0, .75); }
-  if (!kind) { const x = 2.55, z = 6.1, y = at(x, z); let h = y; for (const r of [.46, .36, .27, .18]) { put(cutRock(r, n + 2, { sq: .5 }), x + (q() - .5) * .08, h + r * .42, z + (q() - .5) * .08, 0, q() * 6, 0, r > .4 ? .7 : .15); h += r * .82; } } // a cairn
-  // flat stones sunk in the path, on whatever slope the land has
-  for (let z = 3.3; z < 11.5; z += .62) for (let k = 0; k < 2; k++) { if (q() < .13 + z * .02) continue; const x = Math.sin(z * .55) * .32 + (k - .5) * (.86 + q() * .3), zz = z + (q() - .5) * .3, e = .3, y = at(x, zz); put(cutRock(.34 + q() * .17, n, { sq: .22, detail: 1, cuts: 9 }), x, y + .005, zz, Math.atan2(at(x, zz + e) - at(x, zz - e), 2 * e) * -1, q() * 6, 0, -.6, STONE.warm); }
-  // The landmark: a pine that split in two, with a lantern on its branch and a carved stone at its foot
-  const T = new THREE.Vector3(-4.3, at(-4.3, 4.7), 4.7); g.userData.landmark = { position: T };
-  if (tier <= 3) {
-    const tr = p => p.map(([x, y, z, r]) => [x + T.x, y + T.y, z + T.z, r]), bark = tier === 3 ? 0x4e4538 : 0x5c4a3a, L = (p, s = 8) => plants.push(limb(tr(p), bark, s)), pads = [];
-    L([[0, -.6, 0, 1.05], [0, .1, 0, .8], [.04, .8, 0, .62], [0, 1.5, 0, .6], [0, 2.05, 0, .5]], 11);
-    L([[.05, 1.2, 0, .45], [-.42, 2.1, .03, .42], [-1.05, 3.1, .1, .34], [-1.35, 4.3, .06, .27], [-1.1, 5.5, 0, .18], [-1.3, 6.6, .1, .06]], 9); L([[-.05, 1.25, 0, .42], [.55, 2.2, -.04, .38], [1.25, 3.1, -.2, .3], [1.6, 4.2, -.38, .22], [1.35, 5.3, -.5, .13], [1.6, 6.1, -.5, .04]], 9);
-    for (let i = 0; i < 7; i++) { const a = i * .9 + .2, R = 1.5 + q() * .6; L([[Math.cos(a) * .35, .75, Math.sin(a) * .35, .34], [Math.cos(a) * R * .6, .16, Math.sin(a) * R * .6, .22], [Math.cos(a) * R, at(T.x + Math.cos(a) * R, T.z + Math.sin(a) * R) - T.y - .12, Math.sin(a) * R, .06]], 6); }
-    for (const [x, y, z, X, Y, Z] of [[-1.3, 4.1, .06, -3.1, 4.9, .7], [-1.2, 4.9, 0, -2.1, 5.7, -1.4], [-1.1, 5.4, 0, .2, 6.2, .8], [1.55, 4, -.35, 3.2, 4.6, .3], [1.5, 4.6, -.4, 2.2, 5.5, -1.7], [1.4, 5.1, -.5, .5, 5.9, -1], [-1.05, 3.2, .1, -2.4, 3.7, -.9]]) { L([[x, y, z, .15], [(x + X) / 2, (y + Y) / 2 - .12, (z + Z) / 2, .09], [X, Y, Z, .03]], 5); pads.push([X, Y + .15, Z, .95 + q() * .25], [(x + X) / 2, (y + Y) / 2 + .35, (z + Z) / 2, .7]); }
-    L([[.95, 2.75, -.15, .1], [1.35, 3.1, .02, .07], [1.62, 3.12, .06, .03]], 5); pads.push([-1.3, 6.7, .1, 1.05], [1.6, 6.2, -.5, .95]);
-    if (tier < 3) plants.push(leafCrown(pads.map(([x, y, z, r]) => [x + T.x, y + T.y, z + T.z, r]), tier === 2 ? [0x35553c, 0x2b4a36] : [0x4c6b3a, 0x3d5c36, 0x5d7a42], { per: 13, size: .85, seed: 77 + tier, flat: .45 }));
-    for (let i = 0; i < 8; i++) { const a = q() * 6.28, r = .5 + q() * .5, y = .3 + q() * 1; stones.push(weather(place(cutRock(.2 + q() * .16, n++, { detail: 1, sq: .5 }), T.x + Math.cos(a) * r * (1.05 - y * .4), T.y + y * .7, T.z + Math.sin(a) * r * (1.05 - y * .4)), 0x5f7434, { moss: 3, seed: n })); }
-  } else { put(hewn(1.1, 4.4, .8, n, { taper: .45 }), T.x, T.y + 1.8, T.z, 0, .3, -.12, .05); put(hewn(.7, 2.8, .6, n, { taper: .5 }), T.x + .8, T.y + 1.1, T.z - .3, 0, .9, .3, .05); }
-  { const x = T.x + 1.15, z = T.z + 1.05, y = at(x, z); put(hewn(1.15, 2.5, .42, n, { taper: .1, round: .55, rough: .8 }), x, y + .75, z, -.05, .22, .02, wet * .75); const c = carving('coil', .86, 1.62, runeC); c.position.set(x + Math.sin(.22) * .262, y + 1.0, z + Math.cos(.22) * .262); c.rotation.set(-.05, .22, .02, 'YXZ'); g.add(c); }
-  // the lantern
-  const lamp = glow(0xff922c, 3), lx = T.x + 1.62, ly = T.y + 2.59, lz = T.z + .06, iron = new THREE.Group(); g.add(iron); const b = (w, h, d, m, x, y, z) => bx(iron, w, h, d, m, lx + x, ly + y, lz + z);
-  b(.03, .5, .03, MAT.iron, 0, .47, 0); b(.23, .33, .23, lamp, 0, 0, 0); b(.36, .05, .36, MAT.iron, 0, -.19, 0); b(.36, .05, .36, MAT.iron, 0, .19, 0); b(.22, .08, .22, MAT.iron, 0, .25, 0); for (const x of [-.14, .14]) for (const z of [-.14, .14]) b(.03, .36, .03, MAT.iron, x, 0, z);
-  // What waits below shows from afar. A hall of the oath: shields along the kerb and over the door, spears on the mound, two war poles by the path. A cold forge: a broken chimney, slag, an anvil.
+// ---------- the way into a barrow, after the painted pictures ----------
+// A wide mound of turf, two leaning slabs with carved spirals, a lintel, steps, fire in the passage, standing stones, a paved way and an old pine with a lantern.
+const LAND = { // stone, slabs, passage, turf (two shades), bare rock of the mound; moss, thickness of the snow, where streaks of snow lie on the turf; the pine; heather, grass
+  1: { st: 0x78756f, sl: 0x8a857a, inn: 0x4d5468, turf: [0x4c5a26, 0x8b8a40], rk: [0x4d4c50, 0x7f7c80], moss: .6, snow: 0, drift: -1, tree: 'green', hb: 15, tufts: 90, blade: [0x414b22, 0x9a9a50] },
+  2: { st: 0x73746e, sl: 0x85827a, inn: 0x465064, turf: [0x3c4a26, 0x757a3c], rk: [0x44464a, 0x74757a], moss: .7, snow: .07, drift: -.02, tree: 'green', hb: 11, tufts: 80, blade: [0x36441f, 0x868c48] },
+  3: { st: 0x605f56, sl: 0x716c60, inn: 0x3c4448, turf: [0x363a1e, 0x62622e], rk: [0x3a3a34, 0x5c5a50], moss: .95, snow: 0, drift: -1, tree: 'bog', hb: 0, tufts: 90, blade: [0x33381a, 0x7d7a38] },
+  4: { st: 0x7a808c, sl: 0x878b94, inn: 0x4a5670, turf: [0x55583e, 0x7f7f5c], rk: [0x555c6a, 0x858d9c], moss: -9, snow: .15, drift: .13, tree: 'frost', hb: 0, tufts: 26, blade: [0x6a6a48, 0xa8a478] },
+  5: { st: 0x4c4643, sl: 0x5a504b, inn: 0x40302a, turf: [0x231f1d, 0x4a3d34], rk: [0x2a2524, 0x57483f], moss: -9, snow: 0, drift: -1, tree: 'burnt', hb: 0, tufts: 0, blade: [0, 0] },
+};
+const DY = .56, plans = new Map(), pines = {}; // DY: height of the threshold; barrows of one land share their stones, only the ground under them differs
+let snowM = null, heathG = null; const tuftG = {}, carveM = {};
+const snowMat = () => snowM ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 });
+function carved(kind, i) { // 0, 1: the slabs, 2: the lintel. Red-hot lines for an oath, amber for a forge
+  const key = kind + '|' + i, made = carveM[i] ||= i < 2 ? (s => carve(c => { c.lineWidth = 27; for (const [y, d, r] of [[275, 1, 138], [735, -1, 158]]) { c.beginPath(); swirl(c, 256, y, r, d * s, d > 0 ? Math.PI * .5 : -Math.PI * .5); c.stroke(); } c.beginPath(); c.moveTo(256, 413); c.bezierCurveTo(256 + 130 * s, 470, 256 - 130 * s, 540, 256, 577); c.stroke(); c.lineWidth = 13; c.strokeRect(34, 30, 444, 964); }, 1.42, 3.12))(i ? 1 : -1)
+    : carve(c => { c.lineWidth = 15; c.beginPath(); c.arc(512, 100, 62, 0, 7); c.stroke(); c.beginPath(); c.arc(512, 100, 26, 0, 7); c.stroke(); for (const s of [-1, 1]) { c.beginPath(); c.moveTo(512 + s * 76, 100); c.quadraticCurveTo(512 + s * 200, 40, 512 + s * 420, 100); c.quadraticCurveTo(512 + s * 200, 160, 512 + s * 76, 100); c.stroke(); } }, 4.1, .8, 1024, 200);
+  if (!carveM[key]) { const m = made[1].clone(); if (kind) { m.emissiveMap = m.map; m.emissive = new THREE.Color(kind === 'oath' ? 0xff5a3a : 0xffb03a); m.emissiveIntensity = 1.4; } carveM[key] = m; }
+  return new THREE.Mesh(made[0], carveM[key]);
+}
+const lean = (g, s) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - .1 * y) - s * y * .27); } return g; }; // a slab that leans towards the door and narrows
+// the old pine: one shape for every barrow of a land, its roots go deep enough for any slope
+function oldPine(look) {
+  if (pines[look]) return pines[look]; const q = mulberry(2027), parts = [], burnt = look === 'burnt', snow = look === 'frost' ? 1 : 0, hex = burnt ? [0x0c0a0a, 0x40332d] : look === 'bog' ? [0x17150f, 0x62573f] : [0x1d1613, 0x8a6a50], wood = (p, o) => parts.push(limbs(p, { ...o, hex, snow: snow * (o.snow || 0) }).toNonIndexed()); let sd = 1;
+  wood([[.35, -.8, 0, 1.6], [.3, .15, 0, 1.2], [.1, 1.05, 0, .9], [-.35, 2.05, .02, .82], [-.55, 3.1, .05, .78], [-.2, 4, .1, .64], [.35, 4.7, .1, .48]], { n: 34, seg: 30, ridge: .26 });
+  wood([[-.3, 3.3, .1, .62], [.55, 3.95, .15, .55], [1.45, 4.15, .3, .46], [2.35, 4.2, .35, .38], [3.2, 4.65, .2, .3], [4.2, 4.85, .1, .2], [5.6, 4.95, .1, .08]], { n: 34, seg: 20, snow: 1 });
+  wood([[-.35, 3.5, 0, .6], [-1.1, 4.5, -.1, .46], [-1.55, 5.6, 0, .36], [-1.3, 6.8, .1, .24], [-1.7, 7.8, .1, .1]], { n: 26, seg: 16, snow: .8 }); wood([[.2, 4.4, .1, .48], [.7, 5.5, 0, .34], [.5, 6.6, -.2, .24], [1.1, 7.6, -.3, .1]], { n: 22, seg: 16, snow: .6 });
+  wood([[-.5, 3, .1, .4], [-1.6, 3.5, .5, .28], [-2.7, 3.7, .8, .18], [-3.6, 4.2, .9, .06]], { n: 18, seg: 10, snow: 1 }); wood([[2.4, 4.2, .35, .22], [3.1, 4.05, .9, .15], [3.8, 4.35, 1.4, .06]], { n: 14, seg: 8, snow: 1 });
+  for (let i = 0; i < 9; i++) { const a = i * .698 + .25, R = 2 + q() * 1, X = Math.cos(a), Z = Math.sin(a); wood([[X * .55, .95, Z * .55, .5], [X * 1.05, .4, Z * 1.05, .38], [X * R * .75, .02, Z * R * .75, .25], [X * R * 1.1, -.75, Z * R * 1.1, .1]], { n: 14, seg: 10, tw: .8, snow: i % 3 ? 0 : .9 }); }
+  if (!burnt) for (const [x, y, z, r] of [[3.4, 4.85, .1, 1.35], [4.5, 5.05, 0, 1.5], [5.7, 4.95, 0, 1.3], [6.6, 4.75, .3, 1], [4, 4.5, 1.5, 1], [2.6, 5.1, -.7, 1.15], [1.7, 5.2, .7, 1.05], [-1.7, 7.7, .1, 1.7], [-2.4, 6.6, .6, 1.4], [-.9, 6.6, -.9, 1.3], [1.1, 7.6, -.3, 1.7], [1.6, 6.6, .5, 1.4], [-3.5, 4.3, .9, 1.4], [-2.6, 4.2, 1.2, 1.1], [-3, 5.6, -.4, 1.4], [0, 8.6, 0, 1.6], [2.6, 6.7, -.6, 1.3]].filter((_, i) => look !== 'bog' || i % 3)) for (let e = 0; e < 3; e++) { // cushions of needles
+    const Q = [], R = r * (look === 'bog' ? .56 : .72), a0 = e * 2.1 + r * 7, d = e ? r * .5 : .1, n = 8 + (R * 3 | 0), cs = look === 'bog' ? [0x4a4c2a, 0x5c5a30] : [0x35553a, 0x456b41]; for (let l = 0; l < 2; l++) for (let i = 0; i < n; i++) firBranch(Q, l * .22 * R, i / n * 6.283 + l * .4 + q() * .3, R * (1 - l * .32) * (.8 + q() * .4), .38, .16 + q() * .12, cs[i % 2], .85 + q() * .45, sd * 13 + i + l * 50, snow && q() < .6); sd++;
+    parts.push(firCards(Q).translate(x + Math.cos(a0) * d, y + (q() - .3) * .35 * r, z + Math.sin(a0) * d));
+  }
+  return pines[look] = joinLeafy(parts);
+}
+// Everything about a barrow that does not depend on its place. Pieces: [painted stone, its snow, x, z, how it meets the ground: 0 with the doorway, 1 stands on the ground, 2 lies on it like cloth]
+function planOf(tier, kind, snug) {
+  const key = tier + '|' + kind + '|' + snug; if (plans.has(key)) return plans.get(key);
+  const L = LAND[tier], q = mulberry(447 + tier * 31 + (snug ? 7 : 0)), R = snug ? 6.2 : 7.6, H = snug ? 4.6 : 5.2, MZ = 2.7 - R, pieces = [], solids = [], steps = []; let sd = tier * 100;
+  const path = z => Math.sin(z * .55) * .32, wide = () => 1.45, dome = (x, z) => { const k = (x * x + (z - MZ) ** 2) / (R * R); return k < 1 ? H * Math.sqrt(1 - k) ** 1.15 : -1; };
+  const put = (on, geo, x, y, z, { rx = 0, ry = 0, rz = 0, hex = L.st, moss = L.moss, snow = L.snow, lo = .6 } = {}) => { place(geo, x, y, z, rx, ry, rz); sd++; const s = snow && snowCap(geo, snow, lo, sd), o = [paintStone(geo, hex, { moss, seed: sd, y0: on ? 0 : null }), s || null, x, z, on]; pieces.push(o); return o; };
+  const T = snug ? [-4.4, 4.9] : [-5.5, 7.4], bare = { moss: L.moss > 0 ? .1 : -9, snow: 0 };
+  // on the crown of the mound
+  put(0, hewn(3.6, 1.7, 2.4, 5, { round: .5, taper: .14, cell: .4 }), .1, H + .22, MZ + 1, { ry: .1, lo: .42 }); put(0, hewn(1.3, .75, 1, 9, { round: .4 }), 2.6, H - .25, MZ + 1.5, { ry: .5 }); put(0, hewn(1, .65, .9, 12, { round: .4 }), -2.6, H - .3, MZ + 1.6, { ry: .2 });
+  for (const [x, z, h, w] of [[-3.7, MZ + 2.4, 1.9, .9], [3.9, MZ + 2.2, 1.8, .85], [4.6, MZ - 2.6, 1.6, .75], [-4.4, MZ - 2.4, 1.7, .8]]) put(0, hewn(w, h + .7, w * .72, sd * 3 + 1, { taper: .3, round: .38, cell: .3 }), x, dome(x, z) + h / 2 - .55, z, { ry: q() * .8 - .4, rz: (q() - .5) * .12, lo: .35 });
+  // standing stones around it and by the way
+  const k = snug ? .84 : 1; for (const [x, z, h, w] of [[-4.5, 3.9, 2.2, 1], [4.7, 4.3, 2.6, 1.15], [7.6 * k, 1.2, 2.5, 1.05], [-7.6 * k, .8, 2.4, 1], [3.1, 6.1, .8, .65], [-2.9, 6.2, .7, .6], [4.3, 9, 1.9, .9]]) { put(1, hewn(w, h + .8, w * .72, sd * 3 + 1, { taper: .3, round: .38, cell: .28 }), x, h / 2 - .4, z, { ry: q() * .8 - .4, rz: (q() - .5) * .12, lo: .35 }); if (h > 1) solids.push([w * .8, h, w * .6, x, h / 2, z, 1]); }
+  // the doorway: two leaning slabs, a lintel, a passage
+  for (const s of [-1, 1]) {
+    put(0, lean(hewn(1.72, 3.5, 1.05, 31 + s, { rough: .55, cell: .32 }), s), s * 2.2, DY + 1.6, 2.35, { hex: L.sl, ...bare }); put(0, hewn(2.1, 1.7, 1.35, 61 + s, { rough: .9 }), s * 2.75, -.65, 2.4, { snow: 0 }); put(0, hewn(.55, 3.5, 3.4, 41 + s), s * 1.42, DY + 1.5, .55, { rz: s * .13, hex: L.inn, moss: -9, snow: 0 });
+    for (const [x, y, z, w, h, d] of [[3.6, .6, 1.75, 1.5, 1.9, 1.3], [3.35, 2.1, 1.35, 1.2, 1.35, 1.2], [4.8, .4, 1.1, 1.5, 1.7, 1.3], [4.3, 1.65, .55, 1.3, 1.1, 1.2], [5.8 * k, .25, .3, 1.4, 1.4, 1.2]]) put(y < .7 && x > 4.5 ? 1 : 0, hewn(w, h, d, sd * 5, { rough: 1.2 }), s * x, y, z, { ry: s * .35 + (q() - .5) * .2, rz: (q() - .5) * .1, snow: L.snow * (y > 1.6 ? .8 : .5), lo: .62 });
+  }
+  put(0, hewn(4.75, .92, 1.3, 51, { rough: .6, cell: .34 }), 0, DY + 3.72, 2.35, { rz: .012, hex: L.sl, moss: L.moss > 0 ? .2 : -9, snow: L.snow * .6, lo: .7 });
+  put(0, hewn(3.4, .5, 3.4, 53), 0, DY + 3.5, .6, { hex: L.inn, moss: -9, snow: 0 }); put(0, hewn(5.4, .5, 1.5, 54, { round: .3 }), .1, DY + 4.35, 1.95, { hex: tier < 4 ? 0x6d6b52 : L.st, moss: L.moss > 0 ? 1.1 : -9, lo: .55 }); put(0, hewn(2.7, .8, 3.2, 90, { rough: .6, cell: .5 }), 0, DY - .4, 1.7, { hex: L.sl, ...bare });
+  // steps: the lower ones are used only where the land falls away
+  for (let i = 0; i < 8; i++) { const w = 3.2 + Math.min(i, 4) * .36, z = 3.55 + i * .62, y = DY - .2 - i * .19, o = put(0, hewn(w, .8, .98, 140 + i * 2, { rough: .7, cell: .5 }), 0, y - .4, z, { ry: (q() - .5) * .03, hex: L.sl, moss: L.moss > 0 ? .1 : -9, snow: i > 1 ? L.snow * .3 : 0, lo: .93 }); pieces.pop(); steps.push([o, w, y, z]); }
+  // boulders on both sides, a little to the side of the way
+  for (const [x, z, r] of [[3.6, 7.2, .5], [5.3, 6.5, 1.05], [6.4, 7.8, .7], [-3.6, 4.6, .55], [6.6, 3.2, 1.1], [-7.6, 3.6, .95], [3, 9.8, .36], [-3, 9.6, .4], [5.2, 10.4, .8], [-7.9, 7, .8], [8.2 * k, -2.4, .9], [-8 * k, -2.6, 1]]) { if (snug && Math.hypot(x, z - 2) > 8.4) continue; put(1, cutRock(r, sd * 3 + 7, { detail: r > .6 ? 2 : 1, cuts: 14, sq: .72 }), x, r * .2, z, { ry: q() * 6, lo: .66 }); if (r > .9) solids.push([r * 1.4, r * 1.5, r * 1.4, x, r * .2, z, 1]); }
+  if (tier === 4) for (let i = 0; i < 9; i++) { const s = i % 2 ? 1 : -1, x = s * (3 + q() * 2.2), h = .9 + q() * 1.3; put(1, hewn(.34, h, .3, sd, { taper: .8, cell: .4 }), x, h * .35, 2.9 + q() * 1.2, { rz: -s * .25 * q(), ry: q() * 3, hex: 0x8fc4e0, snow: 0 }); } // ice has grown by the door
+  // the way: paving, laid on the ground later. It begins where the steps end
+  const slabs = []; paving({ q, path, wide, from: 4.1, rows: 13, to: 12.8, soft: 1 }, (g, x, z) => { put(2, g, x, 0, z, { rx: (q() - .5) * .04, rz: (q() - .5) * .04, hex: tier > 3 ? L.sl : [0x858076, 0x8f8677, 0x7a766e, 0x988c7a][q() * 4 | 0], moss: tier === 3 ? .25 : -.5, snow: tier === 4 && q() < .4 ? .04 : 0, lo: .9 }); slabs.push(pieces.pop()); });
+  const P = { L, R, H, MZ, T, path, dome, pieces, steps, slabs, solids, q0: 447 + tier * 31 }; plans.set(key, P); return P;
+}
+function makeEntrance(tier, ground = () => 0, kind = null, snug = false) {
+  const g = new THREE.Group(), P = planOf(tier, kind, snug), { L, R, H, MZ } = P, q = mulberry(P.q0), at = (x, z) => ground(x, z) + .05, stones = [], snows = [], plants = [], hot = tier === 5, runeC = kind === 'oath' ? 0xff5a3a : kind === 'forge' ? 0xffb03a : hot ? 0xff7a3a : 0x7fd8ff; rockM ||= propMaterial(); plantM ||= treeMaterial(); snowMat(); let n = tier * 100;
+  const B = Math.max(0, Math.min(1.1, Math.max(at(0, 3.4), at(-1.2, 4), at(1.2, 4), at(0, 4.6) - .2) - .1)), T = new THREE.Vector3(P.T[0], at(...P.T), P.T[1]); // B: where the land rises before the door, the doorway stands higher
+  const lay = (geo, dy, on) => { const o = geo.clone(), p = o.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + (on === 2 ? at(p.getX(i), p.getZ(i)) : dy)); return o; };
+  const use = ([a, s, x, z, on]) => { const dy = on ? at(x, z) : B; stones.push(lay(a, dy, on)); if (s) snows.push(lay(s, dy, on)); };
+  const put = (geo, x, y, z, rx = 0, ry = 0, rz = 0, moss = L.moss, c = L.st) => stones.push(paintStone(place(geo, x, y, z, rx, ry, rz), c, { moss, seed: ++n, y0: at(x, z) }));
+  // what stops the hero: plain unseen boxes
+  const solid = (...a) => { const o = bx(g, ...a); o.visible = false; o.castShadow = false; }; for (const [w, h, d, x, y, z] of P.solids) solid(w, h, d, MAT.stone, x, y + at(x, z), z);
+  solid(3.4, 6, .5, MAT.stone, 0, B + 2, 1.85); for (const s of [-1, 1]) { solid(.6, 6, 3, MAT.stone, s * 1.55, B + 2, .7); solid(1.5, 5, 1, MAT.stone, s * 2.3, B + 1.5, 2.3); solid(2.2, 3.4, 1.4, MAT.stone, s * 3.9, B + .7, 1.6); }
+  P.pieces.forEach(use);
+  // steps down to the ground, then the paving
+  const steps = [{ z: 2.75, w: 2.7, d: 1, y: B + DY }]; let end = 3.4; for (const [o, w, y, z] of P.steps) { if (B + y < at(0, z) + .06) break; use(o); steps.push({ z, w, d: .98, y: B + y }); end = z + .55; }
+  for (const o of P.slabs) if (o[3] > end + .25) use(o);
+  g.userData.steps = steps; g.userData.mound = { z: MZ, r: R, h: H + .2, y: B - .5 }; g.userData.path = P.path; // the mound begins low enough not to lift the hero on the threshold
+  // the mound: turf over rock, in the cold streaks of old snow; it leans on the land around it
+  const moundY = (x, z) => { const h = P.dome(x, z); return h > 0 ? B + h - .2 + (at(x, z) - B) * (1 - Math.min(1, h / H * 1.6)) : at(x, z); };
+  {
+    const m = new THREE.SphereGeometry(1, 84, 32, 0, Math.PI * 2, 0, Math.PI / 2), p = m.attributes.position, ix = [], I = m.index; for (let i = 0; i < p.count; i++) { const x = p.getX(i) * R, z = p.getZ(i) * R, h = p.getY(i) ** 1.15 * H, w = fbm(x * .5, h * .5, z * .5) - .5, X = x * (1 + w * .1), Z = z * (1 + w * .1) + MZ, k = 1 - Math.min(1, h / H * 1.6); p.setXYZ(i, X, B + h + w * .5 - .2 - (h < .3 ? .9 : 0) + (at(X, Z) - B) * k, Z); }
+    for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), f = k => (p['get' + k](a) + p['get' + k](b) + p['get' + k](c)) / 3; if (!(Math.abs(f('X')) < 1.6 && f('Y') < B + DY + 3.4 && f('Z') > -2.2)) ix.push(a, b, c); } m.setIndex(ix); m.computeVertexNormals();
+    const N = m.attributes.normal, K = new Float32Array(p.count * 3), C = h => new THREE.Color(h), c = C(0), c2 = C(0), [g1, g2] = L.turf.map(C), [r1, r2] = L.rk.map(C), s1 = C(0x8fa3cc), s2 = C(0xd3def2);
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = N.getY(i), w = fbm(x * .9, y * .9, z * .9), v = fbm(x * .42 + 20, y * 1.5, z * .42); c.copy(g1).lerp(g2, S(.3, .68, w)); c.lerp(c2.copy(r1).lerp(r2, S(.3, .7, n3(x * 2, y * 2, z * 2))), S(.62, .4, up + (w - .5) * .7)); const k = S(.5, .535, v + (up - .7) * .25 + L.drift); if (k) { c.lerp(c2.copy(s1).lerp(s2, S(.5, .62, v + L.drift)), k); p.setY(i, y + .07 * k); } c.multiplyScalar(.75 + .25 * S(0, 1.4, y - B)); K.set([c.r, c.g, c.b], i * 3); }
+    m.setAttribute('color', new THREE.BufferAttribute(K, 3)); m.computeVertexNormals(); m.deleteAttribute('uv'); const o = new THREE.Mesh(m, plantM); o.castShadow = o.receiveShadow = true; g.add(o);
+  }
+  for (const s of [-1, 1]) { const o = carved(kind, s > 0 ? 1 : 0); if (!o.geometry.userData.lean) { lean(o.geometry, s); o.geometry.userData.lean = true; } o.position.set(s * 2.2, B + DY + 1.6, 2.915); o.receiveShadow = true; g.add(o); }
+  { const o = carved(kind, 2); o.position.set(0, B + DY + 3.72, 3.035); o.rotation.z = .012; g.add(o); }
+  // fire in the passage; behind it only darkness. The game puts the fire out when the barrow is cleared
+  { const pl = new THREE.PlaneGeometry(3, 3.6), dark = new THREE.Mesh(pl, MAT.dark), fire = new THREE.Mesh(pl, fireM(hot)); dark.position.set(0, B + DY + 1.65, -.8); fire.position.set(0, B + DY + 1.65, -.74); g.add(dark, fire); g.userData.fire = fire; fire.userData.light = { x: 0, y: B + DY + 1.1, z: 1.9, c: hot ? 0xff6a1c : 0x2cc4ff }; }
+  // the old pine with the lantern: the landmark of the place
+  { const o = new THREE.Mesh(oldPine(L.tree), plantM); o.position.copy(T); o.castShadow = o.receiveShadow = true; if (L.tree !== 'burnt') o.customDepthMaterial = leafDepth(); g.add(o); const l = lantern(); l.position.set(T.x + 2.35, T.y + 3.82, T.z + .38); g.add(l); g.userData.landmark = { position: T, lamp: new THREE.Vector3(T.x + 2.5, T.y + 2.75, T.z + 1.1) }; }
+  { const x = T.x + 1.9, z = T.z + 1.5, y = at(x, z); put(hewn(1.1, 2.4, .42, ++n, { taper: .1, round: .55, rough: .8 }), x, y + .7, z, -.05, .3, .02); const c = carving('coil', .82, 1.55, runeC); c.position.set(x + Math.sin(.3) * .262, y + .95, z + Math.cos(.3) * .262); c.rotation.set(-.05, .3, .02, 'YXZ'); g.add(c); }
+  // What waits below shows from afar. A hall of the oath: shields by the door and over it, spears on the mound, two war poles by the way. A cold forge: a broken chimney, slag, an anvil.
   if (kind === 'oath') {
-    const Q = [], sh = (i, r, x, y, z, rx, ry, rz = 0) => Q.push(place(shieldGeo(i, r), x, y, z, rx, ry, rz)), pole = (x0, y0, z0, x, y, z, r = .06) => plants.push(limb([[x0, y0, z0, r], [(x0 + x) / 2, (y0 + y) / 2, (z0 + z) / 2, r * .9], [x, y, z, r * .8]], 0x5c4430, 6)), tip = (x, y, z, rz = 0) => Q.push(tint(place(new THREE.ConeGeometry(.1, .5, 4).scale(1, 1, .45), x, y, z, 0, 0, rz), 0x5a5f66, 0xb4bac2));
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const a = .5 + i * .27, x = s * Math.sin(a) * 6.42, z = Math.cos(a) * 6.42 - 3; sh(i + (s > 0 ? 2 : 0), .66 - i * .03, x, at(x, z) + 1.75 - i * .24, z, -.12, s * a); }
-    for (const s of [-1, 1]) { pole(-s * 1.15, 3.85, 2.75, s * 1.35, 6.5, 2.62, .05); tip(s * 1.52, 6.72, 2.61, s * -.76); } sh(0, .82, 0, 5.05, 2.82, -.04, 0);
-    for (let i = 0; i < 7; i++) { const x = -3.4 + i * 1.13, z = -1.9 - Math.abs(i - 3) * .28, y = moundY(x, z), k = (i - 3) * .07; pole(x, y - .3, z, x + k * 2.6, y + 2.5 + (i % 2) * .35, z, .045); tip(x + k * 2.85, y + 2.72 + (i % 2) * .35, z, -k); }
-    for (const s of [-1, 1]) { const x = s * 2.35, z = 6.1, y = at(x, z); pole(x, y - .4, z, x + s * .1, y + 5, z, .1); pole(x - .75, y + 4.35, z + .02, x + .95, y + 4.4, z + .02, .06); tip(x + s * .1, y + 5.2, z); sh(s > 0 ? 1 : 3, .6, x + s * .07, y + 3.45, z + .16, 0, 0); sh(s > 0 ? 2 : 0, .5, x + s * .05, y + 2.35, z + .16, 0, 0); solid(.3, 4, .3, MAT.stone, x, y + 2, z); const c = new THREE.PlaneGeometry(.52, 1.3, 3, 5), v = c.attributes.position; for (let i = 0; i < v.count; i++) { const k = .5 - v.getY(i) / 1.3; v.setZ(i, Math.sin(k * 5 + v.getX(i) * 6) * .08 * k); if (k > .95) v.setY(i, v.getY(i) + q() * .3); } for (const e of [-.5, .72]) Q.push(tint(place(c.clone(), x + e, y + 3.72, z + .03), 0x4a1a14, 0x9c3324)); }
+    const Q = [], sh = (i, r, x, y, z, rx, ry, rz = 0) => Q.push(place(shieldGeo(i, r), x, y, z, rx, ry, rz)), pole = (x0, y0, z0, x, y, z, r = .06) => plants.push(limb([[x0, y0, z0, r], [(x0 + x) / 2, (y0 + y) / 2, (z0 + z) / 2, r * .9], [x, y, z, r * .8]], 0x5c4430, 6)), tip = (x, y, z, rz = 0) => Q.push(tint(place(new THREE.ConeGeometry(.1, .5, 4).scale(1, 1, .45), x, y, z, 0, 0, rz), 0x5a5f66, 0xb4bac2)), top = B + DY + 4.1;
+    for (const s of [-1, 1]) [[3.75, 1.15, 2.62, .62, .35], [4.95, .85, 1.95, .6, .5], [3.6, 2.35, 2.12, .5, .3]].forEach(([x, y, z, r, a], i) => sh(i + (s > 0 ? 2 : 0), r, s * x, B + y, z, -.14, s * a));
+    for (const s of [-1, 1]) { pole(-s * 1.15, top, 2.95, s * 1.35, top + 2.65, 2.85, .05); tip(s * 1.52, top + 2.87, 2.84, s * -.76); } sh(0, .82, 0, top + 1.1, 3.05, -.04, 0);
+    for (let i = 0; i < 7; i++) { const x = -3.6 + i * 1.2, z = MZ + .2 - Math.abs(i - 3) * .28, y = moundY(x, z), k = (i - 3) * .07; pole(x, y - .4, z, x + k * 2.6, y + 2.5 + (i % 2) * .35, z, .045); tip(x + k * 2.85, y + 2.72 + (i % 2) * .35, z, -k); }
+    for (const s of [-1, 1]) { const x = s * 2.6, z = 5.3, y = at(x, z); pole(x, y - .4, z, x + s * .1, y + 4.4, z, .1); pole(x - .75, y + 3.75, z + .02, x + .95, y + 3.8, z + .02, .06); tip(x + s * .1, y + 4.6, z); sh(s > 0 ? 1 : 3, .52, x + s * .07, y + 2.3, z + .16, 0, 0); solid(.3, 4, .3, MAT.stone, x, y + 2, z); const c = new THREE.PlaneGeometry(.52, 1.1, 3, 5), v = c.attributes.position; for (let i = 0; i < v.count; i++) { const k = .5 - v.getY(i) / 1.1; v.setZ(i, Math.sin(k * 5 + v.getX(i) * 6) * .08 * k); if (k > .95) v.setY(i, v.getY(i) + q() * .3); } for (const e of [-.5, .72]) Q.push(tint(place(c.clone(), x + e, y + 3.2, z + .03), 0x4a1a14, 0x9c3324)); }
     const o = mesh(mergeGeometries(Q.map(e => { e = e.index ? e.toNonIndexed() : e; for (const k in e.attributes) if (!['position', 'normal', 'color'].includes(k)) e.deleteAttribute(k); return e; })), WAR); o.castShadow = o.receiveShadow = true; g.add(o);
   }
   if (kind === 'forge') {
-    const cx = 1.5, cz = -2.6, y0 = moundY(cx, cz) - .5, dark = hot ? 0x3d3735 : 0x5b554d, soot = 0x2b2725; for (let i = 0; i < 9; i++) { const w = 2.25 - i * .13; if (i < 6) put(hewn(w, .86, w, ++n, { cell: .45, rough: .8 }), cx, y0 + .4 + i * .82, cz, 0, (q() - .5) * .1, 0, i < 2 ? .6 : -.4, i > 4 ? soot : dark); else for (const e of [-1, 1]) if (i < 8 || e < 0) put(hewn(w * .5, .84, w, ++n, { cell: .5 }), cx + e * w * .25, y0 + .4 + i * .82, cz, 0, (q() - .5) * .08, (q() - .5) * .05, -.4, soot); } solid(1.9, 6.4, 1.9, MAT.stone, cx, y0 + 3, cz);
-    { const e = new THREE.Mesh(new THREE.CircleGeometry(.42, 10).rotateX(-Math.PI / 2), glow(0xff5a1a, 1.1)); e.position.set(cx + .3, y0 + 6.6, cz); g.add(e); }
-    const it = mason(1, 12), ax = 2.55, az = 5.3, ay = at(ax, az); it.cyl(.36, .44, .74, ax, ay + .3, az, 0x5a3d26, 10).bar(.95, .24, .32, ax, ay + .84, az, 0x4a4e55, 0, .3).bar(.45, .16, .26, ax, ay + .68, az, 0x3a3d43, 0, .3).bar(.05, .05, .9, ax + .1, ay + 1, az + .02, 0x6a4a2e, 0, 1.1).bar(.15, .17, .34, ax - .3, ay + 1.03, az - .18, 0x5a5e66, 0, 1.1); { const c = place(new THREE.ConeGeometry(.16, .5, 8).rotateZ(-Math.PI / 2), 0, 0, 0); it.add(tint(place(c, ax + .68, ay + .87, az - .2, 0, .3), 0x5a5e66)); }
-    for (const s of [-1, 1]) it.bar(.12, 2.5, .1, s * 1.02, 1.55, 2.76, 0x3a3d43, 0, 0, s * .045); for (const [x, y] of [[-1.6, 3.62], [0, 3.62], [1.6, 3.62]]) it.bar(.16, .95, .14, x, y, 2.86, 0x3a3d43); solid(.8, .9, .6, MAT.stone, ax, ay + .45, az);
-    for (let i = 0; i < 34; i++) { const a = q() * 6.28, r = q() * 1.05, x = -2.35 + Math.cos(a) * r * .8, z = 6.7 + Math.sin(a) * r; it.rock(.13 + q() * .17, x, at(x, z) + .1 + (1 - r) * .42, z, { c: i % 5 ? 0x211d1b : 0x4a2a1c, moss: -9, detail: 0 }); } for (const s of [-1, 1]) { const x = s * 2.35, z = 3.15, y = at(x, z); it.cyl(.07, .16, 1, x, y + .45, z, 0x3a3d43, 6).cyl(.42, .2, .3, x, y + 1.05, z, 0x44484f, 9); for (let i = 0; i < 6; i++) it.rock(.12, x + Math.cos(i) * .2, y + 1.2, z + Math.sin(i) * .2, { c: 0x1b1715, moss: -9, detail: 0 }); }
+    const cx = 1.9, cz = MZ + 2.2, y0 = moundY(cx, cz) - .6, dark = hot ? 0x3d3735 : 0x5b554d, soot = 0x2b2725; for (let i = 0; i < 8; i++) { const w = 2.15 - i * .13; if (i < 5) put(hewn(w, .86, w, ++n, { cell: .45, rough: .8 }), cx, y0 + .4 + i * .82, cz, 0, (q() - .5) * .1, 0, i < 2 && !hot ? .5 : -9, i > 3 ? soot : dark); else for (const e of [-1, 1]) if (i < 7 || e < 0) put(hewn(w * .5, .84, w, ++n, { cell: .5 }), cx + e * w * .25, y0 + .4 + i * .82, cz, 0, (q() - .5) * .08, (q() - .5) * .05, -9, soot); } solid(1.8, 5.8, 1.8, MAT.stone, cx, y0 + 2.8, cz);
+    { const e = new THREE.Mesh(new THREE.CircleGeometry(.42, 10).rotateX(-Math.PI / 2), glow(0xff5a1a, 1.1)); e.position.set(cx + .3, y0 + 5.8, cz); g.add(e); }
+    const it = mason(1, 12), ax = 2.75, az = 5.1, ay = at(ax, az), iy = B + DY + 1.6; it.cyl(.36, .44, .74, ax, ay + .3, az, 0x5a3d26, 10).bar(.95, .24, .32, ax, ay + .84, az, 0x4a4e55, 0, .3).bar(.45, .16, .26, ax, ay + .68, az, 0x3a3d43, 0, .3).bar(.05, .05, .9, ax + .1, ay + 1, az + .02, 0x6a4a2e, 0, 1.1).bar(.15, .17, .34, ax - .3, ay + 1.03, az - .18, 0x5a5e66, 0, 1.1); { const c = place(new THREE.ConeGeometry(.16, .5, 8).rotateZ(-Math.PI / 2), 0, 0, 0); it.add(tint(place(c, ax + .68, ay + .87, az - .2, 0, .3), 0x5a5e66)); }
+    for (const s of [-1, 1]) for (const y of [-1.35, 1.3]) it.bar(1.72 * (1 - .1 * y), .13, .1, s * (2.2 - y * .27), iy + y, 2.92, 0x3a3d43); for (const x of [-1.7, 0, 1.7]) it.bar(.16, 1, .14, x, B + DY + 3.72, 3.02, 0x3a3d43); solid(.8, .9, .6, MAT.stone, ax, ay + .45, az);
+    for (let i = 0; i < 34; i++) { const a = q() * 6.28, r = q() * 1.05, x = -2.7 + Math.cos(a) * r * .7, z = 5.9 + Math.sin(a) * r; it.rock(.13 + q() * .17, x, at(x, z) + .1 + (1 - r) * .42, z, { c: i % 5 ? 0x211d1b : 0x4a2a1c, moss: -9, detail: 0 }); } for (const s of [-1, 1]) { const x = s * 2.55, z = 3.5, y = at(x, z); it.cyl(.07, .16, 1, x, y + .45, z, 0x3a3d43, 6).cyl(.42, .2, .3, x, y + 1.05, z, 0x44484f, 9); for (let i = 0; i < 6; i++) it.rock(.12, x + Math.cos(i) * .2, y + 1.2, z + Math.sin(i) * .2, { c: 0x1b1715, moss: -9, detail: 0 }); }
     stones.push(it.done());
   }
-  // heather and low bushes on the mound and by the stones
-  if (tier < 4) for (let i = 0; i < 13; i++) { const a = q() * 6.28, r = 2.5 + q() * 4.6, x = Math.sin(a) * r, z = Math.cos(a) * r - 3; if (z > 1 && Math.abs(x) < 2.8) continue; const s = .22 + q() * .25, y = moundY(x, z); plants.push(leafCrown([[x, y + s * .5, z, s], [x + s, y + s * .3, z + s * .4, s * .8]], i % 3 === 0 && tier < 3 ? [0x8a5a74, 0x6f8446] : [0x5c7a3c, 0x74873f], { per: 7, size: .95, seed: i + 200 })); }
-  const batch = (part) => { const by = new Map(); for (const o of part.children) { o.updateMatrix(); const e = o.geometry.toNonIndexed().applyMatrix4(o.matrix); if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(e); } part.clear(); for (const [m, l] of by) { const o = new THREE.Mesh(mergeGeometries(l), m); o.castShadow = !m.isMeshBasicMaterial; part.add(o); } }; batch(iron);
-  for (const [m, geo] of [[rockM, mergeGeometries(stones)], [plantM, joinLeafy(plants)]]) { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; if (m === plantM) o.customDepthMaterial = leafDepth(); g.add(o); }
+  // heather by the way and grass on the mound: instanced, so a barrow costs two more draws
+  { const h = new THREE.Object3D(), c = new THREE.Color(), many = (geo, list) => { if (!list.length) return; const m = new THREE.InstancedMesh(geo, plantM, list.length); list.forEach(([x, y, z, s], i) => { h.position.set(x, y, z); h.scale.set(s, s * (.85 + q() * .35), s); h.rotation.set((q() - .5) * .16, q() * 6.28, (q() - .5) * .16); h.updateMatrix(); m.setMatrixAt(i, h.matrix); m.setColorAt(i, c.setScalar(.82 + q() * .32)); }); m.receiveShadow = true; m.computeBoundingSphere(); g.add(m); };
+    const hs = [], ts = []; for (const [x, z] of [[-3.3, 7.6], [3, 8.2], [3.9, 5.7], [-3.1, 11], [3.5, 11.4], [-3.9, 5.4], [6.1, 5.2], [-6.6, 5.2], [-7.9, 9], [4.6, 8]].slice(0, Math.round(L.hb * .67))) for (let i = 0; i < 4; i++) { const a = q() * 6.28, d = q() * .85, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; hs.push([X, at(X, Z) - .03, Z, .95 + q() * .6]); }
+    for (let i = 0; i < L.tufts; i++) { const a = q() * 6.283, d = Math.sqrt(q()) * R * 1.02, x = Math.cos(a) * d, z = MZ + Math.sin(a) * d; if (Math.abs(x) < 3 && z > -.6) continue; ts.push([x, moundY(x, z) - .03, z, .8 + q() * .7]); } for (let i = 0; i < L.tufts * .2; i++) ts.push([(q() - .5) * 5, B + DY + 4.52 + q() * .06, 1.5 + q() * .9, .55 + q() * .35]);
+    heathG ||= heatherCards(11); many(heathG, hs); if (L.tufts) many(tuftG[tier] ||= tuft(71 + tier, 14, L.blade).toNonIndexed(), ts); }
+  for (const [m, list] of [[rockM, stones], [snowM, snows], [plantM, plants]]) if (list.length) { const o = new THREE.Mesh(m === plantM ? joinLeafy(list) : mergeGeometries(list), m); o.castShadow = m !== snowM; o.receiveShadow = true; g.add(o); }
   return g;
 }
 
@@ -223,8 +268,8 @@ export function generateSites(world, seed) {
   return sites;
 }
 export function buildSiteMesh(site, rng, ground) {
-  if (site.kind === 'ruin') { const g = makeRuin(rng, ground); rockM ||= propMaterial(); dressStones(g, SKIN, rockM, site.x * 3 + site.z | 0); if (ground && site.place) sign(g, site.place, ground, mulberry(site.x * 7 + site.z * 3 | 0)); const c = makeChest(site.rank > 0); if (site.rank > 1) c.scale.setScalar(1.25); c.position.set(0, .18, 0); g.add(c); g.userData.chest = c; return g; }
-  return makeEntrance(site.tier, ground || undefined, site.barrow);
+  if (site.kind === 'ruin') { const g = makeRuin(rng, ground); rockM ||= propMaterial(); dressStones(g, SKIN, rockM, site.x * 3 + site.z | 0); if (site.tier === 4) { const o = g.children[g.children.length - 1], s = o.material === rockM && snowCap(o.geometry, .09, .6, 5); if (s) { const m = new THREE.Mesh(s, snowMat()); m.receiveShadow = true; g.add(m); } } /* snow lies on the ruins of the cold land */ if (ground && site.place) sign(g, site.place, ground, mulberry(site.x * 7 + site.z * 3 | 0)); const c = makeChest(site.rank > 0); if (site.rank > 1) c.scale.setScalar(1.25); c.position.set(0, .18, 0); g.add(c); g.userData.chest = c; return g; }
+  return makeEntrance(site.tier, ground || undefined, site.barrow || null, site.snug);
 }
 
 // ---------- underground dungeon ----------

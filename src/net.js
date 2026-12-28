@@ -276,8 +276,8 @@ export function update(dt, g) {
     sendT = 1 / SEND_HZ;
     const m = { t: 's', ts: Math.round(now), id: net.myId, n: net.name, x: +P.pos.x.toFixed(2), y: +P.pos.y.toFixed(2), z: +P.pos.z.toFixed(2), f: +P.facing.toFixed(3), vx: +P.vel.x.toFixed(2), vz: +P.vel.z.toFixed(2), g: P.onGround ? 1 : 0,
       sw: +(P.swingT || 0).toFixed(2), sd: P.swingDur, cb: P.combo, st: P.style || 0, bl: P.blocking ? 1 : 0, rl: +(P.rollT || 0).toFixed(2), sp: space, hp: +(P.hp / g.maxHp()).toFixed(3), dd: g.st.dead ? 1 : 0 };
-    const look = JSON.stringify([g.st.equip, net.look]); // looks: only when they change, and once in a while for newcomers
-    if (look !== sentLook || fullT <= 0) { sentLook = look; fullT = 2; m.eq = g.st.equip; m.lk = net.look; }
+    const look = JSON.stringify([g.shownEquip(), net.look]); // looks: only when they change, and once in a while for newcomers
+    if (look !== sentLook || fullT <= 0) { sentLook = look; fullT = 2; m.eq = g.shownEquip(); m.lk = net.look; }
     send(m);
   }
   if (net.role === 'guest' && !net.lost) {
@@ -289,6 +289,7 @@ export function update(dt, g) {
     if (net.scene && r.model.parent !== net.scene) net.scene.add(r.model);
     r.track.sample(r.model.position, r.model);
     r.model.visible = r.seen && r.space === space && !r.dead;
+    r.model.userData.far(r.model.position.distanceTo(P.pos) > 30);
     r.p.vel.copy(r.vel); r.p.onGround = r.onGround;
     r.p.swingT = Math.max(0, r.p.swingT - dt); r.p.rollT = Math.max(0, r.p.rollT - dt);
     animatePlayer(r.model, r.p, dt);

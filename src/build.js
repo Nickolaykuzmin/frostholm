@@ -1,6 +1,7 @@
 // Building: piece meshes, grid snapping, structural integrity, colliders & walkable surfaces.
 import * as THREE from 'three';
 import { refine } from './timber.js';
+import { VILLAGE } from './village.js';
 import { PIECES, STABILITY, PIECE_HP } from './config.js';
 import { makeChest } from './dungeon.js';
 import { detail } from './detail.js';
@@ -257,7 +258,7 @@ export const hutParts = (cx, cy, cz, r) => prefabParts('hut', cx, cy, cz, r);
 const PM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
 const OVEN = {}, PLAIN = new Set(['rug', 'garden', 'level', 'painting', 'tapestry', 'banner', 'spikes']);
 export const BMAT = {
-  wood: PM(0x96704a), wood2: PM(0x74563a), post: PM(0x523c2a), stone: PM(0x8a867c), stone2: PM(0x66625b),
+  wood: PM(0x9a7650), wood2: PM(0x7e5f42), post: PM(0x5c4430), stone: PM(0x918d86), stone2: PM(0x737069),
   straw: PM(0xa58d58), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
 OVEN.clay = detail(PM(0xc9bda6, { roughness: .95 }), 'stone', { box: true, bump: .012, s: 1.4 });
@@ -304,7 +305,7 @@ export function pieceThumb(id) {
 }
 
 // a wall of five boxes becomes two meshes with shared geometry: big buildings stay cheap to draw
-const MERGE = new Set(['stakewall', 'sbase', 'floor', 'sfloor', 'wall', 'halfwall', 'swall', 'window', 'swindow', 'merlon', 'gable', 'spire', 'dragon', 'roof', 'stairs', 'fence', 'pillar', 'spillar', 'lavka', 'armchair', 'wardrobe', 'bookshelf', 'wstand', 'astand', 'candles', 'candlestick', 'vase', 'hide', 'chandelier', 'painting', 'tapestry']);
+const MERGE = new Set(['bench', 'bed', 'table', 'stakewall', 'sbase', 'floor', 'sfloor', 'wall', 'halfwall', 'swall', 'window', 'swindow', 'merlon', 'gable', 'spire', 'dragon', 'roof', 'stairs', 'fence', 'pillar', 'spillar', 'lavka', 'armchair', 'wardrobe', 'bookshelf', 'wstand', 'astand', 'candles', 'candlestick', 'vase', 'hide', 'chandelier', 'painting', 'tapestry']);
 const mergedGeo = new Map();
 function mergeStatic(g, key) {
   let parts = mergedGeo.get(key);
@@ -318,11 +319,13 @@ function mergeStatic(g, key) {
   g.children.forEach(o => o.geometry.dispose()); g.clear();
   parts.forEach((q, i) => { const o = new THREE.Mesh(q.geo, mats[i]); o.castShadow = o.receiveShadow = true; g.add(o); });
 }
+const WHOLE = new Set(['roof', 'bench', 'bed', 'table', 'forge', 'portal']); // drawn in village.js
 export function makePieceMesh(id, ghost, look = 0) { // look: which picture is painted
   const g = new THREE.Group(), key = id + (id === 'painting' ? look : '') + (ghost ? '*' : ''), made = !ghost && mergedGeo.get(key);
   if (made) { for (const q of made) { const o = new THREE.Mesh(q.geo, q.mat); o.castShadow = o.receiveShadow = true; g.add(o); } return g; } // built before: no need to put it together again
   const m = k => ghost || BMAT[k];
-  switch (id) {
+  if (!ghost && WHOLE.has(id)) VILLAGE[id](g, { bx, BMAT, GLOW }); // the whole look is there; the ghost keeps its plain boxes
+  else switch (id) {
     case 'floor':
       bx(g, 2, .2, 2, m('wood'), 0, .1, 0);
       if (!ghost) for (let i = -1; i <= 1; i += 2) bx(g, .03, .02, 2, BMAT.wood2, i * .5, .205, 0);
@@ -667,6 +670,7 @@ export function makePieceMesh(id, ghost, look = 0) { // look: which picture is p
       break;
     }
   }
+  if (!ghost && VILLAGE[id] && !WHOLE.has(id)) VILLAGE[id](g, { bx, BMAT, GLOW });
   if (!ghost && !PLAIN.has(id)) refine(g, KIND);
   if (MERGE.has(id)) mergeStatic(g, key);
   if (ghost) g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });

@@ -13,12 +13,13 @@ import { forge, relief } from './forge.js';
 import { drawIcons, pretty, esc } from './icons.js';
 import { say, ask, askDanger, choose } from './dialog.js';
 import { copyWorld, listCopies, readCopy, famOf } from './backup.js';
+import { backdrop } from './backdrop.js';
 import { LOOK, randomLook, applyLook, dressPlayer, makeCreature, makeGrave } from './actors.js';
 import { makeChest } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava' || DEMO === 'isle' || DEMO === 'sets'; // a trial is played by a person: the mouse works as in the real game
+const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava' || DEMO === 'isle' || DEMO === 'sets' || DEMO === 'look'; // a trial is played by a person: the mouse works as in the real game
 const settings = loadSettings();
 if (params.get('q')) settings.quality = params.get('q');
 settings.musicVol ??= .6; settings.sfxVol ??= .8;
@@ -31,7 +32,7 @@ const seedOf = s => { if (/^\d+$/.test(String(s))) return +s % 2147483647; let h
 let slot = null, mode = 'menu';
 if (params.get('play')) { slot = loadSlot(params.get('play')); if (slot) { mode = 'play'; if (!slot.fresh) copyWorld(slot, true); } } // a spare copy of how it was before this visit
 navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear the worlds by itself
-if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: 'Demo', seed: seedOf(params.get('seed') || 'frostholm'), diff: 'normal', t: .3, day: 3, fresh: false, demo: true }; }
+if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: 'Demo', seed: seedOf(params.get('seed') || (DEMO === 'look' ? 300922 : 'frostholm')), diff: 'normal', t: .3, day: 3, fresh: false, demo: true }; }
 // the materials of the interface come first: the loading screen is made of them too
 await new Promise(r => setTimeout(r, 30)); forge();
 await Promise.race([Promise.all(['900 100px Cinzel', '400 100px Forum'].map(f => document.fonts.load(f, 'FЗ'))), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
@@ -90,7 +91,7 @@ const sky = makeSky(); scene.add(sky.mesh);
 const water = makeWater(world, SIZE); scene.add(water);
 const grassRef = { mesh: makeGrass(world, Q, SIZE) }; scene.add(grassRef.mesh);
 const weather = makeWeather(); scene.add(weather.mesh);
-const hideList = [grassRef.mesh, water, sky.mesh, weather.mesh]; // hidden during the AO pass
+const hideList = [grassRef.mesh, world.drifts, water, sky.mesh, weather.mesh]; // hidden during the AO pass
 const post = makePost(renderer, scene, camera, hideList, Q.msaa);
 renderer.shadowMap.autoUpdate = false; let frameN = 0;
 post.gtao.enabled = Q.ao; post.bloom.enabled = Q.bloom;
@@ -108,6 +109,8 @@ renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault
 const game = createGame({ renderer, scene, camera, world, post, sky, water, weather, grassRef, settings, slot });
 game.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
 UI.init(game, world); UI.bindInv(); UI.bindTips(); UI.bindChest(() => closePanels()); UI.bindChar(() => closePanels()); UI.bindMap(); UI.bindTrade(() => closePanels()); UI.bindPortals(() => closePanels());
+let look = null; // the trial of the new look (look.js) is loaded for its own demo only
+if (DEMO === 'look') { const m = await import('./look.js'), was = game.updateVisuals; look = m.createLook({ game, world, scene, renderer, sky, post, water }); game.updateVisuals = dt => { was(dt); look.tick(dt); }; }
 game.onCrash = crash; game.openPanel = openPanel; game.closePanels = () => closePanels();
 // hero look (each player gets a random one the first time, so friends don't look the same)
 if (!settings.look) { settings.look = randomLook(); saveSettings(settings); }
@@ -467,6 +470,11 @@ function demoSetup() {
       dressPlayer(P.obj, g.st.equip, EQUIP);
     }
   }
+  if (kind === 'look' && look) { // the hero stands on the paved way and looks at the door, as in the picture
+    const { x, z } = look.spot, S = g.st; for (const id of ['sword_fe', 'club', 'axe', 'pick1', 'shield_wood']) S.owned.add(id); if (S.equip.weapon !== 'sword_fe') g.equip('sword_fe'); if (S.equip.shield !== 'shield_wood') g.equip('shield_wood'); S.equip.cloak = null; S.equip.back = null; S.owned.delete('bow'); S.inv.arrow = 0; S.inv.potion_heal = 0; S.inv.bomb = 0;
+    P.pos.set(x, world.groundY(x, z) + .1, z); P.facing = Math.PI; g.cam.yaw = 0; g.cam.pitch = .07; g.cam.dist = 2.65; S.t = .72; S.quest = 3; S.spawn = { x, z: z + 4 };
+    applyLook(P.obj, { skin: 0, hair: 0, tunic: 1, helm: false, beard: true }); dressPlayer(P.obj, S.equip, EQUIP);
+  }
   if (kind === 'isle') { // on the shore with a ship in the bag, dressed for the nearest island
     const S = g.st, isl = g.islands.slice().sort((a, b) => a.tier - b.tier || Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz))[+params.get('n') || 0], d = Math.hypot(isl.cx, isl.cz), ux = isl.cx / d, uz = isl.cz / d;
     let r = 0; for (let k = 0; k < d - isl.r; k += .5) if (world.groundY(ux * k, uz * k) > .5) r = k; const x = ux * r, z = uz * r;
@@ -518,7 +526,7 @@ function demoSetup() {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let lastSim = performance.now();
-let fpsAcc = 0, fpsN = 0, fpsT = 0, lowT = 0, menuA = 0;
+let fpsAcc = 0, fpsN = 0, fpsT = 0, lowT = 0, menuA = 0, menuSite = null;
 settings.fpsCap ??= 60;
 let capAcc = 0, capLast = performance.now();
 function simulate(dt) {
@@ -547,11 +555,12 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 1 / 20); edgeLook(dt);
   if (mode === 'menu') {
     if ($('#settings').style.display === 'flex') UI.tickMirror();
-    game.st.t = .3 + Math.sin(performance.now() / 60000) * .02;
+    const b = menuSite ||= game.sites.find(q => q.kind === 'dungeon' && q.biome === 0) || game.sites[0], P = game.P; menuA += dt;
+    if (P.pos.z !== b.z + 8.6) { P.pos.set(b.x - .9, world.groundY(b.x - .9, b.z + 8.6), b.z + 8.6); P.facing = Math.PI; } // the hero stands before a barrow in the evening
+    game.st.t = .712; game.st.wx = { ...game.st.wx, type: 'clear', t: 600 };
     game.updateVisuals(dt);
-    menuA += dt * .03;
-    camera.position.set(Math.sin(menuA) * 55, world.groundY(0, 0) + 16, Math.cos(menuA) * 55);
-    camera.lookAt(0, world.groundY(0, 0) + 4, 0);
+    const a = .2 + Math.sin(menuA * .05) * .16, r = 16.5 + Math.sin(menuA * .037) * 1.2, x = b.x + Math.sin(a) * r, z = b.z + Math.cos(a) * r;
+    camera.position.set(x, Math.max(b.y + 2.7, world.groundY(x, z) + 1.5), z); camera.lookAt(b.x + .4, b.y + 2.6, b.z);
     sky.mesh.position.copy(camera.position);
   } else {
     if (panel === 'settings') UI.tickMirror();
@@ -574,6 +583,7 @@ function frame() {
   }
 }
 
+backdrop('wood'); backdrop('smithy'); // what is seen behind the windows
 if (mode === 'play') { // pictures of what the hero has first, the rest is drawn while playing
   $('#loading .lt').textContent = 'Розкладаю речі…'; const st = game.st;
   await drawIcons([...Object.values(st.equip).filter(Boolean), ...st.owned, ...Object.keys(st.inv).filter(k => st.inv[k] > 0), ...st.foods.map(f => f.id), 'coin', 'wood', 'stone']);

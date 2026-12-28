@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { gearModel, makeTrophy, makePlayerModel, dressPlayer, applyLook } from './actors.js';
+import { shieldPic, SHIELDS } from './hero.js';
 import { withEnv, DET } from './detail.js';
 import { EQUIP } from './config.js';
 import { fbm } from './forge.js';
@@ -39,13 +40,12 @@ const flask = (c, e) => g => {
 const ingots = c => g => { const s = poly([[-.3, 0], [.3, 0], [.21, .2], [-.21, .2]]), geo = bev(s, .8, .025), m = M(c, { metalness: .65, roughness: .48, b: .8, t: 'fine' }); add(g, geo, m, -.34, 0, 0, 0, .06); add(g, geo, m, .36, 0, .03, 0, -.08); add(g, geo, m, 0, .25, 0, 0, .5); };
 const ore = c => g => { add(g, rock(.55, 3), M(0x5c5751, { b: 6 }), 0, .4); const m = metal(c, .4); for (let i = 0; i < 15; i++) { const a = i * 2.39, y = 1 - i / 15 * 1.3, r = Math.sqrt(Math.max(0, 1 - y * y)); add(g, rock(.09 + (i % 3) * .035, i), m, Math.cos(a) * r * .49, .4 + y * .4, Math.sin(a) * r * .49); } };
 const shard = (c, o) => g => { const m = new THREE.MeshPhysicalMaterial({ color: c, roughness: .12, clearcoat: 1, flatShading: true, ...o }); [[0, 0, 0, 1.15, .2], [.24, .03, .3, .8, .15], [-.25, .05, -.3, .72, .14], [.08, .2, .1, .55, .12], [-.1, -.2, .12, .6, .12]].forEach(([x, z, rz, h, r]) => { const q = new THREE.Group(); q.position.set(x, 0, z); q.rotation.set(z, 0, -rz); add(q, cyl(r, r * .85, h * .72, 6), m, 0, h * .36); add(q, new THREE.ConeGeometry(r, h * .3, 6), m, 0, h * .87); g.add(q); }); };
-const shield = (id) => g => {
-  const face = id === 'cu' ? null : planks(id === 'moss' ? '#2f4a24' : id === 'fe' ? '#1d2a33' : id === 'ag' ? '#24405a' : id === 'fort' ? '#3b2454' : '#6d1f18'), rimM = metal(id === 'cu' ? 0xb0673a : id === 'ag' ? 0xdfe6ec : id === 'fe' ? 0x8d939a : 0x55585c, .6), q = new THREE.Group(); q.rotation.set(-.12, -.42, .1); g.add(q);
-  add(q, cyl(.8, .8, .07, 64), [M(C.dark), face ? new THREE.MeshStandardMaterial({ map: face, roughness: .8, bumpMap: T.grain, bumpScale: 2 }) : metal(0xa75f33, .6), M(C.dark)], 0, 0, 0, Math.PI / 2, 0, 0);
-  add(q, tor(.8, .055), rimM); add(q, tor(.27, .03), rimM, 0, 0, .05); add(q, new THREE.SphereGeometry(.24, 30, 14, 0, 7, 0, Math.PI / 2), rimM, 0, 0, .03, Math.PI / 2);
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(q, sph(.035, 10), rimM, Math.cos(a) * .7, Math.sin(a) * .7, .05); }
+const shield = id => g => { // the same picture as on the hero's arm
+  const [, , rimC, bossC] = SHIELDS[id] || SHIELDS.wood, rimM = metal(rimC, .55), q = new THREE.Group(); q.rotation.set(-.12, -.42, .1); g.add(q);
+  add(q, cyl(.8, .8, .07, 64), [M(C.dark), new THREE.MeshStandardMaterial({ map: shieldPic(id), roughness: .8, bumpMap: T.grain, bumpScale: 2 }), M(C.dark)], 0, 0, 0, Math.PI / 2, Math.PI / 2, 0);
+  add(q, tor(.8, .055), rimM); add(q, tor(.27, .03), rimM, 0, 0, .05); add(q, new THREE.SphereGeometry(.22, 30, 14, 0, 7, 0, Math.PI / 2), metal(bossC, .5), 0, 0, .03, Math.PI / 2);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; add(q, sph(.032, 10), rimM, Math.cos(a) * .8, Math.sin(a) * .8, .05); }
   if (id === 'fort') for (let k = 0; k < 6; k++) { const a = k * 1.047; add(q, new THREE.ConeGeometry(.07, .3, 6), rimM, Math.cos(a) * .5, Math.sin(a) * .5, .12, Math.PI / 2, 0, 0); }
-  if (id === 'fe' || id === 'ag') for (const a of [0, 1]) add(q, new THREE.BoxGeometry(1.5, .1, .03), rimM, 0, 0, .045, 0, 0, a * Math.PI / 2 + .4);
 };
 const armor = (col, isMetal) => g => {
   const cloth = M(0x4a3527), m = isMetal ? metal(col, .55) : M(col, { b: 4 });
@@ -140,6 +140,11 @@ function build(id) {
 function paint(cv, w, h) { R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.clear(); const day = DET.uEnv.value; DET.uEnv.value = 1; /* night in the world does not darken the pictures */ R.render(S, cam); DET.uEnv.value = day; const c = cv.getContext('2d'); c.clearRect(0, 0, w, h); c.drawImage(R.domElement, 0, MAX - h, w, h, 0, 0, w, h); }
 function frameOn(g, fill = 1) { const b = new THREE.Box3().setFromObject(g, true), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), r = Math.max(s.x, s.y, s.z * .8) * .56; return { c, r, d: r / Math.tan(12 * Math.PI / 180) / fill }; }
 function shoot(cv, g, f, ang = 0, up = .42) { const w = cv.width, h = cv.height; S.add(g); cam.fov = 24; cam.aspect = w / h; cam.position.set(f.c.x + Math.sin(ang) * f.d, f.c.y + f.d * up, f.c.z + Math.cos(ang) * f.d).sub(f.c).setLength(f.d).add(f.c); cam.lookAt(f.c); cam.updateProjectionMatrix(); key.target.position.copy(f.c); paint(cv, w, h); S.remove(g); }
+// one photograph of a whole set: make() gives [scene, camera]; the set is thrown away afterwards
+export function still(make, w, h) {
+  const [set, eye] = withEnv(R, make), cv = document.createElement('canvas'); cv.width = w; cv.height = h; const day = DET.uEnv.value; DET.uEnv.value = 1; R.setViewport(0, 0, w, h); R.setScissor(0, 0, w, h); R.clear(); R.render(set, eye); DET.uEnv.value = day;
+  cv.getContext('2d').drawImage(R.domElement, 0, MAX - h, w, h, 0, 0, w, h); set.traverse(o => { o.geometry?.dispose(); }); return new Promise(r => cv.toBlob(f => r(URL.createObjectURL(f)), 'image/jpeg', .86));
+}
 const cache = {};
 export function iconURL(id, size = 176) {
   if (cache[id]) return cache[id]; if (!has(id)) return ''; const cv = document.createElement('canvas'); cv.width = cv.height = size; const g = model(id), flat = !!EQUIP[id]?.model || /^(shield|bow)/.test(id);

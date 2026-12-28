@@ -10,6 +10,7 @@ import { detail } from './detail.js';
 import { makeChest, openChestAnim } from './dungeon.js';
 import { SIZE, HALF, SEG, STEP } from './world.js';
 import { U } from './gfx.js';
+import { tube } from './actors.js';
 import { RUNES } from './config.js';
 
 const V3 = THREE.Vector3, W = SEG + 1, S = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -26,6 +27,8 @@ function build(parts) {
 }
 const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const M = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(1, 1, 1)); return remember(g, M).applyMatrix4(M); };
 const box = (a, b, c) => new THREE.BoxGeometry(a, b, c), cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n), cone = (r, h, n = 5) => new THREE.ConeGeometry(r, h, n);
+const curve = (...a) => tube(...a), blaze = h => mergeGeometries([[0, 0, 1, 1], [.2, .08, .66, .7], [-.19, .05, .72, .7], [.03, -.2, .6, .7]].map(([x, z, k, w]) => tube([[x, 0, z], [x * 1.3, h * k * .35, z], [x * .7 + .06, h * k * .7, z], [x * .4, h * k, z]], [.1 * w, .25 * w, .14 * w, .01], { n: 9, seg: 7 }))); // tongues of fire
+const flag = (w, h) => { const g = new THREE.PlaneGeometry(w, h, 8, 10), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = .5 - p.getY(i) / h, k = Math.round((p.getX(i) / w + .5) * 8); p.setZ(i, Math.sin(p.getX(i) * 4 + v * 5) * .09 * v); if (v > .95) p.setY(i, p.getY(i) + (k % 2 ? .75 : k === 4 ? 0 : .22) * h * .22); } return g; }; // a torn banner
 const std = (c, k, o = {}) => detail(new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .92, ...o }), k, { box: true, s: .35, bump: .09 });
 const glow = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
 
@@ -62,7 +65,8 @@ export function createSiege(c) {
   if (fort) makeFort();
   function makeFort() {
     const o = fort, y0 = o.y; shape(o, (d, h) => { const k = S(o.r + .5, o.r + 13, d); return y0 * (1 - k) + h * k; }); world.clearGrass(o.x, o.z, HW + 2);
-    const stone = std(0x4a4348, 'rock'), dark = std(0x2f2a2f, 'rock'), wood = std(0x3a2a20, 'wood'), iron = std(0x4a4c52, 'leather', { metalness: .6, roughness: .5 }), cloth = std(0x5a1f2a, 'cloth', { side: THREE.DoubleSide }), rune = glow(VIOLET, 1.8), ember = glow(0xff6a1a, 2), bone = std(0xc4b896, 'rock');
+    const stone = std(0x68636b, 'rock'), dark = std(0x4c4850, 'rock'), wood = std(0x3a2a20, 'wood'), iron = std(0x4a4c52, 'leather', { metalness: .6, roughness: .5 }), cloth = std(0x5a1f2a, 'cloth', { side: THREE.DoubleSide }), rune = glow(VIOLET, 1.8), ember = glow(0xff6a1a, 2), bone = std(0xc4b896, 'rock');
+    const flame = glow(0xff8a2c, 1.35), brass = std(0xa87c3c, 'leather', { metalness: .65, roughness: .42 }), pit = std(0x120d0e, 'rock');
     stone.userData.carve = dark.userData.carve = 'wall'; wood.userData.carve = 'wood';
     const p = [], q = mulberry(slot.seed ^ 0xF0), solid = (x, z, hx, hz, a, b, own) => { const s = { cx: o.x + x, cz: o.z + z, rot: 0, hx, hz, y0: y0 + a, y1: y0 + b }; builder.addStatic({ x: s.cx, z: s.cz, owner: own || null, walks: [], solids: [s] }); return s; };
     // walls between the towers, in pieces small enough for the collisions; the front one leaves a gap for the gate
@@ -75,11 +79,11 @@ export function createSiege(c) {
       for (let k = 0; k < 8; k++) { const a = k * .785; p.push([stone, at(box(.95, .8, .5), x + Math.cos(a) * 2.3, TOWER + .4, z + Math.sin(a) * 2.3, 0, Math.PI / 2 - a, 0)]); }
       for (let k = 0; k < 3; k++) { const a = k * 2.1 + sx; p.push([iron, at(cone(.16, 2.4), x + Math.cos(a) * 2.5, TOWER + 1.3, z + Math.sin(a) * 2.5, Math.sin(a) * .35, 0, -Math.cos(a) * .35)]); } }
     // the arch over the gate
-    for (const s of [-1, 1]) { p.push([dark, at(box(1.1, 6.6, 2.2), s * 2.75, 2.3, HW)], [iron, at(cone(.3, 2, 6), s * 2.75, 6.5, HW)], [cloth, at(new THREE.PlaneGeometry(1.5, 3.4), s * 5.8, 2.6, HW + 1.05)], [rune, at(box(.5, .12, .05), s * 5.8, 3, HW + 1.08, 0, 0, .7)], [rune, at(box(.5, .12, .05), s * 5.8, 2.7, HW + 1.08, 0, 0, -.7)]); solid(s * 2.75, HW, .55, 1.1, -2, 5.6); }
-    p.push([dark, at(box(6.8, 1.1, 2.2), 0, 5.1, HW)], [bone, at(new THREE.IcosahedronGeometry(.75, 1), 0, 5.6, HW + 1.1)], [ember, at(box(.2, .16, .1), -.26, 5.65, HW + 1.8)], [ember, at(box(.2, .16, .1), .26, 5.65, HW + 1.8)]);
+    for (const s of [-1, 1]) { p.push([dark, at(box(1.1, 6.6, 2.2), s * 2.75, 2.3, HW)], [iron, at(cyl(.55, .28, .5, 9), s * 2.75, 5.85, HW)], [flame, at(blaze(1.2), s * 2.75, 6, HW)], [cloth, at(flag(1.5, 3.4), s * 5.8, 2.6, HW + 1.05)], [brass, at(cyl(.07, .07, 1.9, 8), s * 5.8, 4.3, HW + 1.05, 0, 0, Math.PI / 2)], ...[-1, 1].map(e => [brass, at(new THREE.SphereGeometry(.12, 9, 7), s * 5.8 + e * .95, 4.3, HW + 1.05)])); solid(s * 2.75, HW, .55, 1.1, -2, 5.6); }
+    p.push([dark, at(box(6.8, 1.1, 2.2), 0, 5.1, HW)], [bone, at(new THREE.SphereGeometry(.72, 14, 10).scale(1, .9, 1.05), 0, 5.85, HW + .95)], [bone, at(new THREE.SphereGeometry(.42, 12, 8).scale(1, .8, .9), 0, 5.38, HW + 1.4)], ...[-1, 1].flatMap(e => [[pit, at(new THREE.SphereGeometry(.2, 10, 7).scale(1, .85, .6), e * .27, 5.84, HW + 1.6)], [ember, at(new THREE.SphereGeometry(.075, 8, 6), e * .27, 5.84, HW + 1.7)], [bone, at(curve([[e * .55, 6.15, 0], [e * 1.05, 6.4, .1], [e * 1.25, 6.95, .25], [e * 1, 7.4, .4]], [.17, .15, .1, .01], { n: 12, seg: 8 }), 0, 0, HW + .95)]]), ...[-.24, -.08, .08, .24].map(x => [bone, at(box(.12, .2, .1), x, 5.12, HW + 1.72)]), [pit, at(box(.1, .14, .08), 0, 5.52, HW + 1.76)]);
     // the keep at the back and its bowl of light
     for (const s of [-1, 1]) solid(s * 2, -9.8, 2, 2, -2, 5.4);
-    p.push([stone, at(box(8, 7.4, 4), 0, 1.7, -9.8)], [dark, at(box(8.6, .7, 4.6), 0, 5.1, -9.8)], [dark, at(box(8.8, 1.2, 4.8), 0, .2, -9.8)], [dark, at(cyl(1.9, 1.1, 1.5, 9), 0, 6.1, -9.8)], [cloth, at(new THREE.PlaneGeometry(2.2, 3.6), 0, 2.9, -7.72)]);
+    p.push([stone, at(box(8, 7.4, 4), 0, 1.7, -9.8)], [dark, at(box(8.6, .7, 4.6), 0, 5.1, -9.8)], [dark, at(box(8.8, 1.2, 4.8), 0, .2, -9.8)], [dark, at(cyl(1.9, 1.1, 1.5, 9), 0, 6.1, -9.8)], [cloth, at(flag(2.2, 3.6), 0, 2.9, -7.62)], [brass, at(cyl(.08, .08, 2.7, 8), 0, 4.7, -7.62, 0, 0, Math.PI / 2)]);
     for (const s of [-1, 1]) { p.push([dark, at(cyl(.55, .7, 6.8, 7), s * 3.7, 2.2, -7.6)], [iron, at(cone(.5, 1.6, 7), s * 3.7, 6.3, -7.6)]); solid(s * 3.7, -7.6, .55, .55, -2, 5.6); }
     // litter of the siege: burnt stakes outside, crates and bones inside
     for (let k = 0; k < 34; k++) { const a = q() * 6.28, d = HW * 1.42 + 1 + q() * 3.4, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) < 4 && z > 0) continue; p.push([wood, at(cone(.2, 2.3 + q(), 5), x, .9, z, Math.sin(a) * .7, 0, -Math.cos(a) * .7)]); }
@@ -87,7 +91,7 @@ export function createSiege(c) {
     for (let k = 0; k < 9; k++) p.push([bone, at(cyl(.05, .07, .8, 5), (q() - .5) * 20, .07, (q() - .5) * 14, 1.57, q() * 6, 0)]);
     o.g = build(p); o.g.position.set(o.x, y0, o.z); scene.add(o.g);
     o.fires = [[-3.4, 9.5], [3.4, 9.5], [-4.6, -5.6], [4.6, -5.6]].map(([x, z]) => ({ x: o.x + x, y: y0 + 2, z: o.z + z }));
-    o.braziers = build(o.fires.flatMap(f => { const x = f.x - o.x, z = f.z - o.z; return [[iron, at(cyl(.08, .3, 1.2, 6), x, .6, z)], [iron, at(cyl(.55, .3, .4, 9), x, 1.3, z)], [glow(0xff7a2a, 2.2), at(cone(.36, 1, 7), x, 1.9, z)]]; })); o.g.add(o.braziers);
+    o.braziers = build(o.fires.flatMap(f => { const x = f.x - o.x, z = f.z - o.z; return [[iron, at(cyl(.08, .3, 1.2, 6), x, .6, z)], [iron, at(cyl(.55, .3, .4, 9), x, 1.3, z)], [glow(0xff7a2a, 2.2), at(blaze(1), x, 1.45, z)]]; })); o.g.add(o.braziers);
     o.chest = makeChest(true); o.chest.position.set(o.x, y0, o.z - 6.2); scene.add(o.chest); world.clearGrass(o.x, o.z - 6.2, 2); if (F.fortGot && F.fortGot === st.flags.fortDay) openChestAnim(o.chest);
     // the pillar of light: seen over the hills, that is how the place is found
     o.beam = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 1, 170, 20, 1, true).translate(0, 85, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uK: { value: 1 } },
@@ -178,6 +182,7 @@ export function createSiege(c) {
   }
   const inLava = p => !!lake && dist(p, lake) < lake.r && p.y < lake.L + .12 && world.groundY(p.x, p.z) < lake.L; // over the lava and not on a stone
   function strikePillar(q, hits) { if (q.back > 0) return; q.hits = Math.min(DIG, q.hits + hits); if (!q.t) q.t = .01; }
+  const pillar = () => !!lake && dist(P.pos, lake) <= lake.r && lake.pillars.some(k => !k.back && dist(k, P.pos) < 3.2) && P.pos.y > lake.L;
   function dig(w) { // called by a blow of the hero that met no foe
     if (!lake || !w || dist(P.pos, lake) > lake.r) return false;
     const q = lake.pillars.filter(k => !k.back && dist(k, P.pos) < 3.2 && P.pos.y > lake.L).sort((a, b) => dist(a, P.pos) - dist(b, P.pos))[0]; if (!q) return false;
@@ -213,7 +218,7 @@ export function createSiege(c) {
     if (lake) { const d = dist(P.pos, lake); lake.g.visible = lake.surface.visible = here && d < 420; if (d > 420 || !here) for (const q of lake.pillars) q.g.visible = false; if (here && !F.seen.lake && d < 48) { F.seen.lake = 1; UI.banner('Жаринне озеро', 'Руда росте на стовпах посеред лави', '#ffb070'); } }
   }
   return {
-    update, news, mine: dig, inLava, get fort() { return fort; }, get lake() { return lake; }, fallen, snap: () => ({ day: st.flags.fortDay ?? null }),
+    update, news, mine: dig, pillar, inLava, get fort() { return fort; }, get lake() { return lake; }, fallen, snap: () => ({ day: st.flags.fortDay ?? null }),
     onNet(m) { if (Number.isInteger(m.dig) && lake?.pillars[m.dig]) strikePillar(lake.pillars[m.dig], 1); for (const v of [m.fall, m.day]) if (Number.isFinite(v)) { st.flags.fortDay = v; if (garrison && fallen()) leave(); } },
     noBuild: (x, z) => taken.some(o => (o === fort || o === lake) && Math.hypot(o.x - x, o.z - z) < o.r + 9),
     lights: () => [...(fort && !fallen() ? fort.fires.map(f => ({ ...f, c: 0xff8a3a, i: 16, r: 15, flick: true })) : []), ...(lake ? [{ x: lake.x, y: lake.L + 3.5, z: lake.z, c: 0xff6a1a, i: 55, r: 32, flick: true }] : [])],

@@ -7,15 +7,26 @@ import { mulberry } from './noise.js';
 const S = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const h3 = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
 export function n3(x, y, z) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = S(0, 1, x - X), g = S(0, 1, y - Y), h = S(0, 1, z - Z), m = (a, b, k) => a + (b - a) * k, L = k => m(m(h3(X, Y, Z + k), h3(X + 1, Y, Z + k), f), m(h3(X, Y + 1, Z + k), h3(X + 1, Y + 1, Z + k), f), g); return m(L(0), L(1), h); }
-export const STONE = { grey: 0x85827a, dark: 0x625f59, warm: 0x8b8171, ash: 0x55504c }, MOSS = new THREE.Color(0x46552a), MOSS2 = new THREE.Color(0x626b34);
-// paints a finished geometry (in its final place): grey stone, darker near the ground, moss above
+export const STONE = { grey: 0x807f7d, dark: 0x5f5e5d, warm: 0x8b8171, ash: 0x55504c }, MOSS = new THREE.Color(0x4a5626), MOSS2 = new THREE.Color(0x757634), mossC = new THREE.Color();
+// Corners that meet in one point: ids[i] = the point of corner i, N = one smooth normal for each point, at = the first corner in it
+export function weld(g) {
+  const p = g.attributes.position.array, n = p.length / 3, ids = new Int32Array(n), by = new Map(), at = [], N = [];
+  for (let i = 0; i < n; i++) { const k = Math.imul(Math.round(p[i * 3] * 500), 73856093) ^ Math.imul(Math.round(p[i * 3 + 1] * 500), 19349663) ^ Math.imul(Math.round(p[i * 3 + 2] * 500), 83492791); let v = by.get(k); if (v === undefined) { by.set(k, v = at.length); at.push(i); N.push(0, 0, 0); } ids[i] = v; }
+  for (let i = 0; i < n; i += 3) { const o = i * 3, ax = p[o + 3] - p[o], ay = p[o + 4] - p[o + 1], az = p[o + 5] - p[o + 2], bx = p[o + 6] - p[o], by = p[o + 7] - p[o + 1], bz = p[o + 8] - p[o + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (let j = 0; j < 3; j++) { const v = ids[i + j] * 3; N[v] += x; N[v + 1] += y; N[v + 2] += z; } }
+  for (let v = 0; v < N.length; v += 3) { const l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1; N[v] /= l; N[v + 1] /= l; N[v + 2] /= l; }
+  return { ids, N, at };
+}
+// Paints a finished geometry (in its final place) like the pictures: soft strokes of grey, worn light edges, darker near the ground, moss on the shoulders.
+const cool = new THREE.Color();
 export function weather(g, hex, { moss = .5, seed = 1, y0 = null } = {}) {
-  if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 3), base = new THREE.Color(hex), c = new THREE.Color(), t = .88 + h3(seed, 3, 7) * .24;
-  for (let i = 0; i < p.count; i += 3) { // face by face: moss has a clear edge
-    const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, up = n.getY(i), w = n3(x * 1.3 + 5, y * 1.3, z * 1.3), low = y0 == null ? 0 : S(.7, 0, y - y0);
-    const k = up * .8 + (w - .5) * 1.1 + low * .35 > 1.02 - moss * .62; c.copy(base).multiplyScalar(t * (.8 + .4 * n3(x * 3, y * 3, z * 3)) * (1 - low * .25)); if (k) c.copy(MOSS).lerp(MOSS2, n3(x * 2.3, y * 2, z * 2.3 + 9)).multiplyScalar(.85 + w * .4);
-    for (let j = 0; j < 3; j++) { a[(i + j) * 3] = c.r; a[(i + j) * 3 + 1] = c.g; a[(i + j) * 3 + 2] = c.b; }
-  }
+  if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, { ids, N, at } = weld(g), a = new Float32Array(p.count * 3), base = new THREE.Color(hex), c = new THREE.Color(), t = .8 + h3(seed, 3, 7) * .38, K = new Float32Array(at.length * 4), E = new Float32Array(p.count);
+  const l = Math.max(base.r, base.g, base.b); cool.setRGB(l * .98, l * 1.04, l * 1.22); let sum = 0;
+  at.forEach((i, v) => { // strokes and moss point by point: they run into each other softly
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = N[v * 3 + 1], w = n3(x * 1.3 + 5, y * 1.3, z * 1.3), low = y0 == null ? 0 : S(.7, 0, y - y0), s = n3(x * 1.9, y * 2.4, z * 1.9 + seed) * .62 + n3(x * 4.6, y * 5.2 + seed, z * 4.6) * .38, k = moss < -1 ? 0 : S(-.08, .1, up * .8 + (w - .5) * 1.1 + low * .35 - 1.02 + moss * .62);
+    c.copy(base).multiplyScalar(t * (.46 + 1.08 * s) * (1 - low * .3)).lerp(cool, .2 * S(.1, .9, up)); if (k) c.lerp(mossC.copy(MOSS).lerp(MOSS2, S(.25, .75, n3(x * 2.3, y * 2, z * 2.3 + 9))).multiplyScalar(.85 + w * .4), k); K.set([c.r, c.g, c.b, k], v * 4);
+  });
+  for (let i = 0; i < p.count; i++) { const v = ids[i], d = 1 - (N[v * 3] * n.getX(i) + N[v * 3 + 1] * n.getY(i) + N[v * 3 + 2] * n.getZ(i)); sum += E[i] = 1 + .55 * S(.1, .55, d) * (1 - .85 * K[v * 4 + 3]); }
+  const m = (p.count / sum) ** .7; for (let i = 0; i < p.count; i++) { const v = ids[i] * 4, e = E[i] * m; a[i * 3] = K[v] * e; a[i * 3 + 1] = K[v + 1] * e; a[i * 3 + 2] = K[v + 2] * e; } // small blocks are all edge: they must not turn white
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
 // a rough block w × h × d around its middle; taper narrows the top, round rounds it off
