@@ -1,5 +1,6 @@
 // Building: piece meshes, grid snapping, structural integrity, colliders & walkable surfaces.
 import * as THREE from 'three';
+import { refine } from './timber.js';
 import { PIECES, STABILITY, PIECE_HP } from './config.js';
 import { makeChest } from './dungeon.js';
 import { detail } from './detail.js';
@@ -254,12 +255,13 @@ export function prefabParts(id, cx, cy, cz, rotIdx, groundY) {
 export const hutParts = (cx, cy, cz, r) => prefabParts('hut', cx, cy, cz, r);
 
 const PM = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
-const OVEN = {};
+const OVEN = {}, PLAIN = new Set(['rug', 'garden', 'level', 'painting', 'tapestry', 'banner', 'spikes']);
 export const BMAT = {
-  wood: PM(0xa5753f), wood2: PM(0x7d5530), post: PM(0x5a3c22), stone: PM(0x8d8c86), stone2: PM(0x6c6b66),
-  straw: PM(0xb59a55), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
+  wood: PM(0x96704a), wood2: PM(0x74563a), post: PM(0x523c2a), stone: PM(0x8a867c), stone2: PM(0x66625b),
+  straw: PM(0xa58d58), cloth: PM(0x9a3a2a), iron: PM(0x55585e, { metalness: .5, roughness: .5 }), coal: PM(0x2a2522), slate: PM(0x3f5f86), gold: PM(0xd8a640, { metalness: .4, roughness: .45 }),
 };
 OVEN.clay = detail(PM(0xc9bda6, { roughness: .95 }), 'stone', { box: true, bump: .012, s: 1.4 });
+const KIND = new Map([[BMAT.wood, 'wood'], [BMAT.wood2, 'wood'], [BMAT.post, 'wood'], [BMAT.stone, 'stone'], [BMAT.stone2, 'stone'], [BMAT.straw, 'straw'], [BMAT.cloth, 'cloth']]);
 const LEAF = PM(0x4f7a34);
 const RUG = [0x8a2a22, 0xd8a640, 0x2a3a6a].map(c => PM(c, { roughness: 1 }));
 const PM_SAIL = detail(PM(0xe8dcc0, { roughness: 1 }), 'cloth', { box: true, s: 1, bump: .004 });
@@ -309,6 +311,7 @@ function mergeStatic(g, key) {
   if (!parts) {
     const by = new Map();
     for (const o of g.children) { o.updateMatrix(); const q = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix); q.clearGroups(); if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(q); }
+    for (const l of by.values()) if (l.some(q => !q.attributes.uv)) l.forEach(q => q.deleteAttribute('uv')); // carved shapes have no picture coordinates
     parts = [...by].map(([mat, list]) => ({ mat, geo: mergeGeometries(list) })); mergedGeo.set(key, parts);
   }
   const mats = [...new Set(g.children.map(o => o.material))]; // the ghost material differs between calls
@@ -664,6 +667,7 @@ export function makePieceMesh(id, ghost, look = 0) { // look: which picture is p
       break;
     }
   }
+  if (!ghost && !PLAIN.has(id)) refine(g, KIND);
   if (MERGE.has(id)) mergeStatic(g, key);
   if (ghost) g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return g;

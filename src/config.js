@@ -47,8 +47,8 @@ export const DAY_PRESETS = {
 };
 
 export const BIOMES = [
-  { id: 0, name: 'Зелені Пагорби', tier: 1, ground: [.34, .52, .19], grass: [.40, .66, .22], grassDens: 1.0, fog: [.72, .82, .9], fogK: 1.0 },
-  { id: 1, name: 'Сутінковий Бір', tier: 2, ground: [.21, .31, .13], grass: [.24, .42, .15], grassDens: .55, fog: [.45, .55, .5], fogK: 1.5 },
+  { id: 0, name: 'Зелені Пагорби', tier: 1, ground: [.37, .426, .26], grass: [.48, .55, .316], grassDens: 1.0, fog: [.58, .69, .81], fogK: 1.0 },
+  { id: 1, name: 'Сутінковий Бір', tier: 2, ground: [.226, .287, .214], grass: [.304, .406, .26], grassDens: .55, fog: [.45, .55, .5], fogK: 1.5 },
   { id: 2, name: 'Гнилі Топи', tier: 3, ground: [.2, .21, .12], grass: [.29, .35, .15], grassDens: .42, fog: [.42, .47, .38], fogK: 2.6, weather: 'rain' },
   { id: 3, name: 'Крижані Вершини', tier: 4, ground: [.46, .47, .45], grass: [.46, .52, .38], grassDens: .2, fog: [.85, .89, .95], fogK: 1.8, weather: 'snow', cold: true },
   { id: 4, name: 'Згарища', tier: 5, ground: [.24, .18, .15], grass: [.4, .2, .11], grassDens: .2, fog: [.66, .36, .24], fogK: 1.6, weather: 'ash' },
@@ -73,6 +73,7 @@ export const ITEMS = {
   plan1: { n: 'Рецепт: кістка', i: '🧾', use: true }, plan2: { n: 'Рецепт: мідь', i: '🧾', use: true }, plan3: { n: 'Рецепт: залізо', i: '🧾', use: true }, plan4: { n: 'Рецепт: срібло', i: '🧾', use: true }, plan5: { n: 'Рецепт: обсидіан і золото', i: '🧾', use: true },
   rune_bleed: { n: 'Руна крові', i: '🩸', use: true }, rune_frost: { n: 'Руна морозу', i: '❄️', use: true }, rune_poison: { n: 'Руна отрути', i: '☠️', use: true }, rune_fire: { n: 'Руна вогню', i: '🔥', use: true },
   web_ragout: { n: 'Павуче рагу', i: '🥘' }, bog_soup: { n: 'Болотна юшка', i: '🍲' }, peak_roast: { n: 'Печеня Вершин', i: '🍖' }, ash_feast: { n: 'Вогняний бенкет', i: '🍗' },
+  tr1: { n: 'Трофей Пагорбів', i: '💀', use: true }, tr2: { n: 'Трофей Бору', i: '💀', use: true }, tr3: { n: 'Трофей Топей', i: '💀', use: true }, tr4: { n: 'Трофей Вершин', i: '💀', use: true }, tr5: { n: 'Трофей Згарищ', i: '💀', use: true },
   t1: { n: 'Громове ікло', i: '⚡' }, t2: { n: 'Шовкова корона', i: '👑' }, t3: { n: 'Око Гідри', i: '👁️' }, t4: { n: 'Корона Інею', i: '❄️' }, t5: { n: 'Корона Змія', i: '🔥' },
 };
 
@@ -80,7 +81,11 @@ export const ITEMS = {
 export const SMELT = { copper_ore: 'copper', iron_ore: 'iron', silver_ore: 'silver', gold_ore: 'gold' }, SMELT_T = .01, SMELT_FUEL = 2, SMELT_CAP = { ore: 30, wood: 60 };
 
 // where to get each item and what it is for (shown when hovering items)
+// Trophies: what a strong foe of a land leaves behind. Studying one teaches the weak spots of that land's creatures for good.
+export const LORE = { max: 5, dmg: .04 }, TROPHY_OF = ['Зелених Пагорбів', 'Сутінкового Бору', 'Гнилих Топей', 'Крижаних Вершин', 'Згарищ'];
+const trophyInfo = k => [`Сильні вороги ${TROPHY_OF[k]}: ★★, ватажки, вартові багатих скарбів, Стражі курганів`, `Клацни, щоб вивчити: +4% шкоди звичайним ворогам ${TROPHY_OF[k]} назавжди, до +20%`];
 export const ITEM_INFO = {
+  tr1: trophyInfo(0), tr2: trophyInfo(1), tr3: trophyInfo(2), tr4: trophyInfo(3), tr5: trophyInfo(4),
   arrow_poison: ['Верстак: 10 стріл + 1 павуча залоза', 'Отруюють ворога на 5 секунд. Вибери в сумці або ще раз натисни номер лука'],
   arrow_fire: ['Верстак: 10 стріл + 1 шкура + 3 деревини', 'Підпалюють ворога. Добрі проти павуків, моховиків і льодових істот. Вибери в сумці або ще раз натисни номер лука'],
   arrow_frost: ['Верстак: 15 стріл + 1 крижане серце', 'Сповільнюють ворога. Вибери в сумці або ще раз натисни номер лука'],
@@ -607,7 +612,7 @@ export const PACK_KIN = new Set(['boar', 'greywolf', 'icewolf', 'ashhound', 'wil
 export const COWARDS = new Set(['boar', 'greywolf', 'icewolf', 'wildling', 'bandit', 'bandit_archer']);
 export const TUNE = {
   boar: [1.3, 1], ram: [1.3, 1], wildling: [1.4, 1.1], bandit: [1.3, 1], bandit_archer: [1.3, 1], shade: [1.25, 1],
-  spider: [1.7, 1.35], skeleton: [1.6, 1.35], skel_archer: [1.5, 1.25], skel_guard: [1.2, 1.3], greywolf: [1.7, 1.35], mossgiant: [1.6, 1],
+  spider: [1.7, 1.35], skeleton: [1.6, 1.35], skel_archer: [1.35, 1.15], skel_guard: [1, 1.1], greywolf: [1.7, 1.35], mossgiant: [1.6, 1],
   slime: [1.6, 1.5], drowned: [1.6, 1.45], frog: [1.5, 1.35], leech: [1.8, 1.5], bogwitch: [1.35, 1.35],
   icewolf: [1.7, 1.55], golem: [1.5, 1.15], yeti: [1.6, 1.15], wraith: [1.35, 1.35],
   savage: [1.5, 1.35], shaman: [1.4, 1.35], beetle: [1.8, 1.6], ashhound: [1.7, 1.5], magma: [2.2, 1.2],
@@ -710,8 +715,8 @@ export const DIFFS = {
 
 export const QUALITY = {
   ultra: { n: 'Ультра', pr: 2, ao: true, msaa: 4, shadow: 4096, shadowEvery: 1, grass: 90000, grassNearR: 24, grassFar: 70000, grassR: 64, view: 520, bloom: true },
-  high: { n: 'Висока', pr: 1.35, ao: false, msaa: 4, shadow: 2048, shadowEvery: 2, grass: 55000, grassNearR: 20, grassFar: 40000, grassR: 50, view: 430, bloom: true },
-  medium: { n: 'Середня', pr: 1.15, ao: false, msaa: 2, shadow: 2048, shadowEvery: 2, grass: 36000, grassNearR: 17, grassFar: 24000, grassR: 40, view: 340, bloom: true },
+  high: { n: 'Висока', pr: 1.5, ao: false, msaa: 0, shadow: 2048, shadowEvery: 2, grass: 55000, grassNearR: 20, grassFar: 40000, grassR: 50, view: 430, bloom: true },
+  medium: { n: 'Середня', pr: 1.2, ao: false, msaa: 0, shadow: 2048, shadowEvery: 2, grass: 36000, grassNearR: 17, grassFar: 24000, grassR: 40, view: 340, bloom: true },
   low: { n: 'Низька', pr: 1, ao: false, msaa: 0, shadow: 1024, shadowEvery: 3, grass: 18000, grassNearR: 14, grassFar: 10000, grassR: 30, view: 260, bloom: false },
 };
 export const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];

@@ -34,7 +34,7 @@ function pose(m, k, dt) { // k: 0..2, the whole blow
   if (m.hero) {
     const s = HC.indexOf(c); p.blocking = c === 'блок'; p.vel.z = c === 'біг' ? 9 : 0; p.swingT = s < 4 && k < 2 ? .5 * (1 - (k < 1 ? k * [.4, .4, .45, .55][s] : [.4, .4, .45, .55][s] + (k - 1) * (1 - [.4, .4, .45, .55][s]))) : 0; p.style = Math.max(0, Math.min(3, s)); p.rollT = c === 'перекид' ? .55 * (1 - k / 2) : 0; animatePlayer(m.g, p, dt); return;
   }
-  if (c === 'смерть') return animateDeath(m.g, Math.min(1, k), 1);
+  if (c === 'смерть') return animateDeath(m.g, Math.min(1, k), 1, Q.get('face') ? -1 : 1);
   m.g.userData.stun = c === 'оглушення'; animateCreature(m.g, dt, c === 'хода' ? 6 : 0, CLIPS.includes(c) && k < 2 ? k : 0, t, c); if (m.g.userData.segs) updateSerpentTrail(m.g, m.trail);
 }
 let last = performance.now(); window.models = () => models;

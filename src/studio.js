@@ -1,7 +1,7 @@
 // Item pictures: small 3D still lifes under one warm key light and a cold rim light. One renderer serves icons, the hero and the turntable.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { gearModel, makePlayerModel, dressPlayer, applyLook } from './actors.js';
+import { gearModel, makeTrophy, makePlayerModel, dressPlayer, applyLook } from './actors.js';
 import { withEnv, DET } from './detail.js';
 import { EQUIP } from './config.js';
 import { fbm } from './forge.js';
@@ -55,6 +55,7 @@ const armor = (col, isMetal) => g => {
   add(g, tor(.405, .045), M(C.dark), 0, .3, 0, Math.PI / 2).scale.y = .7; add(g, new THREE.BoxGeometry(.15, .13, .05), metal(0x9a8350), 0, .3, .3); add(g, tor(.23, .05), M(0x5e4630), 0, 1.14, 0, Math.PI / 2).scale.y = .8;
 };
 const meat = (c, o) => g => { const q = new THREE.Group(); q.rotation.z = -.55; g.add(q); add(q, sph(.46, 36), M(c, { roughness: .5, b: 7, ...o }), 0, 0).scale.set(1.18, .86, .8); add(q, cap(.08, .5), M(C.bone, { b: 1 }), .72, 0, 0, 0, 0, Math.PI / 2); for (const s of [-1, 1]) add(q, sph(.115, 16), M(C.bone, { b: 1 }), 1.04, s * .075); };
+const trophyPic = c => g => { const t = makeTrophy(); t.scale.setScalar(1.9); t.position.y = .6; t.rotation.set(-.08, -.35, 0); g.add(t); add(g, tor(.58, .035), M(c, { b: 1 }), 0, .62, -.22, -.08, -.35, 0); };
 const tusk = (o = {}) => g => { add(g, taper([[-.5, 0, 0], [-.2, .3, .05], [.2, .85, .1], [.62, 1.12, 0]], .19, .015), M(C.bone, { roughness: .4, b: 1.4, t: 'grain', ...o })); add(g, tor(.19, .03), M(C.rope), -.44, .06, 0, Math.PI / 2, .8); };
 const I = {
   wood: g => { const bark = M(0x50392a, { t: 'grain', b: 9 }), end = new THREE.MeshStandardMaterial({ map: endGrain(), roughness: .9 }); [[-.25, .22, .23], [.24, .21, .22], [0, .62, .21]].forEach(([x, y, r], i) => add(g, cyl(r, r, 1.35, 22), [bark, end, end], x, y, 0, Math.PI / 2, i * .8, 0)); g.rotation.y = .6; },
@@ -66,6 +67,7 @@ const I = {
   mushroom: g => { for (const [x, z, s, rz] of [[-.15, 0, 1, .1], [.4, .18, .62, -.25]]) { const q = new THREE.Group(); q.position.set(x, 0, z); q.scale.setScalar(s); q.rotation.z = rz; g.add(q); add(q, lathe([[0, 0], [.17, .02], [.11, .3], [.13, .6], [0, .62]]), M(0xd8c9ab, { t: 'grain' })); add(q, lathe([[0, .55], [.4, .5], [.46, .54], [.36, .78], [.16, .92], [0, .95]]), M(0x8c3a22, { roughness: .5 })); for (let i = 0; i < 8; i++) { const a = i * 2.4, r = .1 + i * .032; add(q, sph(.04, 8), M(0xe6dcc6), Math.cos(a) * r, .93 - r * r * 1.7, Math.sin(a) * r).scale.y = .5; } } },
   meat: meat(0x9a2f2a), cooked: meat(0x6a3417, { roughness: .4 }), stew: bowl(0x6a3a1a, [0xc4702a, 0x7a4a2a, 0xc4702a, 0x5a6a2a, 0x7a4a2a, 0xd0a050]), soup: bowl(0x9a7a48, [0x8c3a22, 0xe0d0b0, 0x8c3a22, 0x5a6a2a, 0xe0d0b0]),
   tusk: tusk(), t1: tusk({ color: 0xbfd6e0, emissive: 0x3f9fd0, emissiveIntensity: .7, emissiveMap: T.grain }),
+  tr1: trophyPic(0x6f8a3a), tr2: trophyPic(0x3a5a4a), tr3: trophyPic(0x6a6a2a), tr4: trophyPic(0x7fb0d0), tr5: trophyPic(0xc04a1a),
   bone: g => { const m = M(C.bone, { b: 2 }), q = new THREE.Group(); q.rotation.z = .75; g.add(q); add(q, lathe([[0, -.6], [.1, -.55], [.075, 0], [.1, .55], [0, .6]]), m); for (const y of [-1, 1]) for (const x of [-1, 1]) add(q, sph(.13), m, x * .1, y * .6); },
   gland: g => { add(g, sph(.42), M(0x5e2230, { roughness: .3, b: 7 }), 0, .4).scale.set(1.1, .92, 1); for (let i = 0; i < 6; i++) { const a = i * 1.05; add(g, taper([[Math.cos(a) * .2, .7, Math.sin(a) * .2], [Math.cos(a) * .5, .55, Math.sin(a) * .45], [Math.cos(a) * .55, .1, Math.sin(a) * .5]], .035, .015, 14), M(0xc9c2b8, { roughness: .4 })); } },
   slime: g => { add(g, sph(.45, 32), new THREE.MeshPhysicalMaterial({ color: 0x6f9a34, roughness: .12, clearcoat: 1, transparent: true, opacity: .82, emissive: 0x2a4a08, emissiveIntensity: .7 }), 0, .34).scale.set(1.1, .8, 1); for (let i = 0; i < 5; i++) add(g, sph(.12 - i * .012, 16), M(0x86ad48, { roughness: .15, b: 0 }), Math.cos(i * 1.7) * .5, .1, Math.sin(i * 1.7) * .5); },

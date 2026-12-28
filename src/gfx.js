@@ -1,6 +1,7 @@
 // Shaders & rendering: height fog, terrain, trees (wind), GPU grass, sky, water, weather, post-processing.
 import * as THREE from 'three';
 import { detail, DET } from './detail.js';
+import { leafy } from './foliage.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -125,9 +126,9 @@ export function treeMaterial() {
         transformed.x += sway * hk * hk * .01; transformed.z += sway * hk * hk * .006;
       #endif`);
   };
-  return detail(m, 'bark', { s: .42, bump: .1, leafy: 'leaf', season: 1 });
+  return leafy(detail(m, 'bark', { s: .42, bump: .1, leafy: 'leaf', season: 1 }));
 }
-export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .45, bump: .08, leafy: 'leaf', season: 1 }); }
+export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .8, bump: .035, amt: .75, leafy: 'leaf', season: 1 }); }
 
 // ---------- GPU grass: positions wrap around the player, height/tint/density read from textures ----------
 function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
@@ -137,7 +138,7 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(21).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   geo.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6]);
   const off = new Float32Array(count * 4), rnd = new Float32Array(count), r = mulberry(seed);
-  for (let i = 0; i < count; i++) { off[i * 4] = r() * R * 2; off[i * 4 + 1] = r() * R * 2; off[i * 4 + 2] = r() * 6.283; off[i * 4 + 3] = .28 + r() * .42; rnd[i] = r(); }
+  for (let i = 0; i < count; i++) { off[i * 4] = r() * R * 2; off[i * 4 + 1] = r() * R * 2; off[i * 4 + 2] = r() * 6.283; off[i * 4 + 3] = .17 + r() * .33; rnd[i] = r(); }
   geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
   geo.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rnd, 1));
   geo.instanceCount = count;
@@ -161,7 +162,7 @@ function grassLayer(world, count, R, SIZE, center, inner, wide, seed) {
         float dist = length(wp - cameraPosition.xz);
         float fade = (1. - smoothstep(uR * .62, uR * .97, dist)) * (uInner > 0. ? smoothstep(uInner * .75, uInner, dist) : 1.);
         float keep = step(aRnd, gi.a) * step(.1, gy) * step(texture2D(uCut, tuv).r, .4);
-        float hgt = aOff.w * (.55 + .5 * gi.a) * fade * keep * (1. - .45 * uSeason.y) * step(aRnd * .8, 1.15 - uSeason.y * .6);
+        float hgt = aOff.w * (.5 + .75 * smoothstep(.25, .85, fh_vn(wp * .23 + 3.))) * (.55 + .5 * gi.a) * fade * keep * (1. - .45 * uSeason.y) * step(aRnd * .8, 1.15 - uSeason.y * .6);
         float hk = position.y;
         float c = cos(aOff.z), s = sin(aOff.z);
         transformed.xz = mat2(c, s, -s, c) * transformed.xz;
@@ -374,7 +375,14 @@ export function makePost(renderer, scene, camera, hideForAO, samples = 4) {
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float uVig, uSat, uFlash, uHurt; uniform vec3 uTint; varying vec2 vUv;
       void main(){
-        vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
+        // Smooth edges (FXAA): costs a tenth of multisampling, which used to take half of every frame
+        vec2 px = 1. / vec2(textureSize(tDiffuse, 0)); vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb; const vec3 lw = vec3(.299, .587, .114);
+        float nw = dot(texture2D(tDiffuse, vUv + vec2(-1., -1.) * px).rgb, lw), ne = dot(texture2D(tDiffuse, vUv + vec2(1., -1.) * px).rgb, lw), sw = dot(texture2D(tDiffuse, vUv + vec2(-1., 1.) * px).rgb, lw), se = dot(texture2D(tDiffuse, vUv + px).rgb, lw), mm = dot(col, lw);
+        float lo = min(mm, min(min(nw, ne), min(sw, se))), hi = max(mm, max(max(nw, ne), max(sw, se)));
+        if (hi - lo > max(.045, hi * .11)) {
+          vec2 dir = vec2(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se)); dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * .03, .008)), -6., 6.) * px;
+          vec3 A = .5 * (texture2D(tDiffuse, vUv - dir / 6.).rgb + texture2D(tDiffuse, vUv + dir / 6.).rgb), B = A * .5 + .25 * (texture2D(tDiffuse, vUv - dir * .5).rgb + texture2D(tDiffuse, vUv + dir * .5).rgb); float lb = dot(B, lw); col = lb < lo || lb > hi ? A : B;
+        }
         float l = dot(col, vec3(.2126, .7152, .0722));
         col = mix(vec3(l), col, uSat);
         col = (col - .5) * 1.06 + .5;

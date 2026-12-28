@@ -1,9 +1,11 @@
 // Procedural island: biomes, heightfield, instanced resources in chunks, boss altars, map image.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cutRock, hewn, weather, place } from './stone.js';
 import { makeNoise, mulberry, S } from './noise.js';
 import { BIOMES, RES, BIOME_RES, BOSSES, LORDS } from './config.js';
 import { terrainMaterial, treeMaterial, propMaterial } from './gfx.js';
+import { farTree, limb, joinLeafy, leafCrown, leafDepth, firBranch, firCards } from './foliage.js';
 
 export const SIZE = 1400, HALF = SIZE / 2, SEG = 400, STEP = SIZE / SEG, W = SEG + 1, WATER = 0;
 const CH = 175, NC = SIZE / CH;
@@ -37,30 +39,40 @@ function buildKindGeometries() {
     }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
   };
-  const crown = (sd, n, R, cy, spread, r0, r1, cols, flat) => { const q = mulberry(sd), out = []; for (let i = 0; i < n; i++) { const an = i / n * 6.28 + q(), d = i ? spread * (.55 + q() * .5) : 0; out.push(clump(r0 + q() * (r1 - r0) + (i ? 0 : R), Math.cos(an) * d, cy + (i ? (q() - .55) * spread * .9 : spread * .25), Math.sin(an) * d, cols[i % cols.length], sd * 31 + i, flat)); } return out; };
-  const birchAt = (sd, lean, h) => mergeGeometries([
-    col(tr(cyl(.13, .25, h, 7), lean * h * .3, h / 2, 0, 0, 0, -lean * .55), 0xe8e4d8), ...[.22, .42, .6, .78].map((k, i) => col(tr(cyl(.17 + (1 - k) * .07, .18 + (1 - k) * .07, .1 + i % 2 * .08), lean * h * .55 * k + (k - .5) * lean * .4, h * k, 0, 0, 0, -lean * .55), 0x2a2622)),
-    ...crown(sd, 6, .35, h * .92, 1.15, .75, 1.15, [0x8fbf4d, 0x7fae45, 0x9ac85a], 1.15).map(g => g.translate(lean * h * .55, 0, 0)),
-  ]);
-  G.birch = birchAt(3, 0, 6); G['birch#1'] = birchAt(8, .12, 6.8); G['birch#2'] = birchAt(14, -.09, 5.2);
-  const oakAt = (sd, h, sp) => mergeGeometries([
-    col(tr(cyl(.42, .72, h, 8), 0, h / 2, 0), 0x5a3e28), ...[0, 1.3, 2.5, 3.9, 5.1].map(a => col(tr(cyl(.1, .3, 1.5, 5), Math.cos(a) * .62, .3, Math.sin(a) * .62, Math.sin(a) * .9, 0, -Math.cos(a) * -.9), 0x503622)),
-    ...[.3, 2.4, 4.4].map((a, i) => col(tr(cyl(.13, .26, 2.6, 6), Math.cos(a) * .95, h * .92, Math.sin(a) * .95, Math.sin(a) * .8, 0, -Math.cos(a) * .8), 0x5a3e28)),
-    ...crown(sd, 8, .7, h + 1.7, sp, 1.25, 1.85, [0x4f7f2f, 0x5a8a33, 0x46752a], .8),
-  ]);
-  G.oak = oakAt(21, 4.2, 2.15); G['oak#1'] = oakAt(27, 3.5, 2.6); G['oak#2'] = oakAt(33, 5, 1.85);
-  // Firs: many ragged skirts of branches, their tips hanging down
-  const pine = (c1, c2, cap, sd = 1, tall = 1, wide = 1) => {
-    const q = mulberry(sd * 77), n = 7, parts = [col(tr(cyl(.13, .34, 5.5 * tall, 6), 0, 2.75 * tall, 0), 0x5b3b24)];
-    for (let i = 0; i < n; i++) {
-      const k = i / (n - 1), r = (2.35 - 1.95 * k) * wide * (.9 + q() * .2), h = 1.75 - .45 * k, y = (2 + k * 6.3) * tall, g = new THREE.ConeGeometry(r, h, 11, 1, true).toNonIndexed(), p = g.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color(i % 2 ? c2 : c1), snow = new THREE.Color(0xf2f6fa), tw = q() * 6;
-      for (let v = 0; v < p.count; v++) { const low = p.getY(v) < 0, an = Math.round(Math.atan2(p.getX(v), p.getZ(v)) / 6.283 * 11), j = low ? (an % 2 ? 1.06 : .78) : 1; if (low) p.setXYZ(v, p.getX(v) * j, p.getY(v) - (an % 2 ? .28 : 0), p.getZ(v) * j); const cc = cap && !low ? snow : c, l = low ? 1.05 : .72; a[v * 3] = cc.r * (cap && !low ? 1 : l); a[v * 3 + 1] = cc.g * (cap && !low ? 1 : l); a[v * 3 + 2] = cc.b * (cap && !low ? 1 : l); }
-      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); g.computeVertexNormals(); parts.push(tr(g, (q() - .5) * .12, y, (q() - .5) * .12, 0, tw, 0));
-    }
-    return mergeGeometries(parts);
+  const birchAt = (sd, lean, h) => {
+    const q = mulberry(sd * 53), at = k => [lean * h * .55 * k * k + Math.sin(k * 5 + sd) * .07, Math.cos(k * 4 + sd) * .06], parts = [], blobs = [];
+    parts.push(limb([-.03, .06, .2, .4, .6, .8, 1].map(k => { const [x, z] = at(Math.max(0, k)); return [x, k * h, z, (.21 - .15 * k) * (k < .07 ? 1.3 : 1)]; }), 0xdcd8cc));
+    for (let i = 0; i < 9; i++) { const k = .08 + i * .09 + q() * .04, [x, z] = at(k), r = .218 - .15 * k; parts.push(col(tr(cyl(r, r, .04 + q() * .09, 7), x, k * h, z, 0, q() * 6, 0), 0x2a2622)); }
+    for (let i = 0; i < 8; i++) { const k = .5 + i * .055, [x, z] = at(k), a = i * 2.4 + sd, L = (1.55 - .8 * (k - .5) * 2) * (.85 + q() * .3), y = k * h; parts.push(limb([[x, y, z, .055], [x + Math.cos(a) * L * .55, y + L * .5, z + Math.sin(a) * L * .55, .035], [x + Math.cos(a) * L, y + L * .52, z + Math.sin(a) * L, .012]], 0x8a8478, 4)); blobs.push([x + Math.cos(a) * L * .82, y + L * .36, z + Math.sin(a) * L * .82, .62 + q() * .22]); }
+    const [tx, tz] = at(1); blobs.push([tx, h + .15, tz, .74], [tx * .9, h * .86, tz, .82]);
+    return joinLeafy([...parts, leafCrown(blobs, [0x8c9c52, 0x6f8646, 0x9fab62], { per: 11, size: .78, seed: sd, flat: 1.05 })]);
   };
-  G.pine = pine(0x2d5a32, 0x346639, false, 1); G['pine#1'] = pine(0x2f5e36, 0x3a6a3c, false, 2, 1.16, .84); G['pine#2'] = pine(0x2a5430, 0x346639, false, 3, .84, 1.08);
-  G.pine_dark = pine(0x1d3d26, 0x234a2d, false, 4); G['pine_dark#1'] = pine(0x1f4129, 0x274f31, false, 5, 1.2, .82);
+  G.birch = birchAt(3, 0, 6); G['birch#1'] = birchAt(8, .12, 6.8); G['birch#2'] = birchAt(14, -.09, 5.2);
+  const oakAt = (sd, h, sp) => {
+    const q = mulberry(sd * 37), parts = [], blobs = [], b0 = 0x5a4634, tw = q() * 6;
+    parts.push(limb([[0, -.3, 0, .86], [0, .25, 0, .62], [.1, 1.2, .05, .47], [.02, h * .62, -.06, .42], [-.08, h * .86, .03, .36]], b0, 9));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + q() * .5, L = 1.1 + q() * .5; parts.push(limb([[Math.cos(a) * .25, .75, Math.sin(a) * .25, .3], [Math.cos(a) * L * .62, .16, Math.sin(a) * L * .62, .2], [Math.cos(a) * L, -.2, Math.sin(a) * L, .07]], b0, 5)); }
+    for (let i = 0; i < 6; i++) {
+      const a = tw + i * 1.047 + (q() - .5) * .5, L = sp * (.75 + q() * .4), y0 = h * (.66 + (i % 3) * .1), up = 1 + q() * 1.1, X = Math.cos(a), Z = Math.sin(a);
+      parts.push(limb([[X * .1, y0 - .15, Z * .1, .25], [X * L * .4, y0 + up * .3, Z * L * .4, .18], [X * L * .75, y0 + up * .95, Z * L * .75, .11], [X * L, y0 + up * 1.35, Z * L, .04]], b0, 6));
+      blobs.push([X * L * .98, y0 + up * 1.3, Z * L * .98, 1.02 + q() * .3]); if (i % 2) blobs.push([X * L * .5, y0 + up * 1.2 + .8, Z * L * .5, 1.1]);
+    }
+    blobs.push([0, h + 1.9, 0, 1.25], [.3, h + 1, -.2, 1.2]);
+    return joinLeafy([...parts, leafCrown(blobs, [0x55703a, 0x6d8443, 0x476135], { per: 15, size: .8, seed: sd, flat: .82 })]);
+  };
+  G.oak = oakAt(21, 4.2, 2.15); G['oak#1'] = oakAt(27, 3.5, 2.6); G['oak#2'] = oakAt(33, 5, 1.85);
+  // Firs: whorls of drooping branches, long at the bottom and short at the top, with bare wood showing between them
+  const pine = (c1, c2, cap, sd = 1, tall = 1, wide = 1) => {
+    const q = mulberry(sd * 77), H = 9.1 * tall, quads = [], parts = [limb([[0, -.2, 0, .36], [0, .4, 0, .27], [.05, H * .4, .03, .17], [0, H * .97, 0, .025]], 0x5a4332, 7)], rows = 13;
+    for (let i = 0; i < 5; i++) { const a = q() * 6.28, L = .5 + q() * .6, y = (1.6 + i * .3) * tall; parts.push(limb([[0, y, 0, .045], [Math.cos(a) * L, y - .12, Math.sin(a) * L, .012]], 0x4a3a2e, 3)); } // dead twigs under the crown
+    for (let i = 0; i < rows; i++) {
+      const k = i / (rows - 1), y = (3.35 + k ** .92 * 5.4) * tall, n = Math.round(7 - 3.4 * k), a0 = i * 2.4 + q();
+      for (let j = 0; j < n; j++) firBranch(quads, y + (q() - .5) * .3, a0 + (j + q() * .4) / n * 6.283, (2.2 * (1 - k) ** .85 + .38) * wide * (.8 + q() * .32), .34 + .1 * k, .28 - k * .16 + q() * .1, j % 2 ? c2 : c1, .82 + q() * .4, sd * 991 + i * 31 + j, cap);
+    }
+    return joinLeafy([...parts, firCards(quads)]);
+  };
+  G.pine = pine(0x2c5044, 0x41664f, false, 1); G['pine#1'] = pine(0x315443, 0x4a6b50, false, 2, 1.16, .84); G['pine#2'] = pine(0x294b41, 0x3f624c, false, 3, .84, 1.08);
+  G.pine_dark = pine(0x24452f, 0x2f573a, false, 4); G['pine_dark#1'] = pine(0x274a33, 0x335c3d, false, 5, 1.2, .82);
   G.pine_snow = pine(0x2b4c3a, 0x2f5440, true, 6); G['pine_snow#1'] = pine(0x2b4c3a, 0x2f5440, true, 7, 1.12, .86);
   G.dead = mergeGeometries([
     col(tr(cyl(.18, .34, 5.5, 6), 0, 2.75, 0, .05, 0, .04), 0x4a4036),
@@ -71,17 +83,20 @@ function buildKindGeometries() {
     col(tr(cyl(.07, .13, 2, 5), .7, 3.6, 0, 0, 0, -1), 0x231d1a), col(tr(cyl(.06, .12, 1.7, 5), -.6, 3, .2, .3, 0, 1.1), 0x231d1a),
     col(tr(ico(.25, 0), .2, 1.2, .38), 0xff6a1a), col(tr(ico(.18, 0), -.3, 2.2, .32), 0xff8a2a),
   ]);
-  const bushBase = () => [col(tr(ico(.85, 1), 0, .6, 0, 0, 0, 0, 1, .75, 1), 0x3d7834), col(tr(ico(.6, 1), .5, .45, .3), 0x356d2e), col(tr(ico(.55, 1), -.45, .42, -.3), 0x447f38)];
+  const bushBase = () => [limb([[0, 0, 0, .05], [.3, .5, .1, .02]], 0x4a3a2a, 3), limb([[0, 0, 0, .05], [-.3, .45, -.15, .02]], 0x4a3a2a, 3), leafCrown([[0, .62, 0, .62], [.52, .45, .3, .46], [-.48, .42, -.3, .44], [.1, .4, -.5, .4]], [0x4c7a38, 0x3f6a32, 0x5a8640], { per: 12, size: .8, seed: 9 })];
   const berries = [];
   const br = mulberry(5);
-  for (let i = 0; i < 9; i++) { const a = br() * 6.28; berries.push(col(tr(new THREE.SphereGeometry(.1, 6, 4), Math.cos(a) * .75, .45 + br() * .5, Math.sin(a) * .65), 0x3a3ac8)); }
-  G.bush = mergeGeometries([...bushBase(), ...berries]);
-  G.bush_empty = mergeGeometries(bushBase());
+  for (let i = 0; i < 14; i++) { const a = br() * 6.28, u = br() * .8; berries.push(col(tr(new THREE.SphereGeometry(.075, 6, 4), Math.cos(a) * .82 * Math.sqrt(1 - u * u), .5 + u * .62, Math.sin(a) * .74 * Math.sqrt(1 - u * u)), i % 3 ? 0x4646d8 : 0x6a5ae8)); }
+  G.bush = joinLeafy([...bushBase(), ...berries]);
+  G.bush_empty = joinLeafy(bushBase());
   G.mushroom = mergeGeometries([col(tr(cyl(.07, .09, .3, 6), 0, .15, 0), 0xefe6d2), col(tr(new THREE.SphereGeometry(.22, 8, 5, 0, 6.29, 0, 1.6), 0, .3, 0, 0, 0, 0, 1, .7, 1), 0xb8341f), col(tr(cyl(.05, .07, .22, 6), .3, .11, .1), 0xefe6d2), col(tr(new THREE.SphereGeometry(.15, 8, 5, 0, 6.29, 0, 1.6), .3, .22, .1, 0, 0, 0, 1, .7, 1), 0xc24a28)]);
-  const rockG = (base, vein, n) => {
-    const parts = [col(dod(1), base)];
+  const rockG = (base, vein, n, moss = 0) => {
+    const body = cutRock(1.12, n + 5, { sq: .92 }), parts = [weather(body, base, { moss, seed: n + 2 })], p = body.attributes.position;
     const r = mulberry(n * 7 + 1);
-    if (vein) for (let i = 0; i < n; i++) { const a = r() * 6.28, y = r() * .9 - .2; parts.push(col(tr(oct(.22 + r() * .12), Math.cos(a) * .78, y, Math.sin(a) * .78, r(), r(), r()), vein)); }
+    if (vein) for (let i = 0; i < n * 2; i++) { // ore stands out of the stone in clusters of crystals
+      const a = r() * 6.28, y = r() * 1.3 - .35, s = Math.sqrt(Math.max(.1, 1 - y * y)), d = new THREE.Vector3(Math.cos(a) * s, y, Math.sin(a) * s); let R = 0; for (let v = 0; v < p.count; v += 2) { const L = Math.hypot(p.getX(v), p.getY(v), p.getZ(v)), k = (p.getX(v) * d.x + p.getY(v) * d.y + p.getZ(v) * d.z) / L; if (k > .93) R = Math.max(R, L); }
+      parts.push(col(tr(oct(.17 + r() * .13), d.x * R * .97 + (r() - .5) * .2, d.y * R * .97 + (r() - .5) * .2, d.z * R * .97 + (r() - .5) * .2, r() * 3, r() * 3, r() * 3, 1, 1.5, .8), vein));
+    }
     return mergeGeometries(parts);
   };
   G.branch = mergeGeometries([col(tr(cyl(.05, .07, 1.3, 5), 0, .06, 0, 0, 0, Math.PI / 2), 0x6b4a2f), col(tr(cyl(.03, .04, .5, 4), .25, .1, .15, 0, .6, Math.PI / 2), 0x5b3b24), col(tr(cyl(.025, .035, .4, 4), -.3, .09, -.1, 0, -.8, Math.PI / 2), 0x7a5a38)]).rotateZ(.32).translate(0, .22, 0);
@@ -100,8 +115,8 @@ function buildKindGeometries() {
   { const q = mulberry(47), p = []; for (let i = 0; i < 16; i++) { const a = q() * 6.28, d = q() * .6, x = Math.cos(a) * d, z = Math.sin(a) * d, h = .25 + q() * .3; p.push(col(tr(cyl(.012, .016, h, 3), x, h / 2, z), 0x4f7a34), col(tr(new THREE.ConeGeometry(.05, .2, 4), x, h + .06, z), i % 3 ? 0xa86ac0 : 0xc88ad8)); } G.heather = mergeGeometries(p); }
   G.log = mergeGeometries([col(tr(cyl(.36, .42, 3.4, 9), 0, .32, 0, 0, 0, Math.PI / 2), 0x5a4230), col(tr(cyl(.3, .3, .04, 9), 1.72, .32, 0, 0, 0, Math.PI / 2), 0xb08a5a), col(tr(cyl(.1, .14, .9, 5), -.5, .75, .15, .3, 0, .4), 0x5a4230), ...[-1.1, -.3, .6, 1.2].map((x, i) => clump(.36, x, .6, (i % 2 - .5) * .2, 0x5f8a3a, 60 + i, .35))]);
   G.stump = mergeGeometries([col(tr(cyl(.38, .55, .6, 9), 0, .28, 0), 0x5a4230), col(tr(cyl(.35, .35, .03, 9), 0, .6, 0), 0xb89060), ...[.4, 2.4, 4.5].map(a => col(tr(cyl(.06, .16, .7, 5), Math.cos(a) * .5, .1, Math.sin(a) * .5, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1), 0x503a2a)), clump(.2, .3, .6, .1, 0x5f8a3a, 71, .5)]);
-  { const p = [], q = mulberry(53); for (const [x, y, z, r] of [[0, .55, 0, 1.15], [.95, .3, .5, .7], [-.8, .25, -.55, .62]]) { const g = new THREE.IcosahedronGeometry(r, 1), v = g.attributes.position; for (let i = 0; i < v.count; i++) { const u = v.getX(i), w = v.getY(i), t = v.getZ(i), m = 1 + .16 * Math.sin(u * 3.1 + x * 9) * Math.cos(t * 2.7 + r) + .1 * Math.sin(w * 4 + u); v.setXYZ(i, u * m + x, w * m * .85 + y, t * m + z); } g.computeVertexNormals(); p.push(col(g, q() < .5 ? 0x85857e : 0x92918a)); } p.push(clump(.7, .1, 1.35, 0, 0x5f7f3c, 81, .3)); G.boulder = mergeGeometries(p); }
-  G.rock = rockG(0x8a8a86, 0, 0);
+  G.boulder = mergeGeometries([[0, .55, 0, 1.25], [1, .3, .5, .75], [-.85, .25, -.6, .66]].map(([x, y, z, r], i) => weather(place(cutRock(r, 40 + i), x, y, z), i ? 0x7c7a73 : 0x88857d, { moss: .8, seed: 50 + i })));
+  G.rock = rockG(0x8a8781, 0, 0, .62);
   G.ore_cu = rockG(0x6e655c, 0xd2783a, 9);
   G.ore_fe = rockG(0x45423f, 0x8a4a2a, 9);
   G.ore_ag = rockG(0x9aa0a8, 0xf2f6fb, 9);
@@ -408,7 +423,7 @@ export function createWorld(seed) {
 
   // instanced meshes per chunk (every list of things has to be complete by now)
   const group = new THREE.Group();
-  const chunks = [];
+  const chunks = [], FAR = {};
   const tmat = treeMaterial(), pmat = propMaterial();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -417,8 +432,8 @@ export function createWorld(seed) {
     const ch = { i: ci, x: -HALF + (cx + .5) * CH, z: -HALF + (cz + .5) * CH, meshes: [] };
     for (const kind in kinds) for (let vr = 0, nv = KG[kind + '#2'] ? 3 : KG[kind + '#1'] ? 2 : 1; vr < nv; vr++) {
       const list = nv > 1 ? kinds[kind].filter(r => Math.floor(Math.abs(r.x * 7 + r.z * 13)) % nv === vr) : kinds[kind]; if (!list.length) continue;
-      const isTree = RES[kind]?.tree, geoKey = vr ? kind + '#' + vr : kind;
-      const im = new THREE.InstancedMesh(KG[geoKey], isTree || kind === 'fern' || kind === 'reed' || kind === 'heather' ? tmat : pmat, list.length);
+      const isTree = RES[kind]?.tree, soft = isTree || ['bush', 'bush_empty', 'fern', 'reed', 'heather'].includes(kind), geoKey = vr ? kind + '#' + vr : kind;
+      const im = new THREE.InstancedMesh(KG[geoKey], soft ? tmat : pmat, list.length); if (soft) im.customDepthMaterial = leafDepth();
       im.userData.noShadow = kind === 'mushroom' || kind === 'fern' || kind === 'reed' || kind === 'heather' || kind === 'branch' || kind === 'pebble' || kind === 'flower' || kind === 'wild_carrot' || kind === 'wild_barley'; im.castShadow = !im.userData.noShadow; im.receiveShadow = true;
       list.forEach((r, idx) => {
         e.set(0, r.rot, 0); q.setFromEuler(e);
@@ -429,6 +444,7 @@ export function createWorld(seed) {
         const j = .88 + ((r.id * 9301 + 49297) % 233280) / 233280 * .24;
         const w = isTree ? ((r.id * 4271 + 911) % 1000 / 1000 - .5) * .22 : 0; im.setColorAt(idx, cc.setRGB(j * (1 + w), j, j * (1 - w * .6))); // some a little warmer, some cooler
       });
+      if (isTree && KG[geoKey].attributes.aLeaf) { im.userData.near = KG[geoKey]; im.userData.far = FAR[geoKey] ||= farTree(KG[geoKey]); }
       im.userData.small = ['fern', 'reed', 'heather', 'flower', 'mushroom', 'branch', 'pebble', 'stump'].includes(kind); // not worth drawing far away
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
@@ -464,7 +480,8 @@ export function createWorld(seed) {
       const d = Math.hypot(c.x - px, c.z - pz);
       const ex = Math.max(Math.abs(c.x - px) - CH / 2, 0), ez = Math.max(Math.abs(c.z - pz) - CH / 2, 0);
       const vis = d < view + 120, sh = Math.hypot(ex, ez) < 70; // only chunks that touch the shadow area cast shadows
-      for (const m of c.meshes) { m.visible = vis && (!m.userData.small || d < 200); m.castShadow = sh && !m.userData.noShadow; }
+      const gap = Math.hypot(ex, ez), far = gap > 35;
+      for (const m of c.meshes) { m.visible = vis && (!m.userData.small || gap < 60); m.castShadow = sh && !m.userData.noShadow; if (m.userData.far) m.geometry = far ? m.userData.far : m.userData.near; }
     }
   }
 
@@ -501,14 +518,16 @@ export function createWorld(seed) {
     }
     return old;
   }
-  function trails(places) { // each place is joined to the nearest one that already has a path
-    const on = [{ x: 0, z: 4 }], rest = places.filter(p => Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40);
+  function trails(places, start) { // each place is joined to the nearest one that already has a path; returns the ways: [{ a, b, d, pts }]
+    const legs = [], on = [start], rest = places.filter(p => Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40);
     while (rest.length) {
       let best = null; for (const p of rest) for (const q of on) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (!best || d < best.d) best = { p, q, d }; }
-      rest.splice(rest.indexOf(best.p), 1); on.push(best.p); if (best.d > 260) continue;
+      rest.splice(rest.indexOf(best.p), 1); on.push(best.p); if (best.d > 330) continue;
       const { p, q, d } = best, nx = -(p.z - q.z) / d, nz = (p.x - q.x) / d, amp = Math.min(14, d * .1), ph = (p.x * 3 + q.z) % 6.28;
-      for (let t = 5; t < d - 6; t += .8) { const k = t / d, o = Math.sin(k * 9 + ph) * amp * Math.sin(k * Math.PI), x = q.x + (p.x - q.x) * k + nx * o, z = q.z + (p.z - q.z) * k + nz * o; if (groundY(x, z) > .9 && slopeAt(x, z) < .75 && N.vnoise(x * .11, z * .11) > .22) clearGrass(x, z, .75 + .3 * N.vnoise(x * .3, z * .3)); }
+      const pts = []; legs.push({ a: q, b: p, d, pts });
+      for (let t = 5; t < d - 6; t += .8) { const k = t / d, o = Math.sin(k * 9 + ph) * amp * Math.sin(k * Math.PI), x = q.x + (p.x - q.x) * k + nx * o, z = q.z + (p.z - q.z) * k + nz * o; pts.push([x, z]); if (groundY(x, z) > .9 && slopeAt(x, z) < .75 && N.vnoise(x * .11, z * .11) > .08) clearGrass(x, z, .95 + .4 * N.vnoise(x * .3, z * .3)); }
     }
+    return legs;
   }
   const keepOff = altars.map(a => ({ x: a.x, z: a.z, r: 13 })); // ruins and barrows are added by the game: their stones must not hang in the air
   // The edits that make a box (half sizes hx, hz) flat at height y with a soft edge around it, or null when that is not possible.
@@ -569,7 +588,7 @@ export function createWorld(seed) {
   function addPlanted(r) {
     const n = KG[r.kind + '#2'] ? 3 : KG[r.kind + '#1'] ? 2 : 1, vr = Math.floor(Math.abs(r.x * 7 + r.z * 13)) % n; r.geoKey = vr ? r.kind + '#' + vr : r.kind;
     const pool = pools[r.geoKey] ||= { list: [], im: null }; pool.list = pool.list.filter(t => t.alive); pool.list.push(r);
-    if (!pool.im || pool.list.length > pool.im.instanceMatrix.count) { const old = pool.im; pool.im = new THREE.InstancedMesh(KG[r.geoKey], tmat, Math.max(16, pool.list.length * 2)); pool.im.castShadow = pool.im.receiveShadow = true; pool.im.frustumCulled = false; if (old) { group.remove(old); old.dispose(); } group.add(pool.im); }
+    if (!pool.im || pool.list.length > pool.im.instanceMatrix.count) { const old = pool.im; pool.im = new THREE.InstancedMesh(KG[r.geoKey], tmat, Math.max(16, pool.list.length * 2)); pool.im.customDepthMaterial = leafDepth(); pool.im.castShadow = pool.im.receiveShadow = true; pool.im.frustumCulled = false; if (old) { group.remove(old); old.dispose(); } group.add(pool.im); }
     pool.im.count = pool.list.length; r.matrix = new THREE.Matrix4(); resources[r.id] = r; const k = hkey(r.x, r.z); if (!hash.has(k)) hash.set(k, []); hash.get(k).push(r);
     pool.list.forEach((t, i) => { t.mesh = pool.im; t.idx = i; pool.im.setColorAt(i, cc.setScalar(.88 + (i * 37 % 24) / 100)); if (t !== r) pool.im.setMatrixAt(i, t.matrix); }); pool.im.instanceColor.needsUpdate = true;
   }

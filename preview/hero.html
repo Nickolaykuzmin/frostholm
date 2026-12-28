@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"><title>Frostholm: герой зблизька</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#20262c}</style></head><body><script type="module">
+// The hero from several sides: ?armor=armor_fe&cloak=cloak&weapon=axe_fe&shield=1&helm=1&run=5&zoom=head
+import * as THREE from 'three';
+import { makePlayerModel, dressPlayer, animatePlayer, applyLook } from '../src/actors.js';
+import { initDetail } from '../src/detail.js';
+import { EQUIP } from '../src/config.js';
+const Q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(r.domElement); initDetail(r);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x5b6771); scene.add(new THREE.HemisphereLight(0xd6e4f5, 0x5a5040, 1.3)); const sun = new THREE.DirectionalLight(0xffe9cc, 2.8); sun.position.set(-4, 6, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 4, bottom: -3 }); sun.shadow.normalBias = .02; scene.add(sun);
+const fl = new THREE.Mesh(new THREE.CircleGeometry(9, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x59594f, roughness: 1 })); fl.receiveShadow = true; scene.add(fl);
+const head = Q.get('zoom') === 'head', angles = [.35, 1.6, Math.PI, 3.9], ms = angles.map((a, i) => { const m = makePlayerModel(); applyLook(m, { skin: +(Q.get('skin') || 0), hair: +(Q.get('hair') || 0), tunic: +(Q.get('tunic') || 1), helm: !!Q.get('helm'), beard: Q.get('beard') !== '0' }); dressPlayer(m, { weapon: Q.get('weapon') || 'sword_fe', shield: Q.get('shield') ? 'shield_wood' : null, armor: Q.get('armor'), cloak: Q.get('cloak'), back: Q.get('back'), light: Q.get('light'), amulet: Q.get('amulet') }, EQUIP); m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); m.position.x = (i - 1.5) * (head ? .72 : 1.15); m.rotation.y = a; scene.add(m); return m; });
+const cam = new THREE.PerspectiveCamera(24, innerWidth / innerHeight, .1, 60); cam.position.set(0, head ? 1.6 : 1.25, head ? 3.6 : 6.4); cam.lookAt(0, head ? 1.52 : .95, 0);
+const ps = ms.map((_, i) => ({ vel: new THREE.Vector3(0, 0, +Q.get('run') || 0), phase: i * 1.3, onGround: true, rollT: 0, swingT: 0, blocking: false })); let last = performance.now();
+r.setAnimationLoop(() => { const n = performance.now(), dt = Math.min(.05, (n - last) / 1000); last = n; ms.forEach((m, i) => animatePlayer(m, ps[i], dt)); r.render(scene, cam); window.info = r.info.render; });
+</script></body></html>

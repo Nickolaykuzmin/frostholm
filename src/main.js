@@ -18,7 +18,7 @@ import { makeChest } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const DEMO = params.get('demo'), TRIAL = DEMO === 'siege' || DEMO === 'lava'; // a trial is played by a person: the mouse works as in the real game
+const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava'; // a trial is played by a person: the mouse works as in the real game
 const settings = loadSettings();
 if (params.get('q')) settings.quality = params.get('q');
 settings.musicVol ??= .6; settings.sfxVol ??= .8;
@@ -185,7 +185,9 @@ function showCoop() {
 }
 
 // ---------- quality ----------
+let dyn = 1; // part of the full resolution, lowered when the pictures come too slowly
 function applyQuality(key, persist = true) {
+  dyn = 1;
   Q = QUALITY[key]; detailQuality(key); settings.quality = key; settings.view = Q.view; if (persist) saveSettings(settings);
   renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr)); onResize();
   post.gtao.enabled = Q.ao; post.bloom.enabled = Q.bloom;
@@ -449,7 +451,22 @@ function demoSetup() {
     g.summonBoss(alt);
   }
   if (kind === 'dungeon') { const sv = g.sites.find(x => x.kind === 'dungeon'); g.enterDungeon(sv); }
-  if (kind === 'ruin') { const sv = g.sites.find(x => x.kind === 'ruin'); P.pos.set(sv.x + 7, world.groundY(sv.x + 7, sv.z + 4), sv.z + 4); g.cam.yaw = Math.atan2(7, 4); }
+  if (kind === 'barrow') {
+    const site = g.sites.find(q => q.kind === 'dungeon' && q.biome === 0) || g.sites.find(q => q.kind === 'dungeon');
+    if (site) {
+      const x = site.x - 1.3, z = site.z + 8.7;
+      P.pos.set(x, world.groundY(x, z), z);
+      P.facing = Math.PI;
+      g.cam.yaw = -.065;
+      g.cam.pitch = .08;
+      g.cam.dist = 3.3;
+      g.st.t = +(params.get('t') ?? .704);
+      g.st.wx = { ...g.st.wx, type: 'clear', b: world.biomeAt(x, z), t: 600 };
+      applyLook(P.obj, { ...settings.look, helm: false, hair: 0, tunic: 1 });
+      dressPlayer(P.obj, g.st.equip, EQUIP);
+    }
+  }
+  if (kind === 'ruin') { const sv = g.sites.find(x => x.kind === 'ruin' && (!params.get('place') || x.place === params.get('place'))); P.pos.set(sv.x + 7, world.groundY(sv.x + 7, sv.z + 4), sv.z + 4); g.cam.yaw = Math.atan2(7, 4); }
   if ((kind === 'siege' || kind === 'lava') && g.siege.fort) { // try the burnt lands at once, dressed like somebody who has just beaten the Jarl
     const S = g.st, o = kind === 'lava' && g.siege.lake || g.siege.fort, d = kind === 'lava' ? 32 : 58; for (const b of ['b2', 'b3', 'b4']) S.bosses.add(b); S.quest = 16; S.day = 22; S.activePower = 'p4'; S.status.rested = 600;
     for (const [id, L] of [['sword_ag', 2], ['club_ag', 2], ['bow_ag', 2], ['pick4', 0], ['shield_ag', 1], ['armor_ag', 2], ['boots_fe', 1], ['cloak', 0], ['amu_hp2', 0]]) { S.owned.add(id); if (L) S.upg[id] = L; g.equip(id); }
@@ -536,7 +553,8 @@ function frame() {
     if (settings.autoQ && mode === 'play' && (!DEMO || TRIAL) && !document.hidden) {
       lowT = f < 45 ? lowT + 1 : 0;
       const i = QUALITY_ORDER.indexOf(settings.quality);
-      if (lowT >= 4 && i > 0) { applyQuality(QUALITY_ORDER[i - 1]); UI.toast(`FPS низький — якість знижено до «${Q.n}»`); lowT = 0; }
+      if (lowT >= 3 && dyn > .75) { dyn = dyn > .9 ? .86 : .74; renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pr) * dyn); onResize(); lowT = 0; } // first a slightly softer picture, only then fewer details
+      else if (lowT >= 4 && i > 0) { applyQuality(QUALITY_ORDER[i - 1]); UI.toast(`FPS низький — якість знижено до «${Q.n}»`); lowT = 0; }
     }
   }
 }

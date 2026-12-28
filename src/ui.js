@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { planTier, PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { LORE, TROPHY_OF, planTier, PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon, glyph, pretty, esc, signOf, drawSign } from './icons.js';
 import { hero, turntable } from './studio.js';
@@ -14,6 +14,7 @@ let G = null, W = null, dirty = true;
 export function init(game, world) { G = game; W = world; fit(); addEventListener('resize', fit); }
 // the interface is drawn for 1600×900 and grows or shrinks with the window
 function fit() { document.documentElement.style.setProperty('--ui', Math.max(.6, Math.min(1.7, innerWidth / 1600, innerHeight / 900)).toFixed(3)); }
+export const uiK = () => +getComputedStyle(document.documentElement).getPropertyValue('--ui') || 1;
 export function markDirty() { dirty = true; }
 
 // ---------- toasts / banners / guide ----------
@@ -107,30 +108,41 @@ export function labels(list, camera) {
 
 // ---------- build bar ----------
 const costChips = (cost, stock) => Object.entries(cost).map(([k, n]) => `<span class="chip ${stock(k) >= n ? 'got' : 'nope'}" title="${ITEMS[k].n}">${icon(k, 18)} ${stock(k) >= n ? n : `${stock(k)}/${n}`}</span>`).join('');
+const lacks = (p, stock) => Object.entries(p.cost).some(([k, n]) => stock(k) < n);
+// the whole group of the piece in hand at once: numbers and the wheel walk through it, ↑ ↓ change the group
 export function buildbar(d, aimInfo = '') {
   const b = $('#buildbar');
   $('#hud').classList.toggle('build', !!d);
   if (!d) { b.style.display = 'none'; b._h = null; return; }
   b.style.display = 'block';
-  const { list, idx, cur, ok } = d, house = list.slice(0, d.nHouse), extra = idx < 0 || idx >= house.length ? cur : null;
-  const card = (p, sel, key) => `<div class="bcard${sel ? ' sel' : ''}${Object.entries(p.cost).every(([k, n]) => d.stock(k) >= n) ? '' : ' no'}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`;
-  const html = `<div class="bcards">${extra ? card(extra, true) : ''}${house.map((p, i) => card(p, !extra && i === idx, (i + 1) % 10 + '')).join('')}<div class="bcard more"><b>Q</b><span>Усе</span></div></div>
-    <div class="binfo"><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
-    <div class="bkeys"><span><b>тримай Q</b>вибрати</span><span><b>клік</b>${cur.id === 'stonify' ? 'одна деталь' : 'поставити'}</span>${cur.id === 'stonify' ? '<span><b>Shift + клік</b>уся хата</span>' : ''}<span><b>R</b>повернути</span><span><b>C</b>така сама</span><span><b>Z</b>скасувати</span><span><b>X</b>прибрати</span><span><b>B</b>вийти</span></div>`;
+  const { list, cur, ok } = d, card = (p, key) => `<div class="bcard${p.id === cur.id ? ' sel' : ''}${lacks(p, d.stock) ? ' no' : ''}">${key ? `<b>${key}</b>` : ''}<img src="${d.thumb(p.id)}"></div>`, k = (key, text) => `<span><b>${key}</b>${text}</span>`;
+  const html = `<div class="bcards${list.length > 10 ? ' many' : ''}">${list.map((p, i) => card(p, p.id === 'level' ? '0' : i < 9 ? i + 1 : '')).join('')}</div>
+    <div class="binfo"><span class="bgrp">${glyph(GROUP_SIGN[d.group] || 'hammer')}${groupN(d.group)}</span><span class="bname">${cur.n}</span>${costChips(cur.cost, d.stock)}${ok?.ok ? '' : `<span class="bbad">${ok?.why || ''}</span>`}${aimInfo ? `<span class="dim">${aimInfo}</span>` : ''}</div>
+    <div class="bkeys">${k('Q', 'усі деталі')}${k('↑↓', 'група')}${k('V', 'попередня')}${cur.id === 'stonify' ? k('клік', 'одна') + k('Shift + клік', 'уся хата') : k('R', 'повернути') + k('C', 'така сама')}${k('Z', 'скасувати')}${k('X', 'прибрати')}${k('B', 'вийти')}</div>`;
   if (b._h !== html) { b._h = html; b.innerHTML = pretty(html); }
 }
 
-// ---------- radial build menu ----------
+// ---------- the builder's board: groups on the left, all pieces of one group, the last used ones below, the chosen one on the right ----------
+const GROUP_SIGN = { 'Дім': 'hammer', 'Готові хати': 'home', 'Великі': 'flag', 'Побут': 'flame', 'Меблі': 'bed', 'Затишок': 'lamp', 'Двір': 'leaf', 'Оборона': 'shield', 'Камінь': 'ruin' };
+const groupN = c => c === 'Великі' ? 'Великі будівлі' : c;
+export const BOARD = [1300, 760];
 export function radial(d) {
   const b = $('#radial'); $('#buildbar').style.visibility = d ? 'hidden' : '';
   if (!d) { b.style.display = 'none'; b._h = null; return; }
-  b.style.display = 'block';
-  const pos = (i, n, r) => { const a = i / n * Math.PI * 2; return `left:${(Math.sin(a) * r).toFixed(1)}px;top:${(-Math.cos(a) * r).toFixed(1)}px`; }, cur = d.items[d.ii];
-  const h = `<div class="rdisc"></div>${d.cats.map((c, i) => `<div class="rcat${i === d.ci ? ' sel' : ''}" style="${pos(i, d.cats.length, 112)}">${c}</div>`).join('')}${d.items.map((it, i) => `<div class="ritem${i === d.ii ? ' sel' : ''}${it.ok && !it.lock && !it.plan ? '' : ' no'}" style="${pos(i, d.items.length, 238)}"><img src="${it.img}">${it.lock || it.plan ? `<u>${it.plan ? '📜' : '🔒'}</u>` : ''}</div>`).join('')}
-    <div class="rmid"><b>${cur ? cur.n : d.cats[d.ci]}</b>${cur?.size ? `<span>${cur.size}</span>` : ''}${cur?.d && !cur.size && !cur.lock && !cur.plan ? `<span>${cur.d}</span>` : ''}${cur ? cur.plan ? '<span>🔒 знайди креслення 📜<br>у скарбах</span>' : cur.lock ? `<span>🔒 після боса:<br>${cur.lock}</span>` : `<div class="rcost">${costChips(cur.cost, d.stock)}</div>` : '<span>наведи й відпусти Q</span>'}</div>`;
-  if (b._h !== h) { b._h = h; b.innerHTML = pretty(h) + '<div class="rcur"></div>'; }
-  b.lastChild.style.transform = `translate(${d.cursor[0] - 4}px,${d.cursor[1] - 4}px)`;
+  b.style.display = 'block'; const x = d.hot, shut = p => p.lock || p.plan;
+  const tile = (p, attr, on, small) => `<div class="bt${on ? ' sel' : ''}${p.id === d.now ? ' now' : ''}${shut(p) || !p.ok ? ' no' : ''}${small ? ' small' : ''}" ${attr}><span class="sl${on ? ' on' : ''}"><img src="${p.img}">${shut(p) ? `<u>${glyph(p.plan ? 'scroll' : 'lock')}</u>` : ''}</span>${small ? '' : `<span class="nm">${p.n}</span>${shut(p) ? '' : `<span class="ct">${p.size && !Object.keys(p.cost).length || Object.keys(p.cost).length > 3 ? p.size || '' : Object.entries(p.cost).map(([k, n]) => `<i class="${d.stock(k) >= n ? '' : 'nope'}">${icon(k, 20)}${n}</i>`).join('')}</span>`}`}</div>`;
+  const info = !x ? '<p>Наведи на деталь.</p>' : `<div class="pic"><img src="${x.img}"></div><h2>${x.n}</h2>${x.size ? `<div class="sub">${x.size}</div>` : ''}${x.d ? `<p>${x.d}${/[.!]$/.test(x.d) ? '' : '.'}</p>` : ''}${x.plan ? `<p class="dn">${glyph('scroll')} Спершу знайди креслення: вони лежать у скарбах руїн і курганів.</p>` : x.lock ? `<p class="dn">${glyph('lock')} Відкриє перемога: ${x.lock}.</p>` : ''}
+    ${Object.entries(x.cost).map(([k, n]) => `<div class="stt${d.stock(k) >= n ? '' : ' no'}"><span>${icon(k, 30)}${ITEMS[k].n}</span><b>${d.stock(k)}<i> / ${n}</i></b></div>`).join('') || (x.lock || x.plan ? '' : '<p>Ціна залежить від місця: наведи на хату.</p>')}`;
+  const h = `<div class="brd bb"><div class="bbg">${d.cats.map((c, i) => `<div class="bbt${i === d.ci ? ' on' : ''}" data-bg="${i}">${glyph(GROUP_SIGN[c] || 'hammer')}<span>${groupN(c)}</span><em>${i + 1}</em></div>`).join('')}</div>
+    <div class="bbm"><div class="bbgrid">${d.items.map((p, i) => tile(p, `data-bi="${i}"`, i === d.ii)).join('')}</div>${d.recent.length ? `<div class="bbr"><h4>Недавні</h4>${d.recent.map((p, i) => tile(p, `data-br="${i}"`, i === d.ri, true)).join('')}</div>` : ''}</div>
+    <div class="bbd">${info}</div><div class="bbh"><span>${d.pin ? '<kbd>клік</kbd>взяти' : '<kbd>Q</kbd>відпусти, щоб узяти'}</span><span><kbd>1</kbd> – <kbd>9</kbd>або колесо: група</span><span>${d.pin ? '<kbd>Q</kbd>закрити' : '<kbd>Q</kbd>коротко: дошка лишається відкритою'}</span></div></div>`;
+  if (b._h !== h) { b._h = h; b.innerHTML = h + '<div class="rcur"></div>'; }
+  b.lastChild.style.transform = `translate(${d.cursor[0]}px,${d.cursor[1]}px)`;
 }
+// places on the board are counted from its middle, in the units it is drawn in, whatever the scale of the window
+function boardRects() { const f = $('#radial .bb').getBoundingClientRect(), k = BOARD[0] / f.width, mx = f.left + f.width / 2, my = f.top + f.height / 2; return [...document.querySelectorAll('#radial [data-bg], #radial [data-bi], #radial [data-br]')].map(e => { const r = e.getBoundingClientRect(), t = 'bg' in e.dataset ? 'g' : 'bi' in e.dataset ? 'i' : 'r'; return { k: t, i: +e.dataset['b' + t], l: (r.left - mx) * k, r: (r.right - mx) * k, t: (r.top - my) * k, b: (r.bottom - my) * k }; }); }
+export function boardAt(k, i) { const r = boardRects().find(q => q.k === k && q.i === i); return r ? [(r.l + r.r) / 2, (r.t + r.b) / 2] : [0, 0]; }
+export function boardHit(x, y) { return boardRects().find(r => x >= r.l - 4 && x <= r.r + 4 && y >= r.t - 4 && y <= r.b + 4) || null; }
 
 // ---------- HUD ----------
 const icons = { warm: ['♨️', 'Зігрітий: холод не шкодить'], anti: ['💚', 'Захист від отрути'], poison: ['☠️', 'Отрута'], burn: ['🔥', 'Гориш: перекид або вода гасить полум’я'], slow: ['🕸️', 'Сповільнення'], wet: ['💧', 'Мокрий'], cold: ['🥶', 'Холод'], hungry: ['🍽️', 'Голод: витривалість відновлюється повільніше'], rested: ['😌', 'Відпочилий'], ...Object.fromEntries(Object.entries(BLESS).map(([k, b]) => [k, [b.i, b.n]])) };
@@ -157,7 +169,7 @@ export function hud(d) {
   for (const k in d.bless || {}) if (BLESS[k]) sl.push([k, Math.ceil(d.bless[k] / 60) + 'х']);
   let sh = sl.map(([k, t]) => `<span class="st" title="${icons[k][1]}">${pretty(icons[k][0])}<em>${t}</em></span>`).join('');
   if (d.status.power) sh += `<span class="st pw">${icon('t' + d.status.power.id.slice(1), 28)}<em>${Math.ceil(d.status.power.left)}</em></span>`;
-  const sb = $('#status'); if (sb._h !== sh) { sb._h = sh; sb.innerHTML = sh; }
+  const sb = $('#status'); if (sb._h !== sh) { sb._h = sh; sb.innerHTML = sh; document.documentElement.style.setProperty('--life', $('#life').offsetHeight + 'px'); }
   // hotbar
   let hb = d.hotbar.map((w, i) => `<div class="slot${w === d.weapon ? ' sel' : ''}"><b>${i + 1}</b>${icon(w, 54)}${EQUIP[w].ranged ? `<em${d.arrowFx ? ` class="a-${d.arrowFx}"` : ''}>${d.arrows}</em>` : ''}</div>`).join('');
   if (d.potions || d.bombs || d.power || d.lamp || d.arrowK) hb += '<div class="gap"></div>';
@@ -195,8 +207,7 @@ function compass(d) {
   const poi = (x, z, cls, ch, rank, dist) => { const a = (Math.atan2(x - d.pos.x, -(z - d.pos.z)) * 180 / Math.PI + 360) % 360, rel = ((a - heading + 540) % 360) - 180; if (Math.abs(rel) < 68) list.push({ x: 50 + rel / 1.4, cls, ch, rank, dist: dist ? Math.round(far(x, z)) : 0 }); };
   for (const f of G.netDots?.() || []) poi(f.x, f.z, 'mk', '🧑', 0, 1);
   if (!d.dungeon) {
-    for (const m of d.marks) if (m.icon === '💀') poi(m.x, m.z, 'mk', m.icon, 1); else if (m.target) poi(m.x, m.z, 'tgt', m.icon, 2, 1); else if (m.icon === '🏠') poi(m.x, m.z, 'mk', m.icon, 4); else if (m.compass && far(m.x, m.z) < 90 && !['✦', '⛬', '❔'].includes(m.icon)) poi(m.x, m.z, 'mk', m.icon, 5);
-    const nb = BOSSES.find(b => !d.bosses.has(b.id)), alt = nb && d.discovered.has(nb.id) && d.altars.find(a => a.boss === nb.id); if (alt) poi(alt.x, alt.z, 'alt', 'altar', 3, 1);
+    for (const m of d.marks) if (m.icon === '💀') poi(m.x, m.z, 'mk', m.icon, 1); else if (m.target) poi(m.x, m.z, 'tgt', m.icon, 2, 1); else if (m.icon === '🏠') poi(m.x, m.z, 'mk', m.icon, 2.5, 1); else if (m.compass && far(m.x, m.z) < 90 && !['✦', '⛬', '❔'].includes(m.icon)) poi(m.x, m.z, 'mk', m.icon, 5);
   }
   const shown = []; for (const p of list.sort((a, b) => a.rank - b.rank)) if (!shown.some(q => Math.abs(q.x - p.x) < 7)) { shown.push(p); html += p.card ? `<span class="cm" style="left:${p.x}%">${p.ch}</span>` : `<span class="cp ${p.cls}" style="left:${p.x}%">${p.ch === 'altar' ? glyph('altar') : p.ch === '✦' || p.ch === '⛬' ? glyph('ruin') : pretty(p.ch)}${p.dist ? `<small>${p.dist} м</small>` : ''}</span>`; }
   if (c._h !== html) { c._h = html; c.innerHTML = html; }
@@ -271,6 +282,9 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if (big) for (const q of isles) { font(18); inkText(ctx, q.seen ? `${G.islVisited().has(q.isl.k) ? '✓ ' : ''}${q.isl.name}, рівень ${q.isl.tier}` : 'Невідомий острів', q.x + q.w / 2, q.y + q.w + 14 * z, q.seen ? INK : '#7c6446'); }
   const ex = G.explored(), known = (x, z) => ex[Math.floor((z + HALF) / SIZE * 128) * 128 + Math.floor((x + HALF) / SIZE * 128)];
+  // the ways between places, as far as they have been seen
+  ctx.save(); ctx.strokeStyle = '#5a2f14'; ctx.lineWidth = (big ? 3.2 : 3.4) * z; ctx.setLineDash(big ? [6 * z, 5 * z] : [7, 5]); ctx.lineCap = 'round'; ctx.globalAlpha = .9;
+  for (const l of G.ways?.legs || []) { let on = false; ctx.beginPath(); for (let i = 0; i < l.pts.length; i += 6) { const [wx, wz] = l.pts[i]; if (!known(wx, wz) || W.groundY(wx, wz) < .6) { on = false; continue; } const [x, y] = P(wx, wz); if (on) ctx.lineTo(x, y); else ctx.moveTo(x, y); on = true; } ctx.stroke(); } ctx.restore();
   for (const m of d.marks) if (m.rumorR) { const [x, y] = P(m.x, m.z), rr = m.rumorR / span * size; ctx.save(); ctx.setLineDash([7 * z, 6 * z]); ctx.strokeStyle = RED; ctx.lineWidth = 2 * z; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(143,36,20,.1)'; ctx.fill(); ctx.restore(); }
   if (big) for (const [i, q] of biomeLabels().entries()) { if (!near || !known(q.x, q.z)) continue; const [x, y] = P(q.x, q.z), tw = biomeLabels()[i - 1]; if (tw?.name === q.name && known(tw.x, tw.z) && Math.hypot(tw.x - q.x, tw.z - q.z) < span * .45) continue; // one name per place
     font(26, 'Forum, serif', 'italic 400'); ctx.globalAlpha = .8; inkText(ctx, q.name, x, y, '#5a341a'); ctx.globalAlpha = 1; }
@@ -287,10 +301,10 @@ function drawMap(ctx, size, cx, cz, span, d, big) {
     ctx.globalAlpha = 1;
   }
   for (const a of d.altars) {
-    if (!d.discovered.has(a.boss) && !d.bosses.has(a.boss)) continue; // only what the hero has found with his own eyes
+    if (!d.bosses.has(a.boss)) continue; // a living boss is never on the map: he has to be found
     const [x, y] = P(a.x, a.z), done = d.bosses.has(a.boss); ctx.globalAlpha = done ? .55 : 1; drawSign(ctx, 'altar', x, y, big ? 27 * z : 24, done ? INK : RED, EDGE); if (big && near) { font(17); inkText(ctx, a.def.n, x, y + 24 * z, done ? INK : RED); } ctx.globalAlpha = 1;
   }
-  for (const e of G.enemies) { if (big ? !e.bossDef : !e.aggro && !e.bossDef) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#c0301c'; ctx.strokeStyle = EDGE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, e.bossDef ? 7 : 4, 0, 7); ctx.fill(); ctx.stroke(); }
+  for (const e of G.enemies) { if (big || !e.aggro || e.bossDef) continue; const [x, y] = P(e.g.position.x, e.g.position.z); ctx.fillStyle = '#c0301c'; ctx.strokeStyle = EDGE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, e.bossDef ? 7 : 4, 0, 7); ctx.fill(); ctx.stroke(); }
   drawFriends(ctx, P, size, big);
   drawMe(ctx, ...P(d.pos.x, d.pos.z), d.yaw, big ? 12 * z : 10); ctx.restore();
 }
@@ -303,9 +317,9 @@ const BM = { open: false, span: 0, cx: 0, cz: 0 };
 const fullSpan = () => G.islands?.length ? 3300 : SIZE;
 function drawBig() { const c = $('#bigmap canvas'); if (!lastHud) return; drawMap(c.getContext('2d'), c.width, BM.cx, BM.cz, BM.span, lastHud, true); $('#mzoom').textContent = `${Math.round(fullSpan() / BM.span * 10) / 10}×`; }
 function mapSides() { // what is written around the sheet
-  const st = G.st, nb = BOSSES.find(b => !st.bosses.has(b.id)), ore = [['#e8935a', 'мідь'], ['#9a6a4a', 'залізо'], ['#eef2f7', 'срібло'], ['#b07ae0', 'обсидіан'], ['#ffcf4a', 'золото'], ['#9fe8ff', 'кристали']], sg = [['home', 'дім'], ['bed', 'ліжко'], ['chest', 'скриня'], ['flame', 'вогнище'], ['altar', 'вівтар боса'], ['ruin', 'руїни, курган'], ['check', 'зачищено'], ['tomb', 'твої речі']];
+  const st = G.st, nb = BOSSES.find(b => !st.bosses.has(b.id)), ore = [['#e8935a', 'мідь'], ['#9a6a4a', 'залізо'], ['#eef2f7', 'срібло'], ['#b07ae0', 'обсидіан'], ['#ffcf4a', 'золото'], ['#9fe8ff', 'кристали']], sg = [['home', 'дім'], ['bed', 'ліжко'], ['chest', 'скриня'], ['flame', 'вогнище'], ['altar', 'переможений бос'], ['ruin', 'руїни, курган'], ['check', 'зачищено'], ['tomb', 'твої речі']];
   $('#bigmap .navAt').innerHTML = headH('map');
-  $('#bigmap .mleg').innerHTML = `<h3>Розвідано</h3><div class="pct">${Math.round(seenShare(W.mapCanvas, G.explored()) * 100)}%</div><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}</p><div class="cutl"></div>${nb ? `<p><span>Наступний бос</span></p><h3>${nb.n}</h3><p>${BIOMES[nb.biome].name}. Для виклику:</p><div class="offr">${Object.entries(nb.offer).map(([k, n]) => `<div class="${(st.inv[k] || 0) >= n ? '' : 'no'}">${icon(k, 44)}<b>${st.inv[k] || 0} з ${n}</b></div>`).join('')}</div><div class="cutl"></div>` : ''}<h3>Позначки</h3><div class="legl">${sg.map(([k, n]) => `<div>${glyph(k)}${n}</div>`).join('')}${ore.map(([c, n]) => `<div><i style="background:${c}"></i>${n}</div>`).join('')}</div>`;
+  $('#bigmap .mleg').innerHTML = `<h3>Розвідано</h3><div class="pct">${Math.round(seenShare(W.mapCanvas, G.explored()) * 100)}%</div><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}</p><div class="cutl"></div>${(() => { const [t, h] = G.nowGoal(); return `<h3>${t}</h3><p>${h}</p><div class="cutl"></div>`; })()}<h3>Позначки</h3><div class="legl">${sg.map(([k, n]) => `<div>${glyph(k)}${n}</div>`).join('')}${ore.map(([c, n]) => `<div><i style="background:${c}"></i>${n}</div>`).join('')}</div>`;
 }
 export function toggleMap(on) {
   const m = $('#bigmap'); m.style.display = on ? 'flex' : 'none'; if (on) mapSides();
@@ -321,13 +335,17 @@ function zoomBig(k, ax, az) { const ns = Math.max(260, Math.min(fullSpan(), BM.s
 // ---------- inventory / crafting ----------
 // a station opens its own recipes; Tab opens the window where it was left
 let atSt = null, tabWas = 'bag';
-export function openCraft(station) { if (!atSt) tabWas = invTab; atSt = station; invTab = 'craft'; recTab = 'all'; recPick = ''; G.openPanel?.('inv'); }
+export function openCraft(station) { if (!atSt) tabWas = invTab; atSt = station; invTab = 'craft'; recReset(); G.openPanel?.('inv'); }
 export const atStation = () => atSt;
-export function leaveStation() { if (!atSt) return; atSt = null; invTab = tabWas; }
+export function leaveStation() { recReset(); if (!atSt) return; atSt = null; invTab = tabWas; }
 const REC_CATS = [['all', 'Усе', 'star'], ['weapon', 'Зброя', 'sword'], ['tool', 'Знаряддя', 'pick'], ['armor', 'Захист', 'shield'], ['food', 'Їжа й зілля', 'pot'], ['misc', 'Припаси', 'chest'], ['up', 'Покращення', 'up']];
-let recTab = 'all', invTab = 'bag', pick = '', recPick = '', act = () => {}, flash = 0;
+let readyOnly = false, invTab = 'bag', pick = '', act = () => {}, flash = 0;
+// crafting: each station remembers its group and the last choice (flags.craftUi), the order of things stays put while the window is open
+const PER = 24, craftUi = () => { const m = G.st.flags.craftUi ||= {}; for (const k of ['tab', 'pick', 'fav']) m[k] ||= {}; return m; }, atK = () => atSt || 'any';
+let recCur = '', recHit = '', recOpen = 0, recQ = '', recPage = -1, recRank = null, recFlat = [], recPages = 1, recCols = 6;
+const recReset = () => { recQ = recHit = ''; recPage = -1; recRank = null; }, recShow = () => { recPage = -1; recRank = null; }, norm = s => s.toLowerCase().replace(/[’'`ʼ]/g, '');
 const recCat = r => { if (r.item) return FOODS[r.id] || ITEMS[r.id].use ? 'food' : 'misc'; const e = EQUIP[r.id]; if (e.slot === 'light') return 'tool'; if (e.slot !== 'weapon') return 'armor'; return ['axe', 'pick', 'rod'].includes(wcat(e)) ? 'tool' : 'weapon'; };
-const ITEM_GROUP = k => FOODS[k] || ITEMS[k].use || /seeds$/.test(k) || ['meat', 'fish', 'barley'].includes(k) ? 'food' : /^t\d$/.test(k) || ['tusk', 'gland', 'slime', 'iceheart', 'totem', 'treasure_map'].includes(k) ? 'boss' : ['coin', 'bomb', 'arrow_poison', 'arrow_frost', 'arrow_fire', 'arrow', 'raft', 'drakkar'].includes(k) ? 'misc' : 'res';
+const ITEM_GROUP = k => /^tr\d$/.test(k) ? 'boss' : FOODS[k] || ITEMS[k].use || /seeds$/.test(k) || ['meat', 'fish', 'barley'].includes(k) ? 'food' : /^tr?\d$/.test(k) || ['tusk', 'gland', 'slime', 'iceheart', 'totem', 'treasure_map'].includes(k) ? 'boss' : ['coin', 'bomb', 'arrow_poison', 'arrow_frost', 'arrow_fire', 'arrow', 'raft', 'drakkar'].includes(k) ? 'misc' : 'res';
 const GROUP_N = { res: 'Ресурси', food: 'Їжа, зілля й насіння', boss: 'Трофеї та підношення', misc: 'Різне' };
 // taking gear apart asks once more: the first click arms the button, the second one within 3 s does it
 let armed = null;
@@ -349,6 +367,8 @@ const headH = on => `<div class="itabs2"><div class="l">${icon('coin', 38)}<b>${
 function navClick(t) { const d = t.dataset; if ('close' in d) G.closePanels(); else if (d.panel) G.openPanel(d.panel); else if (d.itab) { leaveStation(); invTab = d.itab; G.openPanel('inv'); } else return false; return true; }
 function mountHero(at) { heroV ||= (() => { const cv = canvas('heroCv', 640, 899); return { cv, o: hero(cv) }; })(); if (lookV) heroV.o.look(lookV); heroV.o.dress(G.st.equip); at.append(heroV.cv); heroV.o.tick(0); }
 // names of things next to the pointer
+// the squares of the bag shrink a little until every group is seen without scrolling
+function fitCells(e) { for (let c = 82; c > 45; c -= 3) { e.style.setProperty('--c', c + 'px'); if (e.scrollHeight <= e.clientHeight) break; } }
 const hideTip = () => { $('#tip').style.display = 'none'; };
 export function bindTips() {
   addEventListener('pointermove', e => { const t = e.target.closest?.('[data-tt]'), b = $('#tip'); if (!t) { if (b.style.display !== 'none') hideTip(); return; } if (b._t !== t.dataset.tt) { b._t = t.dataset.tt; b.textContent = b._t; } b.style.display = 'block'; const k = +getComputedStyle(document.documentElement).getPropertyValue('--ui') || 1; b.style.left = Math.min(innerWidth / k - b.offsetWidth - 10, e.clientX / k + 20) + 'px'; b.style.top = Math.min(innerHeight / k - b.offsetHeight - 10, e.clientY / k + 18) + 'px'; });
@@ -362,14 +382,14 @@ export function renderInv(force) {
   const extra = id => { const e = EQUIP[id], li = G.lineInfo(id); return e.light ? 'Світло в руці (L)' : e.fishing ? 'Риболовля' : e.mine ? `Добуває: ${li?.what || 'камінь'}` : e.chop > 1 ? `Рубка ${e.chop}` : e.slot === 'boots' ? `Взуття${e.warm ? `, холод шкодить на ${e.warm * 100}% менше` : ''}${e.firm ? ', ніщо не сповільнює' : ''}` : e.slot === 'amulet' ? 'Амулет, можна носити два' : e.slot === 'cloak' && e.speed ? `Захищає від холоду, швидкість +${e.speed * 100}%` : e.cold ? 'Захищає від холоду' : e.dmg != null ? (e.ranged ? 'Здалеку' : wtype(e).s) : e.block ? 'Щит' : 'Броня'; };
   const owned = [...st.owned].filter(id => EQUIP[id] && id !== 'fists'), worn = id => st.equip[EQUIP[id].slot] === id || st.equip.back === id || st.equip.amulet2 === id;
   const scrapGot = id => ({ ...scrapOf(id, lv(id)), ...(G.runeOf(id) ? { ['rune_' + G.runeOf(id)]: 1 } : {}) });
-  const gearInfo = (id, L = lv(id), mine = st.owned.has(id)) => { // everything about a piece of gear
+  const gearInfo = (id, L = lv(id), mine = st.owned.has(id), vs = null) => { // everything about a piece of gear; vs: [what it is compared with, its level]
     const e = EQUIP[id], m = main(id, L); let h = '';
-    if (e.dmg != null && !e.fishing) { const q = G.strike(id, L); h += (q.heavy ? statH('Важкий удар (R)', q.heavy) : '') + statH('Шкода за секунду', q.dps) + (q.reach ? statH('Дальність', q.reach + ' м') : '') + statH('Вид шкоди', DTYPE[dtypeOf(e)].n); }
+    if (e.dmg != null && !e.fishing) { const q = G.strike(id, L), w = vs && EQUIP[vs[0]].dmg != null ? G.strike(...vs) : null; h += (q.heavy ? statH('Важкий удар (R)', q.heavy, w?.heavy ? deltaH(q.heavy - w.heavy) : '') : '') + statH('Шкода за секунду', q.dps, w ? deltaH(q.dps - w.dps) : '') + (q.reach ? statH('Дальність', q.reach + ' м', w?.reach ? deltaH(+(q.reach - w.reach).toFixed(1)) : '') : '') + statH('Вид шкоди', DTYPE[dtypeOf(e)].n); }
     const fx = RUNES[e.fx || mine && G.runeOf(id)]?.d; if (fx) h += statH('Ефект', fx);
     if (mine) { const li = G.lineInfo(id), u = G.upgInfo(id), nx = li?.next; if (u) h += statH('Гартування', `${L} з 3`); if (nx) h += `<p>Далі: ${L < 3 && !e.mine ? `гарт до +3, потім ${nx.n}` : nx.n}</p>`; }
     if (!e.ranged && e.dmg != null && !e.fishing && !e.mine) h += `<p>${wtype(e).d[0].toUpperCase() + wtype(e).d.slice(1)}.</p>`; return { m, h };
   };
-  const itemRows = k => { const f = FOODS[k], inf = ITEM_INFO[k]; return `${f ? statH('Здоров’я', 'до +' + f.hp) + statH('Витривалість', '+' + f.st) + statH('Діє', Math.round(f.dur / 60) + ' хв') + '<p>Здоров’я найкращої страви діє повністю, другої наполовину, третьої на чверть.</p>' : ''}${inf ? `<p><span>Де взяти:</span> ${inf[0]}</p><p><span>Для чого:</span> ${inf[1]}</p>` : ''}`; };
+  const itemRows = (k, made) => { const f = FOODS[k], inf = ITEM_INFO[k]; return `${f ? statH('Здоров’я', 'до +' + f.hp) + statH('Витривалість', '+' + f.st) + statH('Діє', Math.round(f.dur / 60) + ' хв') + '<p>Здоров’я найкращої страви діє повністю, другої наполовину, третьої на чверть.</p>' : ''}${inf ? `${made ? '' : `<p><span>Де взяти:</span> ${inf[0]}</p>`}<p><span>Для чого:</span> ${inf[1]}</p>` : ''}`; };
   const head = headH(invTab);
   let html = head, mount = null;
   if (invTab === 'bag') {
@@ -379,8 +399,8 @@ export function renderInv(force) {
     const eq = (slot, g) => { const id = st.equip[slot]; return id && id !== 'fists' ? gear(id) : `<div class="sl none" data-tt="Порожньо">${glyph(g)}</div>`; };
     const kinds = [['Зброя', id => EQUIP[id].slot === 'weapon' && ['melee', 'spear', 'club', 'bow'].includes(wcat(EQUIP[id]))], ['Знаряддя', id => EQUIP[id].slot === 'light' || EQUIP[id].slot === 'weapon' && ['axe', 'pick', 'rod'].includes(wcat(EQUIP[id]))], ['Захист', id => ['shield', 'armor', 'cloak', 'boots', 'amulet'].includes(EQUIP[id].slot)]];
     const rest = owned.filter(x => !worn(x)), order = l => l.sort((x, y) => (main(y)?.v || 0) - (main(x)?.v || 0));
-    let bag = kinds.map(([n, f]) => [n, order(rest.filter(f))]).filter(q => q[1].length).map(([n, l]) => `<h4>${n}</h4><div class="sgrid">${l.map(gear).join('')}</div>`).join('');
-    for (const gk of ['res', 'food', 'boss', 'misc']) { const l = items.filter(([k]) => ITEM_GROUP(k) === gk); if (l.length) bag += `<h4>${GROUP_N[gk]}</h4><div class="sgrid">${l.map(([k, n]) => slotH(k, `data-pick="i:${k}"`, { n, on: pick === 'i:' + k })).join('')}</div>`; }
+    let bag = kinds.map(([n, f]) => [n, order(rest.filter(f))]).filter(q => q[1].length).map(([n, l]) => `<div class="grp"><h4>${n}</h4><div class="sgrid">${l.map(gear).join('')}</div></div>`).join('');
+    for (const gk of ['res', 'food', 'boss', 'misc']) { const l = items.filter(([k]) => ITEM_GROUP(k) === gk); if (l.length) bag += `<div class="grp"><h4>${GROUP_N[gk]}</h4><div class="sgrid">${l.map(([k, n]) => slotH(k, `data-pick="i:${k}"`, { n, on: pick === 'i:' + k })).join('')}</div></div>`; }
     const w = main(st.equip.weapon || 'fists'), arm = st.equip.armor ? main(st.equip.armor) : null;
     let det = '<p>Порожньо. Збирай гілки й камінці (E).</p>'; act = () => {};
     if (id && isG) {
@@ -394,8 +414,8 @@ export function renderInv(force) {
     }
     html += `<div class="halo"></div><div class="heroAt"></div><div class="eqs">${eq('weapon', 'sword')}${eq(st.equip.back ? 'back' : 'shield', 'shield')}${eq('light', 'lamp')}</div><div class="eqs rr">${eq('armor', 'torso')}${eq('cloak', 'cape')}${eq('boots', 'boot')}${eq('amulet', 'drop')}${eq('amulet2', 'drop')}</div>
       <div class="sums"><div data-tt="Здоров’я">${glyph('heart')}<b>${Math.round(G.maxHp())}</b></div><div data-tt="Шкода">${glyph('sword')}<b>${w ? w.v : 0}</b></div><div data-tt="Захист">${glyph('shield')}<b>${arm ? arm.v : 0}%</b></div><div data-tt="Витривалість">${glyph('bolt')}<b>${Math.round(G.maxSt())}</b></div></div>
-      <div class="brd bagb"><div class="scr" data-k="bag">${bag || '<p>Сумка порожня.</p>'}</div></div><div class="detb scr" data-k="det">${det}</div>`;
-    mount = root => mountHero(root.querySelector('.heroAt'));
+      <div class="brd bagb"><div class="scr fitb" data-k="bag">${bag || '<p>Сумка порожня.</p>'}</div></div><div class="detb scr" data-k="det">${det}</div>`;
+    mount = root => { mountHero(root.querySelector('.heroAt')); fitCells(root.querySelector('.fitb')); };
   } else {
     const near = { null: true, bench: G.hasStation('bench'), forge: G.hasStation('forge'), fire: G.hasStation('fire') };
     // gear lines show only the next step
@@ -404,43 +424,80 @@ export function renderInv(force) {
     for (const id of owned) { const u = G.upgInfo(id); if (u && !u.max) recs.push({ up: id, L: u.L + 1, r: { id, cost: u.cost, station: u.station }, reqOk: near[u.station], payOk: G.canPay(u.cost) }); }
     const known = x => Object.keys(x.r.cost).every(k => ['wood', 'stone', 'leather', 'berries', 'mushroom', 'meat'].includes(k) || st.flags.seen?.[k] || st.flags.seen?.[k + '_ore'] || G.stock(k) > 0); // things you have never seen stay out of the list
     const better = x => typeof x.up === 'string', key = x => (better(x) ? 'u:' : 'c:') + x.r.id, cat = x => x.up ? 'up' : recCat(x.r), can = x => !x.lock && x.reqOk && x.payOk, list = recs.filter(x => (can(x) || better(x) || known(x)) && (!atSt || x.r.station === atSt));
-    const cats = REC_CATS.filter(([k]) => k === 'all' || list.some(x => cat(x) === k)); if (!cats.some(([k]) => k === recTab)) recTab = 'all';
-    const sorted = l => l.sort((a, b) => can(b) - can(a) || b.reqOk - a.reqOk), shown = cats.filter(([k]) => k !== 'all' && (recTab === 'all' || recTab === k)).map(([k, n]) => [n, sorted(list.filter(x => cat(x) === k))]);
-    const flat = shown.flatMap(q => q[1]); let x = flat.find(q => key(q) === recPick); if (!x) { x = flat.find(can) || flat[0]; recPick = x ? key(x) : ''; }
     const def = r => r.item ? ITEMS[r.id] : EQUIP[r.id], from = q => { const L0 = q.up === true && lineOf(q.r.id); return L0 && L0.line.ids[L0.tier - 1]; };
-    const title = q => def(q.r).n + (better(q) ? ` +${q.L}` : '') + (q.r.qty ? ` ×${q.r.qty}` : '');
-    const row = q => `<button class="rrow${key(q) === recPick ? ' on' : ''}${can(q) ? '' : ' no'}" data-rec="${key(q)}"><span class="sl">${icon(q.r.id, 46)}</span><span class="nm">${title(q)}<small>${q.lock ? st.inv['plan' + planTier(q.r.id)] > 0 ? 'Сувій є в сумці' : ITEMS['plan' + planTier(q.r.id)].n : q.reqOk ? better(q) ? 'Покращення' : from(q) ? `З: ${EQUIP[from(q)].n}` : q.payOk ? 'Можна зробити' : 'Бракує матеріалів' : 'Потрібно: ' + STATION_NAMES[q.r.station]}</small></span>${G.tracked(q.r.id, better(q)) ? glyph('pin') : ''}${can(q) ? glyph('check') : ''}</button>`;
-    html += `<div class="brd recb"><div class="rcat2">${cats.map(([k, n, g]) => { const c = list.filter(q => can(q) && (k === 'all' || cat(q) === k)).length; return `<button class="${k === recTab ? 'on' : ''}" data-rcat="${k}" data-tt="${n}">${glyph(g)}${c ? `<i>${c}</i>` : ''}</button>`; }).join('')}</div><h3>${recTab === 'all' && atSt ? STATION_NAMES[atSt] : cats.find(c => c[0] === recTab)[1]}${atSt ? '<button class="allr" data-allr>Усі рецепти</button>' : ''}</h3><div class="scr" data-k="rec${recTab}">${shown.map(([n, l]) => `${recTab === 'all' ? `<h4>${n}</h4>` : ''}${l.map(row).join('')}`).join('') || '<p>Тут поки порожньо.</p>'}${G.hiddenRecipes() ? `<p>Невідомих рецептів: ${G.hiddenRecipes()}. Сувої лежать у руїнах, курганах і таборах, їх мають і боси.</p>` : ''}</div></div>`;
+    const title = q => def(q.r).n + (better(q) ? ` +${q.L}` : ''), M = craftUi(), at = atK(), cats = REC_CATS.filter(([k]) => k === 'all' || list.some(x => cat(x) === k)), tab = recQ || !cats.some(([k]) => k === M.tab[at]) ? 'all' : M.tab[at];
+    const find = norm(recQ.trim()), here = x => find ? norm(title(x)).includes(find) || Object.keys(x.r.cost).some(k => norm(ITEMS[k].n).includes(find)) : tab === 'all' || cat(x) === tab; // a search looks through every group, by name and by material
+    const live = x => (M.fav[x.r.id] ? 0 : 4) + (can(x) ? 0 : x.reqOk ? 1 : 2), rank = x => recRank.get(key(x)) ?? live(x), nth = x => REC_CATS.findIndex(c => c[0] === cat(x));
+    const wornSet = new Set(Object.values(st.equip)), worn = x => !!x.up && wornSet.has(better(x) ? x.r.id : from(x)), first = x => tab === 'up' && !worn(x) ? 1 : 0; // among upgrades what is worn now comes first
+    const open = list.filter(x => !x.lock && here(x) && (!readyOnly || can(x))), shut = list.filter(x => x.lock && here(x)).sort((a, b) => planTier(a.r.id) - planTier(b.r.id));
+    recRank ||= new Map(list.map(x => [key(x), live(x)])); open.sort((a, b) => first(a) - first(b) || rank(a) - rank(b) || nth(a) - nth(b));
+    const all = [...open, ...shut], x = all.find(q => key(q) === M.pick[at]) || open.find(can) || all[0]; recFlat = all.map(key); recCur = x ? key(x) : ''; recOpen = open.length; recPages = Math.max(1, Math.ceil(open.length / PER)); recCols = open.length > 12 ? 6 : 4; // few things are shown larger
+    if (recPage < 0) recPage = Math.max(0, Math.floor(open.indexOf(x) / PER)); recPage = Math.min(recPage, recPages - 1);
+    const why = q => q.lock ? st.inv['plan' + planTier(q.r.id)] > 0 ? 'Сувій є в сумці' : ITEMS['plan' + planTier(q.r.id)].n : !q.reqOk ? 'Потрібно: ' + STATION_NAMES[q.r.station] : q.payOk ? 'Можна зробити' : 'Бракує матеріалів';
+    const cell = q => { const k = key(q), ok = can(q); return `<button class="rc${worn(q) ? ' worn' : ''}${k === recCur ? ' on' : ''}${ok ? ' can' : q.payOk && !q.reqOk ? ' far' : ' no'}" data-rec="${k}" data-tt="${esc(title(q))}. ${why(q)}"><span class="sl${k === recCur ? ' on' : ''}">${icon(q.r.id, 68)}${better(q) ? `<span class="q">+${q.L}</span>` : from(q) ? `<span class="q">${glyph('up')}</span>` : ''}${worn(q) ? '<span class="wn">На тобі</span>' : ''}${q.r.qty ? `<b>×${q.r.qty}</b>` : ''}${ok ? `<span class="ok">${glyph('check')}</span>` : q.payOk && !q.reqOk ? `<span class="ok st">${glyph(q.r.station === 'fire' ? 'flame' : 'hammer')}</span>` : ''}${M.fav[q.r.id] || G.tracked(q.r.id, better(q)) ? `<span class="fv">${M.fav[q.r.id] ? glyph('star') : ''}${G.tracked(q.r.id, better(q)) ? glyph('pin') : ''}</span>` : ''}</span><span class="nm">${title(q)}</span></button>`; };
+    const unk = G.hiddenRecipes(), CH_N = recPages > 1 ? 7 : 9, chips = shut.slice(0, CH_N); if (x?.lock && !chips.includes(x)) chips[CH_N - 1] = x;
+    html += `<div class="brd recb"><div class="rcat2">${cats.map(([k, n, g]) => { const c = list.filter(q => can(q) && (k === 'all' || cat(q) === k)).length; return `<button class="${k === tab && !find ? 'on' : ''}" data-rcat="${k}">${glyph(g)}<span>${n}</span>${c ? `<i>${c}</i>` : ''}</button>`; }).join('')}</div>
+      <div class="recs"><h3>${at === 'any' ? 'Ремесло' : STATION_NAMES[at]}</h3>${atSt ? '<button class="allr" data-allr>усі рецепти</button>' : ''}<label class="recq">${glyph('find')}<input type="text" id="recQ" maxlength="24" autocomplete="off" spellcheck="false" value="${esc(recQ)}" placeholder="Пошук (F)"></label><button class="recfilter${readyOnly ? ' on' : ''}" data-ready aria-pressed="${readyOnly}">Можна зробити зараз</button></div>
+      <div class="rgrid${recCols === 4 ? ' big' : ''}">${open.slice(recPage * PER, recPage * PER + PER).map(cell).join('') || `<p>${find ? 'Нічого не знайдено.' : readyOnly ? 'Зараз бракує матеріалів. Вимкни «Можна зробити зараз», щоб побачити все.' : 'Тут поки порожньо.'}</p>`}</div>
+      <div class="recf">${unk || shut.length ? `<span class="unk" data-tt="Сувої з рецептами лежать у руїнах, курганах і таборах, їх мають і боси">${glyph('scroll')}Невідомі рецепти: ${unk}</span>${chips.map(q => `<button class="rx${key(q) === recCur ? ' on' : ''}${st.inv['plan' + planTier(q.r.id)] > 0 ? ' has' : ''}" data-rec="${key(q)}" data-tt="${esc(title(q))}. ${why(q)}">${icon(q.r.id, 34)}<small>${why(q)}</small></button>`).join('')}${shut.length > chips.length ? `<span>+${shut.length - chips.length}</span>` : ''}` : ''}${recPages > 1 ? `<span class="pgr"><button data-page="-1" aria-label="Назад">‹</button>${recPage + 1} з ${recPages}<button data-page="1" aria-label="Далі">›</button></span>` : ''}</div></div>
+      <div class="hintl rech"><span><kbd>1</kbd> – <kbd>${cats.length}</kbd>розділ</span><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>вибрати</span><span><kbd>Enter</kbd>зробити</span><span><kbd>Shift</kbd>і клік: п’ять</span>${atSt ? '<span><kbd>E</kbd>закрити</span>' : ''}</div>`;
     act = () => {};
     if (x) {
-      const { r } = x, b = better(x), fr = from(x), d = def(r), m = r.item ? null : main(r.id, b ? x.L : 0), wearing = st.equip[d.slot];
-      // compared with what is in use now (an improvement: with the same thing before it; re-forging: with the piece it is made from)
-      const cur1 = !m ? null : b ? main(r.id) : fr ? main(fr) : wearing && wearing !== 'fists' && !(d.mine || d.chop > 1) ? main(wearing) : null, cur = cur1?.u === m?.u ? cur1 : null, tracked = G.tracked(r.id, b);
-      const scroll = x.lock ? 'plan' + planTier(r.id) : null, gotScroll = scroll && st.inv[scroll] > 0;
-      act = () => { if (scroll) return gotScroll && G.eatItem(scroll); flash = 1; b ? G.upgrade(r.id) : G.craft(r.id); };
-      html += `<div class="turnAt${flash ? ' forged' : ''}"></div><div class="ttl"><h1>${title(x)}</h1><p>${r.item ? `Уже є: ${G.stock(r.id)}` : extra(r.id)}</p></div>
-        <div class="brd needb"><h3>Що потрібно<small class="${x.reqOk ? '' : 'dn'}">${r.station ? STATION_NAMES[r.station] : 'Руками'}</small></h3><div class="scr" data-k="need">${scroll ? `<div class="ingr${gotScroll ? '' : ' no'}"><span class="sl">${icon(scroll, 50)}</span><span>${ITEMS[scroll].n}</span><b>${st.inv[scroll] || 0}<i> / 1</i></b></div><p>${gotScroll ? 'Сувій уже в сумці. Прочитай його: він дасть вибрати один рецепт із трьох.' : `<span>Де шукати сувій:</span> ${ITEM_INFO[scroll][0]}. Один сувій дає вибрати рецепт із трьох.`}</p><div class="cutl"></div>` : ''}${Object.entries(r.cost).map(([k, n]) => `<div class="ingr${G.stock(k) >= n ? '' : ' no'}"><span class="sl">${icon(k, 50)}</span><span>${ITEMS[k].n}</span><b>${G.stock(k)}<i> / ${n}</i></b></div>`).join('')}<div class="cutl"></div>
-          ${m ? statH(m.u, m.v + m.p, cur ? deltaH(m.v - cur.v) : '') : ''}${r.item ? itemRows(r.id) : gearInfo(r.id, b ? x.L : 0, false).h}</div>
-          <div class="acts"><button class="ibtn warm big" data-act ${can(x) || gotScroll ? '' : 'disabled'}>${scroll ? gotScroll ? 'Прочитати сувій' : 'Знайди рецепт' : !x.reqOk ? `Потрібно: ${STATION_NAMES[r.station]}` : !x.payOk ? 'Бракує матеріалів' : b ? 'Покращити' : fr ? 'Перекувати' : r.station === 'forge' && !r.item ? 'Викувати' : 'Зробити'}</button><button class="trk${tracked ? ' on' : ''}" data-track="${r.id}" data-tup="${b ? 1 : 0}">${glyph('pin')}${tracked ? 'Прибрати з екрана' : 'Тримати на екрані'}</button></div></div>`;
+      const { r } = x, b = better(x), fr = from(x), d = def(r), m = r.item ? null : main(r.id, b ? x.L : 0), hand = st.equip[d.slot], bow = EQUIP[hand]?.ranged ? hand : st.equip.back;
+      // compared with what is in use now (an improvement: with the same thing before it; re-forging: with the piece it is made from; a bow: with the other bow)
+      const wearing = d.ranged ? bow : EQUIP[hand]?.ranged ? null : hand, vs = r.item ? null : b ? r.id : fr || (wearing && wearing !== 'fists' && !(d.mine || d.chop > 1 || d.fishing) ? wearing : null), cur0 = vs && main(vs), cur = cur0?.u === m?.u ? cur0 : null, tracked = G.tracked(r.id, b);
+      const scroll = x.lock ? 'plan' + planTier(r.id) : null, gotScroll = scroll && st.inv[scroll] > 0, most = r.item && can(x) ? Math.min(20, G.craftMax(r.id)) : 1;
+      act = (n = 1) => { if (scroll) return gotScroll && G.eatItem(scroll); if (can(x)) flash = 1; b ? G.upgrade(r.id) : G.craft(r.id, n); };
+      const where = k => ITEM_INFO[k] ? `<div class="where">${ITEM_INFO[k][0]}</div>` : '';
+      html += `<div class="turnAt${flash ? ' forged' : ''}"></div><button class="favb${M.fav[r.id] ? ' on' : ''}" data-fav="${r.id}" data-tt="${M.fav[r.id] ? 'Прибрати з улюблених' : 'Улюблене: стоятиме першим'}">${glyph('star')}</button>
+        <div class="ttl"><h1>${title(x)}${r.qty ? ` ×${r.qty}` : ''}</h1><p>${r.item ? `Уже є: ${G.stock(r.id)}` : extra(r.id)}</p>${cur ? `<p class="vs">${b ? `Зараз: ${d.n}${lv(r.id) ? ` +${lv(r.id)}` : ''}` : `${fr ? 'Перекувати з' : 'Проти'}: ${EQUIP[vs].n}${lv(vs) ? ` +${lv(vs)}` : ''}`}</p>` : ''}
+          <div class="cmp">${m ? statH(m.u, `${cur && cur.v !== m.v ? `<s>${cur.v}${cur.p}</s> ` : ''}${m.v + m.p}`, cur ? deltaH(m.v - cur.v) : '') : ''}${r.item ? itemRows(r.id, true) : gearInfo(r.id, b ? x.L : 0, false, cur ? [vs, lv(vs)] : null).h}</div></div>
+        <div class="brd needb"><h3>Що потрібно<small class="${x.reqOk ? '' : 'dn'}">${r.station ? STATION_NAMES[r.station] : 'Руками'}</small></h3><div class="needl">${scroll ? `<div class="ingr${gotScroll ? '' : ' no'}"><span class="sl">${icon(scroll, 46)}</span><span>${ITEMS[scroll].n}</span><b>${st.inv[scroll] || 0}<i> / 1</i></b></div><p>${gotScroll ? 'Сувій уже в сумці. Прочитай його: він дасть вибрати один рецепт із трьох.' : `<span>Де шукати сувій:</span> ${ITEM_INFO[scroll][0]}. Один сувій дає вибрати рецепт із трьох.`}</p><div class="cutl"></div>` : ''}${Object.entries(r.cost).map(([k, n]) => { const no = G.stock(k) < n; return `<div class="ingr${no ? ' no' : ''}"><span class="sl">${icon(k, 46)}</span><span>${ITEMS[k].n}</span><b>${G.stock(k)}<i> / ${n}</i></b></div>${no && !scroll ? where(k) : ''}`; }).join('')}</div>
+          <div class="acts"><button class="ibtn warm big" data-act ${can(x) || gotScroll ? '' : 'disabled'}>${scroll ? gotScroll ? 'Прочитати сувій' : 'Знайди рецепт' : !x.reqOk ? `Потрібно: ${STATION_NAMES[r.station]}` : !x.payOk ? 'Бракує матеріалів' : b ? 'Покращити' : fr ? 'Перекувати' : r.station === 'forge' && !r.item ? 'Викувати' : 'Зробити'}</button>${most > 1 ? `<div class="row3">${[...new Set([Math.min(5, most), most])].map(n => `<button class="ibtn" data-many="${n}" data-tt="Вийде ${n * (r.qty || 1)} шт.">×${n}</button>`).join('')}</div>` : ''}<button class="trk${tracked ? ' on' : ''}" data-track="${r.id}" data-tup="${b ? 1 : 0}">${glyph('pin')}${tracked ? 'Прибрати з екрана' : 'Тримати на екрані'}</button></div></div>`;
       mount = root => { turnV ||= (() => { const cv = canvas('turnCv', 640, 640); return { cv, o: turntable(cv) }; })(); turnV.o.set(r.id); root.querySelector('.turnAt').append(turnV.cv); };
     }
     flash = 0;
   }
   // every list keeps its place when the window is redrawn
-  const pos = {}; stage.querySelectorAll('.scr').forEach(c => pos[c.dataset.k] = c.scrollTop);
-  stage.innerHTML = html; mount?.(stage); stage.querySelectorAll('.scr').forEach(c => c.scrollTop = pos[c.dataset.k] || 0); tickT = 0; tickInv();
+  const pos = {}, typing = document.activeElement?.id === 'recQ' && [document.activeElement.selectionStart, document.activeElement.selectionEnd]; stage.querySelectorAll('.scr').forEach(c => pos[c.dataset.k] = c.scrollTop);
+  stage.innerHTML = html; mount?.(stage); if (typing && $('#recQ')) { $('#recQ').focus(); $('#recQ').setSelectionRange(...typing); } stage.querySelectorAll('.scr').forEach(c => c.scrollTop = pos[c.dataset.k] || 0); tickT = 0; tickInv();
+}
+const recSet = k => { if (k) craftUi().pick[atK()] = k; };
+const recTabTo = k => { craftUi().tab[atK()] = k; recQ = ''; recShow(); };
+function recMove(d) { // through the grid and on to the line of unknown recipes; the page follows
+  const i = recFlat.indexOf(recCur), n = i < 0 ? 0 : Math.max(0, Math.min(recFlat.length - 1, i + d)); recSet(recFlat[n]); if (n < recOpen) recPage = Math.floor(n / PER);
+}
+function recTurn(d) { const p = Math.max(0, Math.min(recPages - 1, recPage + d)); if (p === recPage) return false; recPage = p; return true; }
+function bagMove(dx, dy) { // the nearest square in that direction
+  const l = [...document.querySelectorAll('#inv [data-pick]')], on = l.find(e => e.dataset.pick === pick); if (!on) return; const c = e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = c(on);
+  let best = null, bd = 1e9; for (const e of l) { const [a, b] = c(e), f = (a - x) * dx + (b - y) * dy, s = Math.abs((a - x) * dy) + Math.abs((b - y) * dx); if (e === on || f < 6) continue; const q = f + s * 2.5; if (q < bd) { bd = q; best = e; } } if (best) pick = best.dataset.pick;
 }
 export function bindInv() {
   $('#inv').addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (navClick(t)) return;
     if ('allr' in d) { leaveStation(); invTab = 'craft'; return renderInv(true); }
-    if (d.track) G.track(d.track, d.tup === '1'); else if (d.rcat) recTab = d.rcat; else if (d.rec) recPick = d.rec;
+    if (d.track) G.track(d.track, d.tup === '1'); else if ('ready' in d) { readyOnly = !readyOnly; recShow(); } else if (d.rcat) recTabTo(d.rcat); else if (d.page) recTurn(+d.page);
+    else if (d.fav) { const f = craftUi().fav; if (f[d.fav]) delete f[d.fav]; else f[d.fav] = 1; recShow(); }
+    else if (d.rec) { if (recHit === d.rec && t.classList.contains('can')) act(e.shiftKey ? 5 : 1); recSet(recHit = d.rec); } // the second click on the same thing makes it
     else if (d.unrune) G.takeRune(d.unrune); else if (d.brk) { if (scrapSure(d.brk)) G.breakRune(d.brk); }
-    else if (d.scrap) { if (scrapSure(d.scrap)) G.scrap(d.scrap); } else if ('act' in d) act();
+    else if (d.scrap) { if (scrapSure(d.scrap)) G.scrap(d.scrap); } else if ('act' in d) { recSet(recCur); act(e.shiftKey ? 5 : 1); } else if (d.many) { recSet(recCur); act(+d.many); }
     else if (d.pick) { if (pick === d.pick) act(); else pick = d.pick; } // the second click on the same thing takes, eats or drinks it
     renderInv(true);
   });
+  $('#inv').addEventListener('input', e => { if (e.target.id !== 'recQ') return; recQ = e.target.value; craftUi().pick[atK()] = ''; recShow(); renderInv(true); });
+  let turned = 0; $('#inv').addEventListener('wheel', e => { if (invTab !== 'craft' || !e.target.closest('.recb') || Math.abs(e.deltaY) < 8 || performance.now() - turned < 260) return; if (recTurn(Math.sign(e.deltaY))) { turned = performance.now(); renderInv(true); } }, { passive: true });
+  addEventListener('keydown', e => { // before the keys of the game
+    if ($('#inv').style.display !== 'flex' || $('.askb') || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code, craft = invTab === 'craft', stop = () => { e.preventDefault(); e.stopImmediatePropagation(); renderInv(true); };
+    if (e.target.id === 'recQ') { if (c === 'Tab') return; if (c === 'Escape' && recQ) { recQ = ''; e.target.value = ''; recShow(); return stop(); } if (['Escape', 'Enter', 'NumpadEnter', 'ArrowDown'].includes(c)) { e.target.blur(); return stop(); } return e.stopImmediatePropagation(); }
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[c];
+    if (dir) { craft ? recMove(dir[0] + dir[1] * recCols) : bagMove(...dir); return stop(); }
+    if ((c === 'Enter' || c === 'NumpadEnter') && !e.repeat) { const b = $('#inv [data-act]'); if (craft) recSet(recCur); if (b && !b.disabled) act(craft && e.shiftKey ? 5 : 1); return stop(); }
+    if (!craft) return;
+    if (c === 'PageDown' || c === 'PageUp') { recTurn(c === 'PageDown' ? 1 : -1); return stop(); }
+    if (c === 'KeyF') { stop(); $('#recQ')?.focus(); return; }
+    const n = /^Digit([1-9])$/.exec(c), t = n && document.querySelectorAll('#inv [data-rcat]')[n[1] - 1]; if (t) { recTabTo(t.dataset.rcat); stop(); }
+  }, true);
 }
 
 // ---------- FPS ----------
@@ -460,10 +517,14 @@ function putStage(sel, html) { // lists keep their place when a window is redraw
 export function renderChest() {
   if (!CH) return; if (CH.status) return renderSmelter(); hideTip();
   const all = Object.entries(CH.items).filter(([, n]) => n > 0), gear = all.filter(([k]) => !ITEMS[k] && gearOf(k)), odd = all.filter(([k]) => !ITEMS[k] && !gearOf(k)), ii = Object.entries(CH.inv).filter(([, n]) => n > 0), slots = CH.capacity?.slots || 20, used = all.length;
+  // the best find stands apart, with what it is good for right now; the first look into a chest shows things one by one
+  const best = CH.best?.(), bg = best && !ITEMS[best.k] && gearOf(best.k), firstLook = CH.first && !CH.shown; CH.shown = true;
+  const spotlight = best ? `<div class="lootspot r${best.r >= 7 ? 3 : best.r >= 5 ? 2 : 1}"><span>${icon(bg ? bg.id : best.k, 92)}</span><div><small>${best.fresh ? 'Нова знахідка' : best.r >= 5 ? 'Цінна знахідка' : 'Стане в пригоді'}</small><strong>${esc(bg ? bg.def.n : ITEMS[best.k].n)}${best.n > 1 ? ` <em>×${best.n}</em>` : ''}</strong><p>${pretty(esc(best.why || 'Переглянь у спорядженні після отримання.'))}</p></div><button class="ibtn" data-take="${esc(best.k)}">Взяти</button></div>` : '';
   const gc = ([k, n]) => { const q = gearOf(k); return cellH(q.id, n > 1 ? n : 0, `data-take="${k}"`, { t: q.def.n + (q.L ? ` +${q.L}` : ''), q: q.L, fx: q.fx, scrap: CH.canScrap?.(k) ? scrapBtn('data-chscrap', k, { ...scrapOf(q.id, q.L), ...(q.fx ? { ['rune_' + q.fx]: 1 } : {}) }) : '' }); };
+  const rest = best ? all.filter(([k]) => k !== best.k) : all, flat = rest.length ? `<h4>${best ? 'І ще тут' : 'Тут лежить'}</h4><div class="sgrid">${rest.map(e => ITEMS[e[0]] || !gearOf(e[0]) ? cellH(e[0], e[1], `data-take="${e[0]}"`) : gc(e)).join('')}</div>` : ''; // found treasure is one short grid without headings: nothing to scroll
   const mine = CH.gear?.() || [];
-  putStage('#chest', `<div class="brd chb"><h3>${esc(CH.title)}<small class="${used >= slots ? 'dn' : ''}">${used >= slots ? 'Заповнена' : `${used} з ${slots} видів`}</small></h3>${CH.piece ? `<label class="chl">Назва<input type="text" id="chLabel" maxlength="20" value="${esc(CH.piece.label || '')}" placeholder="напр. Руда"></label>` : ''}
-      <div class="scr" data-k="in">${gear.length ? `<h4>Спорядження</h4><div class="sgrid">${gear.map(gc).join('')}</div>` : ''}${groupsH(all, 'take')}${odd.length ? `<div class="sgrid">${odd.map(([k, n]) => cellH(k, n, `data-take="${k}"`)).join('')}</div>` : ''}${used ? '' : '<p>Порожньо.</p>'}</div>
+  putStage('#chest', `<div class="brd chb${firstLook ? ' reveal' : ''}"><h3>${esc(CH.title)}<small class="${used >= slots ? 'dn' : ''}">${CH.best ? '' : used >= slots ? 'Заповнена' : `${used} з ${slots} видів`}</small></h3>${CH.piece ? `<label class="chl">Назва<input type="text" id="chLabel" maxlength="20" value="${esc(CH.piece.label || '')}" placeholder="напр. Руда"></label>` : ''}
+      ${spotlight}<div class="scr" data-k="in">${CH.best ? flat : ''}${CH.best ? '' : gear.length ? `<h4>Спорядження</h4><div class="sgrid">${gear.map(gc).join('')}</div>` : ''}${CH.best ? '' : groupsH(all, 'take')}${CH.best ? '' : odd.length ? `<div class="sgrid">${odd.map(([k, n]) => cellH(k, n, `data-take="${k}"`)).join('')}</div>` : ''}${used ? '' : `<p>${CH.best ? 'Усе забрано.' : 'Порожньо.'}</p>`}</div>
       <div class="acts row2"><button class="ibtn warm" data-all="take" ${used ? '' : 'disabled'}>Забрати все</button>${CH.piece ? '<button class="ibtn" data-all="sort">Сортувати</button>' : ''}</div></div>
     <div class="brd chb rr"><h3>Сумка</h3><div class="scr" data-k="bag">${groupsH(ii, 'put') || '<p>Порожньо.</p>'}
       ${mine.length ? `<h4>Спорядження: поклади, щоб передати другові</h4><div class="sgrid">${mine.map(g => cellH(g.id, 0, `data-gear="${g.id}"`, { t: EQUIP[g.id].n + (g.on ? ' (на тобі)' : ''), q: g.L, fx: g.fx, on: g.on })).join('')}</div>` : ''}</div>
@@ -513,6 +574,7 @@ export function renderChar() {
     mid = `<div class="scr" data-k="deeds">${st.daily ? `<h4>Виклики дня</h4>${st.daily.tasks.map(t => `<div class="dly${t.done ? ' ok' : ''}"><span>${pretty(G.dailyText(t)).replace(/^./u, c => c.toUpperCase())}</span><b>${t.done ? glyph('check') : `${Math.floor(t.have)} з ${t.need}`}</b>${bar(t.have / t.need, '#8c8064')}<small>Нагорода: ${icon('coin', 24)}${t.coin}, досвід ${t.xp}</small></div>`).join('')}` : ''}
       <h4>Боси: ${st.bosses.size} з ${BOSSES.length + LORDS.length + ISLE_BOSSES.length}</h4><div class="bossg">${[...BOSSES, ...LORDS, ...ISLE_BOSSES].map(b => { const w = st.bosses.has(b.id), n = st.flags.bheat?.[b.id] || 0, kn = w || st.discovered.has(b.id); return `<div class="${w ? 'got' : ''}"><span class="sl${w ? '' : ' none'}">${w ? b.trophy && ITEMS[b.trophy] ? icon(b.trophy, 56) : glyph('altar') : glyph('skull')}</span>${kn ? b.n : 'Невідомий'}${n ? `<em>${'◆'.repeat(n)}</em>` : ''}</div>`; }).join('')}</div>
       <h4>Знахідки</h4><p>Рунні камені: ${G.wild.stones()} з ${STONES.length}. Кожен додає +1 до здоров’я й витривалості.</p><p>Таємні місця: ${G.wild.secrets()} з ${SECRETS.length}. У кожному краї одне, і в ньому річ, якої більше ніде немає.</p>
+      <h4>Трофеї: слабкі місця ворогів</h4><div class="bossg">${TROPHY_OF.map((n, i) => { const v = Math.min(LORE.max, st.flags.lore?.[i] || 0); return `<div class="${v ? 'got' : ''}"><span class="sl${v ? '' : ' none'}">${v ? icon('tr' + (i + 1), 56) : glyph('skull')}</span>${n}<em>${v ? `+${Math.round(v * LORE.dmg * 100)}%` : ''}</em></div>`; }).join('')}</div>
       <h4>Досягнення: ${got} з ${ach.length}</h4><div class="achl">${ach.map(a => `<div class="${a.done ? 'ok' : ''}"><i>${a.done ? glyph('check') : ''}</i><span>${a.n}<small>${pretty(a.d)}</small></span><b>${icon('coin', 24)}${a.coin}</b></div>`).join('')}</div></div>`;
   }
   const S = G.season(), root = putStage('#char', `${headH('char')}<div class="halo" style="left:-90px"></div><div class="heroAt"></div><div class="lvlb"><h1>Рівень ${h.lvl}</h1>${bar(h.xp / need, '#5f93a8')}<p>Досвід ${Math.floor(h.xp)} з ${need}</p></div>

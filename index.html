@@ -130,15 +130,8 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
 .binfo { justify-content: center; margin-top: 8px; gap: 10px; min-height: 24px; }
 .bkeys { margin-top: 6px; } .bkeys b { margin-right: 5px; }
 #hotbar .a-poison { color: #9cff3a; } #hotbar .a-frost { color: #9fe8ff; } #hotbar .a-fire { color: #ff9a4a; }
-#radial { display: none; position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 24; pointer-events: none; } @media (max-height: 640px) { #radial { zoom: .82; } }
+#radial { display: none; position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 24; pointer-events: none; }
 #radial > div { position: absolute; } #radial > div:not(.rcur) { transform: translate(-50%, -50%); }
-#radial .rdisc { width: 590px; height: 590px; border-radius: 50%; background: radial-gradient(circle, rgba(10, 14, 20, .82) 0 25%, rgba(10, 14, 20, .7) 25.4% 51%, rgba(10, 14, 20, .55) 51.4%); }
-#radial .rcat { padding: 6px 11px; border-radius: 999px; font: 600 13px Inter; white-space: nowrap; color: #cfd8e3; } #radial .rcat.sel { background: var(--gold); color: #1a1206; }
-#radial .ritem { width: 68px; height: 68px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, .06); } #radial .ritem img { width: 60px; height: 60px; object-fit: contain; }
-#radial .ritem.no { opacity: .55; } #radial .ritem.sel { opacity: 1; background: rgba(255, 210, 122, .3); box-shadow: 0 0 0 2px var(--gold); transform: translate(-50%, -50%) scale(1.18) !important; z-index: 1; }
-#radial .ritem u { position: absolute; right: 2px; bottom: 0; font-size: 15px; text-decoration: none; }
-#radial .rmid { width: 128px; text-align: center; font-size: 14px; line-height: 1.25; } #radial .rcost { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 4px; }
-#radial .rcur { left: 0; top: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #000; }
 #hitdir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; opacity: 0; } #hitdir::before { content: ''; position: absolute; left: 50%; top: 0; width: 110px; height: 26px; transform: translateX(-50%); border-radius: 50%; border-top: 7px solid #ff4a38; filter: blur(1px); } #hitdir.on { animation: hitd .7s ease-out; } @keyframes hitd { 0% { opacity: .95 } 100% { opacity: 0 } }
 .float.big { font-size: 26px; }
 .bcard.more { display: grid; place-items: center; font-weight: 600; color: var(--gold); } .bcard.more b { color: var(--gold); }
@@ -221,12 +214,14 @@ kbd { font: 600 11px Inter; padding: 2px 6px; border-radius: 5px; background: rg
     <div class="hk"><span><kbd>Tab</kbd></span>спорядження й ремесло</div>
     <div class="hk"><span><kbd>K</kbd><kbd>M</kbd></span>герой, карта</div>
     <div class="hk"><span><kbd>Z</kbd><kbd>N</kbd></span>скласти речі в скрині, далі в сазі</div>
+    <div class="hk"><span><kbd>J</kbd></span>дорога додому: компас і світло ведуть до ліжка. Ще раз — попередня ціль</div>
     <div class="hk"><span><kbd>Y</kbd></span>показати друзям місце чи ворога під прицілом</div>
     <div class="hk"><span><kbd>P</kbd><kbd>F5</kbd></span>на весь екран, зберегти</div>
     <h3 style="margin-top:20px">Будівництво</h3>
-    <div class="hk"><span><kbd>Q</kbd></span>тримай, наведи на деталь або готову хату, відпусти</div>
+    <div class="hk"><span><kbd>Q</kbd></span>дошка з усіма деталями й хатами: тримай, наведи, відпусти. Короткий Q лишає її відкритою</div>
+    <div class="hk"><span><kbd>1</kbd> – <kbd>9</kbd></span>деталь на панелі, колесо гортає. <kbd>↑</kbd> <kbd>↓</kbd> міняють групу</div>
     <div class="hk"><span><kbd>B</kbd></span>увійти з останньою деталлю або вийти</div>
-    <div class="hk"><span><kbd>0</kbd><kbd>R</kbd></span>вирівняти землю, повернути деталь</div>
+    <div class="hk"><span><kbd>0</kbd><kbd>R</kbd><kbd>V</kbd></span>вирівняти землю, повернути деталь, взяти попередню</div>
     <div class="hk"><span><kbd>Z</kbd><kbd>X</kbd></span>скасувати, прибрати. Shift і X зносить усе</div>
     <div class="hk"><span><kbd>C</kbd><kbd>T</kbd></span>взяти таку саму деталь, полагодити. Shift і T лагодить усе</div>
   </div></div>

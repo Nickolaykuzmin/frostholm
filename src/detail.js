@@ -110,7 +110,7 @@ export function addFur(mesh, { len = 0, face = false, droop = 1, mats = null, co
   const g = mesh.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
   const R = g.boundingSphere.radius, L = len || Math.min(.085, R * .2), rx = Math.max(1, Math.round(R / .18)), ry = Math.max(.5, R / .3), base = mesh.material;
   const make = () => {
-    const m = new THREE.MeshStandardMaterial({ color: color ?? base.color, roughness: 1 }), uN = { value: SH };
+    const m = new THREE.MeshStandardMaterial({ color: color ?? base.color, roughness: 1, vertexColors: base.vertexColors }), uN = { value: SH };
     m.userData.uN = uN;
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, { tS: { value: tex('strand') }, uN, uL: { value: new THREE.Vector4(L, rx, ry, face ? 1 : 0) }, uDroop: { value: droop } });
@@ -127,3 +127,5 @@ export function addFur(mesh, { len = 0, face = false, droop = 1, mats = null, co
   im.receiveShadow = true; im.raycast = () => {}; mesh.add(new FurLOD(im)); mats?.push(m);
   return im;
 }
+// a copy of the fur for another creature of the same kind; mat finds its material
+export function copyFur(lod, mat) { const f = lod.fur, im = new THREE.InstancedMesh(f.geometry, mat(f.material), 1); im.instanceMatrix = f.instanceMatrix; im.count = f.count; im.receiveShadow = true; im.raycast = () => {}; return new FurLOD(im); }

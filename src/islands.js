@@ -1,5 +1,6 @@
 // Archipelago: four extra islands around the main one (each its own biome & difficulty), boats and the sea.
 import * as THREE from 'three';
+import { leafDepth } from './foliage.js';
 import { detail } from './detail.js';
 import { makeNoise, mulberry, S } from './noise.js';
 import { BIOMES, RES, BIOME_RES } from './config.js';
@@ -69,7 +70,7 @@ export function createIslands(world, seed, scene) {
   const plant = (list, byKind, isl) => {
     world.addResources(list);
     for (const kind in byKind) {
-      const arr = byKind[kind], im = new THREE.InstancedMesh(world.KG[kind], RES[kind].tree ? world.tmat : world.pmat, arr.length);
+      const arr = byKind[kind], im = new THREE.InstancedMesh(world.KG[kind], RES[kind].tree || /^bush/.test(kind) ? world.tmat : world.pmat, arr.length); if (im.material === world.tmat) im.customDepthMaterial = leafDepth();
       im.castShadow = !RES[kind].pickup; im.receiveShadow = true;
       arr.forEach((r, idx) => {
         e.set(RES[kind].rock ? (r.rot * 3) % .6 : 0, r.rot, RES[kind].rock ? (r.rot * 7) % .5 : 0); q.setFromEuler(e);
