@@ -61,6 +61,7 @@ if (params.get('join')) {
     if (hello.prog) Object.assign(slot, hello.prog, { fresh: false }); // character progress kept in the host's world
     if (hello.world) Object.assign(slot, { planted: hello.world.planted || [], ground: hello.world.ground || [], removed: hello.world.removed, builds: hello.world.builds, chests: hello.world.chests, pins: hello.world.pins || [], fog: hello.world.fog, boats: hello.world.boats || [] }); // host world state
     if (hello.yourName) hello.renamed = hello.yourName !== (settings.playerName || 'Друг');
+    if (hello.world?.sea) { const f = slot.flags ||= {}, was = f.sea || {}; f.sea = { ...hello.world.sea, figure: was.figure }; } // beacons and finds are shared, the serpent's head is one's own
     Object.assign(slot, { day: hello.day, t: hello.tm, diff: hello.diff, dayLen: hello.dayLen, wx: hello.wx || slot.wx, join: code }); saveSlot(slot); if (!slot.fresh) copyWorld(slot, true); mode = 'play';
   } catch (e) { await say('Не вдалося приєднатися: ' + (e.message || e.type || e)); location.href = location.pathname; await new Promise(() => {}); }
 }

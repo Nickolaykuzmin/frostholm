@@ -9,7 +9,7 @@ import { mulberry } from './noise.js';
 import { detail } from './detail.js';
 import { U } from './gfx.js';
 import { HALF, SIZE } from './world.js';
-import { makeBoat } from './islands.js';
+import { makeBoat } from './ships.js';
 
 const V3 = THREE.Vector3, CELL = 100;
 const col = (g, hex, dark = .55) => { // vertex colours, darker towards the ground

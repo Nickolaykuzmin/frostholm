@@ -1,5 +1,6 @@
 // Archipelago: four extra islands around the main one (each its own biome & difficulty), boats and the sea.
 import * as THREE from 'three';
+import { addSkerries } from './sea.js';
 import { leafDepth } from './foliage.js';
 import { detail } from './detail.js';
 import { makeNoise, mulberry, S } from './noise.js';
@@ -63,7 +64,7 @@ export function createIslands(world, seed, scene) {
   world.biomeAt = (x, z) => { if (inMain(x, z)) return mainBiome(x, z); const i = islandAt(x, z); return i ? i.biome : 0; };
   world.slopeAt = (x, z) => Math.abs(world.groundY(x + 1, z) - world.groundY(x - 1, z)) / 2 + Math.abs(world.groundY(x, z + 1) - world.groundY(x, z - 1)) / 2;
   world.islandAt = (x, z) => { const i = islandAt(x, z); return i && Math.hypot(x - i.cx, z - i.cz) < i.r * 1.1 ? i : null; };
-  world.islands = islands;
+  world.islands = islands; addSkerries(world, seed);
 
   // ---- resources (instanced per island, ids appended after the main island's) ----
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), cc = new THREE.Color();
@@ -143,26 +144,4 @@ export function createIslands(world, seed, scene) {
   return islands;
 }
 
-// ---------- boats ----------
-const BM = (c, o = {}) => detail(new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o }), 'wood', { box: true, bump: .03 });
-export function makeBoat(type) {
-  const g = new THREE.Group(), wood = BM(0x7a5232), dark = BM(0x5a3a22);
-  if (type === 'raft') {
-    for (let i = -2; i <= 2; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, 3.6, 8), i % 2 ? wood : dark); l.rotation.x = Math.PI / 2; l.position.set(i * .44, .05, 0); l.castShadow = true; g.add(l); }
-    for (const z of [-1.2, 1.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(2.3, .1, .2), dark); b.position.set(0, .28, z); g.add(b); }
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, 2.4, 6), dark); mast.position.set(0, 1.3, .6); g.add(mast);
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.3), BM(0xe8dcc0, { side: THREE.DoubleSide })); sail.position.set(0, 1.6, .64); g.add(sail);
-  } else {
-    const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), BM(0x6a4426, { side: THREE.DoubleSide }));
-    hull.scale.set(1.5, .9, 4.6); hull.position.y = .55; hull.castShadow = true; g.add(hull);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.4, .08, 7.6), wood); deck.position.y = .3; g.add(deck);
-    for (const s of [-1, 1]) { const neck = new THREE.Mesh(new THREE.CylinderGeometry(.12, .2, 1.8, 8), dark); neck.position.set(0, 1.2, s * 4.4); neck.rotation.x = -s * .45; g.add(neck); const head = new THREE.Mesh(new THREE.ConeGeometry(.22, .6, 6), BM(0xd8a640)); head.position.set(0, 2.1, s * 4.75); head.rotation.x = s * 1.2; g.add(head); }
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const sh = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .06, 12), BM(i % 2 ? 0x8a2a22 : 0xd8c890)); sh.rotation.z = Math.PI / 2; sh.position.set(s * 1.42, .75, -2.4 + i * 1.2); g.add(sh); }
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.1, .12, 5.5, 8), dark); mast.position.set(0, 3, 0); g.add(mast);
-    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#e8dcc0' : '#9a2a22'; c.fillRect(i * 8, 0, 8, 64); }
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.8), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: .9 })); sail.position.set(0, 3.6, .14); g.add(sail); g.userData.sail = sail;
-  }
-  return g;
-}
-export const BOATS = { raft: { n: 'Пліт', speed: 7, turn: 1.2 }, drakkar: { n: 'Драккар', speed: 11, sail: 17, turn: .8 } };
+export { makeBoat, BOATS } from './ships.js';

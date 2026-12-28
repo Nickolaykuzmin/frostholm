@@ -6,7 +6,7 @@ import { mulberry } from './noise.js';
 
 const S = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const h3 = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
-function n3(x, y, z) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = S(0, 1, x - X), g = S(0, 1, y - Y), h = S(0, 1, z - Z), m = (a, b, k) => a + (b - a) * k, L = k => m(m(h3(X, Y, Z + k), h3(X + 1, Y, Z + k), f), m(h3(X, Y + 1, Z + k), h3(X + 1, Y + 1, Z + k), f), g); return m(L(0), L(1), h); }
+export function n3(x, y, z) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = S(0, 1, x - X), g = S(0, 1, y - Y), h = S(0, 1, z - Z), m = (a, b, k) => a + (b - a) * k, L = k => m(m(h3(X, Y, Z + k), h3(X + 1, Y, Z + k), f), m(h3(X, Y + 1, Z + k), h3(X + 1, Y + 1, Z + k), f), g); return m(L(0), L(1), h); }
 export const STONE = { grey: 0x85827a, dark: 0x625f59, warm: 0x8b8171, ash: 0x55504c }, MOSS = new THREE.Color(0x46552a), MOSS2 = new THREE.Color(0x626b34);
 // paints a finished geometry (in its final place): grey stone, darker near the ground, moss above
 export function weather(g, hex, { moss = .5, seed = 1, y0 = null } = {}) {

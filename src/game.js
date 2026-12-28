@@ -11,6 +11,8 @@ import { LOOK } from './crypt.js';
 import { generateSites, buildSiteMesh, buildDungeon, rollLoot, PLACES, RUIN_PLACES, makeChest, openChestAnim, WALL_H, STYLE_NAMES, ROOM_ROLES, TWISTS, twistOf, dungeonFloors } from './dungeon.js';
 import { mulberry } from './noise.js';
 import { createIslands, makeBoat, BOATS } from './islands.js';
+import { animateBoat } from './ships.js';
+import { createSea } from './sea.js';
 import { U } from './gfx.js';
 import * as UI from './ui.js';
 import * as AU from './audio.js';
@@ -311,7 +313,7 @@ export function createGame(ctx) {
       if (p.items) { const d = diffItems(p._ci || {}, p.items); if (d) { NW.send({ t: 'cd', u: p.uid, d }); p._ci = { ...p.items }; } } }
     for (const id in st.chests) { const d = diffItems(chestSh[id] || {}, st.chests[id]); if (d) { NW.send({ t: 'cd', id, d }); chestSh[id] = { ...st.chests[id] }; } }
   }
-  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, pins: st.pins, fog: packBits(st.explored), boats: boats.map(boatSnap), siege: siege.snap(), empty: [...emptyBushes].map(r => r.id) }; }
+  function worldSnapshot() { return { planted: plantList(), ground: [...ground], removed: [...removed], builds: builder.serialize(), chests: st.chests, pins: st.pins, fog: packBits(st.explored), boats: boats.map(boatSnap), sea: sea.snapshot(), siege: siege.snap(), empty: [...emptyBushes].map(r => r.id) }; }
   function syncChestVisual(id, open) {
     const obj = sites.find(sv => sv.id === id)?.g.userData.chest || D?.chests.find(c => c.id === id)?.obj;
     if (open) openChestAnim(obj);
@@ -381,6 +383,8 @@ export function createGame(ctx) {
         case 'ping': showPing(m); break;
         case 'pow': if (Object.hasOwn(POWERS, m.id) && m.sp === mySpace() && !st.dead && !st.status.power && Math.hypot(m.x - P.pos.x, m.z - P.pos.z) < 30) { const pw = POWERS[m.id]; st.status.power = { id: m.id, left: pw.dur }; UI.banner(pw.i + ' ' + pw.n, `${cleanName(m.n)} ділиться силою: ${pw.d}`, '#9fd8ff'); AU.sfx('power'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0x9fd8ff, 30, 6, 1, true); } break;
         case 'boat': applyBoat(m); break;
+        case 'sea': sea.onNet(m); break;
+        case 'serp': if (NW.role === 'host' && Number.isFinite(m.x) && Number.isFinite(m.z)) sea.call(m.x, m.z); break;
         case 'boat-': { const b = boats.find(q => q.id === m.id); if (b && b !== boatRide) removeBoat(b); break; }
         case 'coopworld': applyCoopWorld(m); break;
         case 'note': NOTES[m.k]?.(m.a); break;
@@ -398,7 +402,7 @@ export function createGame(ctx) {
         case 'wburn': wild.kindle(String(m.id)); break;
         case 'siege': siege.onNet(m); break;
         case 'beam': if (m.sp === mySpace()) beam(m.x, m.z, m.c); break;
-        case 'loot': { if (Array.isArray(m.tr) && m.tr[0] >= 0 && m.tr[0] < 5 && Number.isFinite(m.tr[1]) && Number.isFinite(m.tr[2])) dropTrophy(m.tr[0] | 0, m.tr[1], m.tr[2]); giveLoot(m.items); heroXp(m.xp); skillXp('combat', 2); dailyEvent('crowd', m.kill, 1); if (m.el) dailyEvent('elite', m.kill, 1); st.stats.kills++; break; }
+        case 'loot': { if (Array.isArray(m.tr) && m.tr[0] >= 0 && m.tr[0] < 5 && Number.isFinite(m.tr[1]) && Number.isFinite(m.tr[2])) dropTrophy(m.tr[0] | 0, m.tr[1], m.tr[2]); giveLoot(m.items); if (m.kill === 'seaserpent') sea.slain(); heroXp(m.xp); skillXp('combat', 2); dailyEvent('crowd', m.kill, 1); if (m.el) dailyEvent('elite', m.kill, 1); st.stats.kills++; break; }
         case 'bossdown': { const def = ALL_BOSSES.find(b => b.id === m.id); if (def) bossDefeated({ heat: +m.h || 0, bossDef: def, g: { position: new V3(m.x, 0, m.z) } }); break; }
         // guest -> host
         case 'hit': { const e = enemies.find(x => x.nid === m.nid); if (e && !e.tame && !e.trader) damageEnemy(e, m.dmg, { x: m.x, z: m.z }, { player: m.player, heavy: m.heavy, poise: m.ps, kb: m.kb, big: m.big, ty: Object.hasOwn(DTYPE, m.ty) ? m.ty : null, fx: Object.hasOwn(DTYPE, m.fx) ? m.fx : null, by: from }); break; }
@@ -825,6 +829,7 @@ export function createGame(ctx) {
     if (e.mini) minibossLoot(e);
     if (e.champion) championDown(e);
     if (e.guardian && D) guardianDown();
+    if (e.sea) sea.slain();
     if (Math.random() < trophyChance(e)) dropTrophy(dropLand(e), e.g.position.x, e.g.position.z);
     if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(freshPlans(rollLoot(D.site.tier, Math.random, true, earned()))); }
     if (Math.random() < COIN_CH) give('coin', foeCoins(BIOMES[Math.min(4, P.biome)].tier, e.stars) * (blessed('gold') ? 2 : 1));
@@ -935,7 +940,7 @@ export function createGame(ctx) {
     for (let k = 0; k < 8; k++) {
       const a = Math.random() * 6.28, d = rand(55, 80), x = C.pos.x + Math.sin(a) * d, z = C.pos.z + Math.cos(a) * d;
       if (Math.abs(x) > 1900 || Math.abs(z) > 1900) continue;
-      const h = gY(x, z), b = world.biomeAt(x, z);
+      if (world.skerryAt(x, z)) continue; const h = gY(x, z), b = world.biomeAt(x, z);
       if (h < (b === 2 ? .15 : .6)) continue;
       if (builder.pieces.some(p => (p.id === 'bench' || p.id === 'fire' || p.id === 'oven') && Math.hypot(p.x - x, p.z - z) < 42)) continue;
       const list = SPAWNS[b].slice(); if (season() === 2 && b <= 1) list.push(['greywolf', 2.2]); if (night) list.push(['shade', st.day <= 1 ? .8 : st.day === 2 ? 2 : 4]); // first nights are gentler
@@ -1215,6 +1220,7 @@ export function createGame(ctx) {
       if (def.still) { // gates, engines and furnaces of a stronghold: siege.js decides what they do
         p.set(e.home.x, e.baseY ?? p.y, e.home.z); e.kb.set(0, 0, 0); e.stun = 0; e.g.rotation.y = e.turn || 0; e.netSp = 0; e.netAtk = e.draw || 0; animateCreature(e.g, dt, 0, e.draw || 0, clock, 'over'); pose(e, dt); continue;
       }
+      if (e.sea) { const k = sea.hunt(e, dt, T); if (e.gone) { drop(e.g); enemies.splice(i, 1); continue; } animateCreature(e.g, dt, e.netSp, k, clock, 'charge'); e.trail.unshift(p.clone()); if (e.trail.length > 70) e.trail.pop(); updateSerpentTrail(e.g, e.trail); continue; }
       if (e.bossDef) bossTrick(e, dt); else if (!e.fury && (e.mini || e.champion || e.captain) && e.hp < e.maxHp / 2) { e.fury = true; e.def = { ...e.def, speed: e.def.speed * 1.2 }; bossTag(e, '😡 Лють!', '#ff7a5e'); snd('roar', p, { vol: .5 }); } // half dead: faster and angrier
       let sp = 0, dir = null, atkK = 0, plan = null;
       if (e.tame || e.trader) { const r = petAI(e, dt, d, toP); dir = r.dir; sp = r.sp; atkK = r.atkK || 0; }
@@ -2117,7 +2123,7 @@ export function createGame(ctx) {
     for (const p of piecesOf('smelter')) if (p.crop) src.push({ x: p.x + Math.sin(p.rot) * 1.5, y: p.y + 1, z: p.z + Math.cos(p.rot) * 1.5, c: 0xff8030, i: 20, r: 16, flick: true });
     for (const p of piecesOf('oven')) src.push({ x: p.x + Math.sin(p.rot) * 1.6, y: p.y + 1.1, z: p.z + Math.cos(p.rot) * 1.6, c: 0xff9a40, i: 24, r: 20, flick: true }); // in front of the mouth
     for (const p of builder.pieces) if (p.id === 'fire' || p.id === 'torch' || p.id === 'forge') src.push({ x: p.x, y: p.y + (p.id === 'torch' ? 1.9 : 1.1), z: p.z, c: 0xff9a40, i: p.id === 'torch' ? 14 : p.id === 'forge' ? 18 : 34, r: p.id === 'torch' ? 14 : 22, flick: true });
-    if (!D) src.push(...siege.lights(), ...ways.lights().filter(l => Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 40));
+    if (!D) src.push(...sea.lights().filter(l => Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 60), ...(boatRide && boatRide.type === 'drakkar' ? [{ x: P.pos.x, y: P.pos.y + 3, z: P.pos.z, c: 0xffa24a, i: 7, r: 12, flick: true, follow: P.pos }] : []), ...siege.lights(), ...ways.lights().filter(l => Math.hypot(l.x - P.pos.x, l.z - P.pos.z) < 40));
     for (const a of altars) src.push({ x: a.x, y: a.y + 2.5, z: a.z, c: a.def.glow, i: 10, r: 14 });
     if (!D) for (const sv of sites) {
       const tree = sv.g.userData.landmark;
@@ -2170,10 +2176,10 @@ export function createGame(ctx) {
     const names = ['Пн', 'ПнСх', 'Сх', 'ПдСх', 'Пд', 'ПдЗх', 'Зх', 'ПнЗх'];
     return `≈${Math.round(d)} м, ${names[Math.round(ang / 45) % 8]}`;
   }
-  // A goal is named for a moment when it changes. Its hint comes back for a while only if nothing has moved on for four minutes; the map always tells it.
-  let goalKey = null, goalT = 0;
-  function goalStage(key) { if (goalKey !== key) { goalKey = key; goalT = clock; } const t = clock - goalT, k = t % 240; return t < 16 ? (key < 2 ? 2 : 1) : t >= 240 && k < 24 ? 2 : 0; }
-  const nowGoal = () => { const q = QUESTS[st.quest]; return q ? [q.t, q.how] : !BOSSES.every(b => st.bosses.has(b.id)) ? ['Далі', `«${BIOMES[BOSSES.find(b => !st.bosses.has(b.id)).biome].name}» ще не скорені.`] : !st.flags.beacon ? ['Маяк Ейра', 'Корона Змія стане його вогнем.'] : ['Острови', 'За обрієм лишилося ще багато.']; };
+  // A goal is named for a moment when it changes. Its hint comes back for a while only if nothing has moved on for two and a half minutes; the map always tells it.
+  let goalKey = null, goalT = 0, armKey = null, armT = 0;
+  function goalStage(key) { if (goalKey !== key) { goalKey = key; goalT = clock; } const t = clock - goalT, k = t % 150; return t < 16 ? (key < 2 ? 2 : 1) : t >= 150 && k < 24 ? 2 : 0; }
+  const nowGoal = () => { const q = QUESTS[st.quest]; return q ? [q.t, q.how + (q.boss && !D ? ' ' + rumorWay(q.boss) : '')] : !BOSSES.every(b => st.bosses.has(b.id)) ? ['Далі', `«${BIOMES[BOSSES.find(b => !st.bosses.has(b.id)).biome].name}» ще не скорені.`] : !st.flags.beacon ? ['Маяк Ейра', 'Корона Змія стане його вогнем.'] : ['Острови', 'За обрієм лишилося ще багато.']; };
   function goals() { // whatever is urgent, and sometimes what to do next
     const g = [], line = (t, how = '') => `<b>${t}</b>${how ? `<small class="how">${how}</small>` : ''}`;
     if (raid || raidG) g.push(raidText());
@@ -2192,9 +2198,50 @@ export function createGame(ctx) {
       else if (D.down) g.push(line(guards ? 'Здолай Сторожа сходів' : 'Знайди сходи вниз', place));
       else g.push(line(guardian ? 'Здолай Стража кургану' : 'Забери скарб або повертайся', place));
     }
-    else { const [t, how] = nowGoal(), k = goalStage(st.quest); if (k) g.push(line(t, k > 1 ? how : '')); }
+    else {
+      const [t, how] = nowGoal(), k = goalStage(st.quest); if (k) g.push(line(t, k > 1 ? how : ''));
+      if (!tr && st.quest > 0) { const a = nextGear(), key = a && a.id + a.up + a.t + a.how.replace(/≈.*|\d+\/\d+/g, ''); if (key !== armKey) { armKey = key; armT = clock; } if (a && (clock - armT < 14 || k > 1)) g.push(line(`Наступна зброя: ${a.t}`, a.how)); }
+    }
     const c = !D && !q && st.daily?.tasks.find(t => !t.done); if (c) g.push(line(`Виклик дня: ${DAILY_TXT(c)}`, `${Math.floor(c.have)}/${c.need} · ${c.coin} 🪙`));
     return g.slice(0, tr ? 4 : 3);
+  }
+  // ---------- what to get next: one weapon, one step towards it and which way to go ----------
+  const LODE = { copper: [1, 1, 'ore_cu', 'помаранчеві жили'], iron: [2, 2, 'ore_fe', 'іржаві жили'], silver: [3, 3, 'ore_ag', 'світлі скелі'], gold: [4, 4, 'ore_au', 'золоті жили'], obsidian: [4, 4, 'ore_ob', 'фіолетові скелі'], crystal: [3, 3, 'crystal', 'кристали'] }; // land, pickaxe, what holds it, what it looks like
+  const PREY = { leather: [0, 'олені й кабани'], tusk: [0, 'кабани'], gland: [1, 'павуки'], slime: [2, 'слизні й жаби'], iceheart: [3, 'сніжні големи'], totem: [4, 'черепоголови й шамани'], bone: [0, 'кістяки в курганах'] };
+  function wayTo(b) { // the nearest piece of a land
+    if (D || world.biomeAt(P.pos.x, P.pos.z) === b) return ''; let best = null, bd = 1e9;
+    for (let x = -HALF + 60; x < HALF - 40; x += 40) for (let z = -HALF + 60; z < HALF - 40; z += 40) { const d = (x - P.pos.x) ** 2 + (z - P.pos.z) ** 2; if (d < bd && world.biomeAt(x, z) === b && world.biomeAt(x + 20, z) === b && world.biomeAt(x, z + 20) === b && world.groundY(x, z) > .5) { bd = d; best = [x, z]; } }
+    return best ? ', ' + dirText(...best) : '';
+  }
+  const rumorWay = id => { const q = rumorOf(id); return q ? `Чутка веде ${['на північ', 'на північний схід', 'на схід', 'на південний схід', 'на південь', 'на південний захід', 'на захід', 'на північний захід'][Math.round(((Math.atan2(q.x, -q.z) * 180 / Math.PI + 360) % 360) / 45) % 8]} від берега.` : 'Чутки про місце ходять у руїнах.'; };
+  const bossStep = n => { const b = BOSSES[n - 1]; return `Спершу здолай володаря краю «${BIOMES[b.biome].name}». ${st.discovered.has(b.id) ? 'Його камінь ти вже знаєш.' : rumorWay(b.id)}`; };
+  function stepFor(id, cost, station, up) {
+    const plan = !up && !knows(id) ? planTier(id) : 0;
+    if (plan) { const k = 'plan' + plan; if (stock(k)) return `У сумці лежить сувій «${ITEMS[k].n}». Прочитай його.`; if (earned() < plan) return bossStep(plan - 1); return `Потрібен сувій «${ITEMS[k].n}». Скрині: ${BIOMES[plan - 1].name}${wayTo(plan - 1)}`; }
+    const miss = Object.keys(cost).filter(k => stock(k) < cost[k]).sort((a, b) => (LODE[b] ? 1 : 0) - (LODE[a] ? 1 : 0)), k = miss[0];
+    if (!k) return hasStation(station) ? 'Усе є. Tab: зробити.' : piecesOf(station).length ? `Усе є. Зробити: ${STATION_NAMES[station]}.` : `Усе є. Збудуй: ${STATION_NAMES[station]} (Q).`;
+    const n = `${ITEMS[k].n} ${stock(k)}/${cost[k]}`, tr = /^t(\d)$/.exec(k); if (tr) return bossStep(+tr[1]);
+    if (LODE[k]) {
+      const [land, pick, kind, look] = LODE[k]; if (stock(k + '_ore') >= cost[k] - stock(k)) return `${n}. Руда вже є: ${piecesOf('smelter').length ? 'переплав її в плавильні' : 'збудуй плавильню (Q)'}.`;
+      if (![1, 2, 3, 4].some(i => i >= pick && st.owned.has('pick' + i))) { const q = 'pick' + pick; return `Потрібне ${EQUIP[q].n}. ${stepFor(q, RECIPES.find(x => x.id === q).cost, RECIPES.find(x => x.id === q).station, true)}`; }
+      let near = null, bd = 1e9; if (!D) for (const o of st.ores) { const e = world.resources[o]; if (!e?.alive || e.kind !== kind) continue; const d = Math.hypot(e.x - P.pos.x, e.z - P.pos.z); if (d < bd) { bd = d; near = e; } }
+      return near ? `${n}. Жила: ${dirText(near.x, near.z)}` : `${n}. Шукай ${look}: ${BIOMES[land].name}${wayTo(land)}`;
+    }
+    if (PREY[k]) return `${n}: ${PREY[k][1]}. ${BIOMES[PREY[k][0]].name}${wayTo(PREY[k][0])}`;
+    return `${n}. ${ITEM_INFO[k]?.[0] || ''}`;
+  }
+  function nextArm() { // the line of the weapon in the hand goes on; an axe and a found weapon lead over to swords
+    const ok = id => { const e = EQUIP[id]; return e && id !== 'fists' && e.slot === 'weapon' && !e.ranged && !e.mine && !e.fishing; }; let id = st.equip.weapon;
+    if (!ok(id)) id = [...st.owned].filter(ok).sort((a, b) => dmgAt(EQUIP[b], lvlOf(b)) - dmgAt(EQUIP[a], lvlOf(a)))[0]; if (!id) return { id: 'axe' };
+    let l = lineOf(id), u = upgInfo(id); const hewer = l?.line === LINES.axe;
+    if (!l && u && !u.max) return { id, up: true };
+    if (!l || hewer && (l.tier || u?.max || st.owned.has('pick1'))) { const S = LINES.sword.ids, top = S.reduce((b, x, i) => st.owned.has(x) ? i : b, -1); if (EQUIP[S.at(-1)].dmg <= dmgAt(EQUIP[id], lvlOf(id))) return null; if (top < 0) return { id: S[0] }; id = S[top]; l = lineOf(id); u = upgInfo(id); }
+    if (u && !u.max) return { id, up: true }; const next = l.line.ids[l.tier + 1]; return next ? { id: next } : null;
+  }
+  let armNow = null, armAt = -9;
+  function nextGear(fresh) { // counted at most once in two seconds: the goals ask twice a second
+    if (!fresh && clock - armAt < 2 && clock >= armAt) return armNow; armAt = clock; const a = nextArm(); if (!a) return armNow = null;
+    const c = a.up ? upgInfo(a.id) : RECIPES.find(x => x.id === a.id); return armNow = { id: a.id, up: !!a.up, t: EQUIP[a.id].n + (a.up ? ` +${c.L + 1}` : ''), how: stepFor(a.id, c.cost, c.station, a.up) };
   }
   // ---------- a recipe pinned to the screen ----------
   function trackNeeds() {
@@ -2220,7 +2267,7 @@ export function createGame(ctx) {
     { t: 'Перша ніч', how: 'Дах, вогонь і ліжко. Q — будувати.', done: () => piecesOf('bed').length && hearths().length && st.day >= 2, reward: { leather: 4, arrow: 15 } },
     { t: 'Старі руїни', how: 'Стежка від берега веде до них.', target: () => nearestSite('ruin'), done: () => st.flags.ruin, reward: { coin: 20 } },
     { t: 'Під курганом', how: 'Поїж перед спуском.', target: () => nearestSite('dungeon'), done: () => st.flags.dchest, reward: { potion_heal: 2 } },
-    { t: 'Грім серед пагорбів', how: 'Десь у Пагорбах гуде камінь. Слухай чутки.', done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
+    { t: 'Грім серед пагорбів', how: 'Десь у Пагорбах гуде камінь.', boss: 'b1', done: () => st.discovered.has('b1') || st.bosses.has('b1'), reward: { potion_heal: 2 } },
     { t: 'Громовик', how: 'Камінь просить ікла.', done: () => st.bosses.has('b1') },
     // Later chapters: get ready, find, beat. Only ever add to the end: saves remember the number of the quest
     ...[['b2', 'Мідь', 'У Бору світяться помаранчеві жили.', () => metal() >= 1, { potion_heal: 2, dust: 1 }, 'Павутина', 'Вона десь у Сутінковому Бору.', { coin: 40 }, 'Здолай Королеву Павутини', 'Спершу вбивай помічників, а кокони розбивай, поки не вилупились.'],
@@ -2228,7 +2275,7 @@ export function createGame(ctx) {
       ['b4', 'Тепло', 'Без плаща в горах не вижити.', () => st.owned.has('cloak') || Object.values(EQUIP).some(e => e.cold && st.equip.cloak && EQUIP[st.equip.cloak] === e), { potion_warm: 2, dust: 1 }, 'Крижаний трон', 'Він там, де ніколи не тане.', { coin: 80 }, 'Здолай Ярла Інею', 'Панцир ламай важкими ударами (R). У хуртовину торкнись жаровні.'],
       ['b5', 'Срібло', 'Попіл витримає лише срібло.', () => metal() >= 3 && st.owned.has('pick4'), { potion_heal: 3, dust: 2 }, 'Попіл', 'Земля в Згарищах ще дихає.', { coin: 120 }, 'Змій', 'Після вогняного подиху він перегрівається: бий. Коли все горить, стій у синіх колах.'],
     ].flatMap(([id, t1, h1, d1, r1, t2, h2, r2, t3, h3]) => { const a = altars.find(q => q.boss === id), past = () => st.bosses.has(id); return [
-      { t: t1, how: h1, done: () => past() || d1(), reward: r1 }, { t: t2, how: h2, done: () => past() || st.discovered.has(id), reward: r2 },
+      { t: t1, how: h1, done: () => past() || d1(), reward: r1 }, { t: t2, how: h2, boss: id, done: () => past() || st.discovered.has(id), reward: r2 },
       { t: t3, how: h3, done: past }]; }),
   ];
   // the best metal the hero wears or wields: 0 none, 1 copper, 2 iron, 3 silver, 4 obsidian or gold
@@ -2285,7 +2332,7 @@ export function createGame(ctx) {
     }
     for (const gr of st.graves) m.push({ x: gr.x, z: gr.z, icon: '⚰️', label: 'Твої речі', compass: true, target: true, color: '#9fd8ff' });
     for (const id of st.ores) { const r = world.resources[id]; if (r && r.alive) m.push({ x: r.x, z: r.z, icon: '●', label: '', small: true, ore: true, color: ORE_COL[r.kind] }); }
-    eventMarks(m); wild.marks(m); siege.marks(m);
+    sea.marks(m); eventMarks(m); wild.marks(m); siege.marks(m);
     for (const b of boats) m.push({ x: b.x, z: b.z, icon: '⛵', label: BOATS[b.type].n, small: true });
     for (const p of piecesOf('portal')) m.push({ x: p.x, z: p.z, icon: '🌀', label: p.label || 'Портал', color: '#b08aff' });
     for (const c of comps) m.push({ x: c.pos.x, z: c.pos.z, icon: '🧔', label: c.name, small: true });
@@ -2406,7 +2453,7 @@ export function createGame(ctx) {
     const first = !st.chests[id]; if (first) { const h = [...id].reduce((a, ch) => Math.imul(a ^ ch.charCodeAt(0), 16777619), slot.seed | 0); st.chests[id] = placeLoot(tier, mulberry(h), big, id[0] === 'r' ? sites.find(s => s.id === id)?.place : place); const lk = amu('luck'); if (lk) for (const k in st.chests[id]) if (st.chests[id][k] > 1) st.chests[id][k] = Math.round(st.chests[id][k] * (1 + lk)); if (NW.role) { NW.send({ t: 'wch', id, items: st.chests[id] }); chestSh[id] = { ...st.chests[id] }; } }
     openChestUI(title, st.chests[id], obj, () => {
       if (id[0] === 'r') { st.flags.ruin = true; if (!Object.keys(st.chests[id]).length && !st.cleared.has(id)) { st.cleared.add(id); UI.toast('✔ Руїни зачищено', 'gold'); } }
-      else st.flags.dchest = true;
+      else if (id[0] === 'd') st.flags.dchest = true;
     }, null, first);
   }
   // ---------- smelter ----------
@@ -3309,7 +3356,7 @@ export function createGame(ctx) {
   // ---- weather ----
   let lightningT = 8, stormOutT = 0;
   function rollWeather(announce) {
-    let t = weighted(WX_BIOME[P.biome] || [['clear', 1]]); if (P.biome < 3 && season() === 2 && (t === 'rain' || t === 'storm')) t = 'snow';
+    let t = weighted(boatRide && sea.offshore(P.pos.x, P.pos.z, 60) ? [['clear', 4.5], ['fog', 2.5], ['storm', 1.7], ['rain', 1.6]] : WX_BIOME[P.biome] || [['clear', 1]]); if (P.biome < 3 && season() === 2 && (t === 'rain' || t === 'storm')) t = 'snow';
     const changed = st.wx?.type !== t;
     st.wx = { type: t, t: rand(180, 360), b: P.biome };
     if (announce && changed) UI.toast(`${WEATHER[t].i} ${WEATHER[t].n}`, t === 'clear' ? 'dim' : '');
@@ -3422,10 +3469,11 @@ export function createGame(ctx) {
   }
 
   // ================= SEA: boats, island discovery, sea serpents =================
-  const boats = []; let boatRide = null, seaT = 60, shoalMsg = 0;
+  const boats = []; let boatRide = null, shoalMsg = 0;
   function addBoat(type, x, z, rot = 0, id) { const g = makeBoat(type); g.position.set(x, 0, z); scene.add(g); const b = { id: id || Math.random().toString(36).slice(2, 10), type, g, x, z, rot, speed: 0 }; boats.push(b); return b; }
+  const sea = createSea({ scene, world, seed: slot.seed | 0, st, P, NW, UI, AU, builder, give, giveLoot: (...a) => giveLoot(...a), heroXp: n => heroXp(n), burst, snd, telegraph, hurtT, targets: () => targets(), spawnEnemy: (...a) => spawnEnemy(...a), enemies, drop, openChest: (...a) => openWorldChest(...a), tier: () => earned(), islands, view: () => settings.view, inDungeon: () => !!D, isNight: () => isNight() });
   function removeBoat(b) { scene.remove(b.g); const i = boats.indexOf(b); if (i >= 0) boats.splice(i, 1); }
-  const boatSnap = b => ({ id: b.id, type: b.type, x: +b.x.toFixed(2), z: +b.z.toFixed(2), rot: +b.rot.toFixed(3) });
+  const boatSnap = b => ({ id: b.id, type: b.type, x: +b.x.toFixed(2), z: +b.z.toFixed(2), rot: +b.rot.toFixed(3), f: b.fig ? 1 : 0, u: b.up ? 1 : 0, s: +(b.speed || 0).toFixed(1) });
   // boats belong to everyone; whoever steers one sends where it is
   let boatT = 0;
   function sendBoat(b, end) { if (NW.role) NW.send({ t: 'boat', ts: Math.round(performance.now()), ...boatSnap(b), ride: end ? 0 : 1, end: end ? 1 : 0 }); }
@@ -3434,13 +3482,14 @@ export function createGame(ctx) {
     if (!BOATS[m.type]) return;
     let b = boats.find(q => q.id === m.id); if (b && b === boatRide) return;
     b ||= addBoat(m.type, m.x, m.z, m.rot, m.id);
-    b.x = m.x; b.z = m.z; b.rot = m.rot; b.speed = 0; b.taken = !!m.ride; b.seenAt = performance.now();
+    b.x = m.x; b.z = m.z; b.rot = m.rot; b.speed = +m.s || 0; b.up = !!m.u; b.fig = !!m.f; b.g.userData.figure?.(b.fig); b.taken = !!m.ride; b.seenAt = performance.now();
     if (m.ts) (b.track ||= new Track()).push(m.ts, m.x, 0, m.z, m.rot);
   }
   for (const b of slot.boats || []) addBoat(b.type, b.x, b.z, b.rot, b.id);
-  if (slot.player) boatRide = boats.find(b => Math.hypot(b.x - P.pos.x, b.z - P.pos.z) < 1) || null; // saved aboard: wake up aboard, not in the water
+  if (slot.player) boatRide = boats.find(b => Math.hypot(b.x - P.pos.x, b.z - P.pos.z) < 3.4) || null; // saved aboard: wake up aboard, not in the water
   function waterAhead() { const fx = Math.sin(P.facing), fz = Math.cos(P.facing); for (const d of [2.5, 3.5, 5]) { const x = P.pos.x + fx * d, z = P.pos.z + fz * d; if (world.groundY(x, z) < -.9) return { x, z }; } return null; }
-  function boardBoat(b) { boatRide = b; b.track = null; sendBoat(b); boatT = 0; P.vel.set(0, 0, 0); st.buildMode = false; UI.buildbar(null); builder.showGhost(null); if (!st.tips.has('boat')) { st.tips.add('boat');  } AU.sfx('splash'); }
+  function boardBoat(b) { boatRide = b; b.fig = b.type === 'drakkar' && !!st.flags.sea?.figure; b.g.userData.figure?.(b.fig); b.track = null; sendBoat(b); boatT = 0; P.vel.set(0, 0, 0); st.buildMode = false; UI.buildbar(null); builder.showGhost(null); if (!st.tips.has('boat')) { st.tips.add('boat');  } AU.sfx('splash'); }
+  const landBy = b => { for (let r = 3; r <= 18; r += 3) for (let a = 0; a < 12; a++) if (world.groundY(b.x + Math.cos(a / 12 * 6.28) * r, b.z + Math.sin(a / 12 * 6.28) * r) > .3) return true; return false; };
   function leaveBoat() {
     const b = boatRide;
     for (let r = 2; r <= 18; r++) for (let a = 0; a < 24; a++) { const x = b.x + Math.cos(a / 24 * 6.28) * r, z = b.z + Math.sin(a / 24 * 6.28) * r; if (world.groundY(x, z) > .3) { sendBoat(b, true); boatRide = null; P.pos.set(x, world.groundY(x, z) + .05, z); P.vel.set(0, 0, 0); AU.sfx('jump'); return; } }
@@ -3450,24 +3499,20 @@ export function createGame(ctx) {
     const b = boatRide, def = BOATS[b.type];
     const sail = b.type === 'drakkar' && (keys.ShiftLeft || keys.ShiftRight);
     const fwd = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), turn = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
-    const target = fwd > 0 ? (sail ? def.sail : def.speed) : fwd < 0 ? -2 : 0;
+    const wild1 = st.wx?.type === 'storm' && sea.offshore(b.x, b.z, 40), target = (fwd > 0 ? (sail ? def.sail * (wild1 ? 1.12 : 1) : def.speed) : fwd < 0 ? -2 : 0) * (b.fig && fwd > 0 ? 1.12 : 1); b.up = !!sail && fwd > 0;
     b.speed += (target - b.speed) * Math.min(1, dt * (fwd ? .8 : .5));
     b.rot += turn * def.turn * dt * Math.min(1, .3 + Math.abs(b.speed) / 4);
     const nx = b.x + Math.sin(b.rot) * b.speed * dt, nz = b.z + Math.cos(b.rot) * b.speed * dt;
+    if (wild1) b.rot += Math.sin(clock * .7) * .1 * dt; // a storm pushes the bow about
     if (world.groundY(nx, nz) > -.6) { b.speed *= -.2; if (clock - shoalMsg > 25) { shoalMsg = clock; UI.toast('Мілина — E, щоб зійти на берег'); } }
     else { b.x = nx; b.z = nz; }
     boatT -= dt; if (boatT <= 0) { boatT = Math.abs(b.speed) > .05 || turn ? .08 : .5; sendBoat(b); }
     if (Math.abs(b.speed) > 4 && Math.random() < .3) burst(new V3(b.x - Math.sin(b.rot) * 2, .1, b.z - Math.cos(b.rot) * 2), 0xdff4ff, 1, 1.5, .5);
-    if (b.g.userData.sail) b.g.userData.sail.scale.y = sail ? 1 : .35;
-    P.pos.set(b.x, b.type === 'raft' ? .4 : .38, b.z); P.vel.set(0, 0, 0); P.facing = b.rot; P.onGround = true; P.swimming = false;
-    // sea serpents far from land
-    seaT -= dt;
-    if (seaT <= 0) { seaT = rand(45, 80); let off = true; for (let a = 0; a < 8 && off; a++) if (world.groundY(b.x + Math.cos(a) * 90, b.z + Math.sin(a) * 90) > -3) off = false;
-      if (off && Math.random() < .45) { const a = Math.random() * 6.28, e = spawnEnemy('seaserpent', b.x + Math.sin(a) * 28, b.z + Math.cos(a) * 28, { stars: 0, hpK: 1 + st.bosses.size * .5 }); e.sea = true; e.aggro = true; UI.banner('🐍 Морський змій!', 'Бий його з човна, коли підпливе', '#6af0ff'); AU.sfx('roar', { vol: .6 }); } }
+    const u = b.g.userData, sx = b.x + Math.sin(b.rot) * u.stand, sz = b.z + Math.cos(b.rot) * u.stand; P.pos.set(sx, sea.wave(sx, sz) + u.deck, sz); P.vel.set(0, 0, 0); P.facing = P.swingT > 0 || P.draw > 0 || P.blocking ? cam.yaw + Math.PI : b.rot; P.onGround = true; P.swimming = false;
   }
-  function boatVisuals() { for (const b of boats) { let x = b.x, z = b.z, rot = b.rot; if (b.track && b !== boatRide && performance.now() - b.seenAt < 1000) { b.track.sample(b.g.position, b.g); x = b.g.position.x; z = b.g.position.z; rot = b.g.rotation.y; } b.g.position.set(x, -.05 + Math.sin(clock * 1.6 + b.id.charCodeAt(0)) * .06, z); b.g.rotation.set(Math.sin(clock * 1.3 + b.id.charCodeAt(1)) * .03, rot, Math.sin(clock * 1.1) * .04); } }
+  function boatVisuals(vdt = .016) { for (const b of boats) { let x = b.x, z = b.z, rot = b.rot; if (b.track && b !== boatRide && performance.now() - b.seenAt < 1000) { b.track.sample(b.g.position, b.g); x = b.g.position.x; z = b.g.position.z; rot = b.g.rotation.y; } const fx = Math.sin(rot), fz = Math.cos(rot), h1 = sea.wave(x + fx * 3.5, z + fz * 3.5), h0 = sea.wave(x - fx * 3.5, z - fz * 3.5), l1 = sea.wave(x + fz * 1.6, z - fx * 1.6), l0 = sea.wave(x - fz * 1.6, z + fx * 1.6); b.g.position.set(x, sea.wave(x, z) - .04, z); b.g.rotation.set(-Math.atan2(h1 - h0, 7) + Math.sin(clock * 1.3 + b.id.charCodeAt(1)) * .012, rot, Math.atan2(l1 - l0, 3.2) + Math.sin(clock * 1.1) * .02, 'YXZ'); animateBoat(b.g, vdt, b.speed, b.up, clock); } }
   function seaInteract(res) {
-    if (boatRide) { res.push({ d: 0, text: 'зійти на берег', act: leaveBoat }); return true; }
+    sea.interact(res); if (boatRide) { if (landBy(boatRide)) res.push({ d: 3, text: 'зійти на берег', act: leaveBoat }); return true; }
     for (const b of boats) { const dd = Math.hypot(b.x - P.pos.x, b.z - P.pos.z); if (dd < 4.5) { if (boatTaken(b)) { res.push({ d: dd, text: 'човен зайнятий: ним пливе друг ⛵', act: () => {} }); continue; } res.push({ d: dd, text: `сісти в ${BOATS[b.type].n.toLowerCase()} ⛵`, act: () => boardBoat(b) }); res.push({ d: dd + .02, text: `забрати ${BOATS[b.type].n.toLowerCase()} в інвентар`, act: () => { removeBoat(b); if (NW.role) NW.send({ t: 'boat-', id: b.id }); give(b.type, 1); } }); } }
     for (const t of ['drakkar', 'raft']) if (has(t)) { const w = waterAhead(); if (w) { res.push({ d: 3, text: `спустити ${BOATS[t].n.toLowerCase()} на воду 🌊`, act: () => { st.inv[t]--; const b = addBoat(t, w.x, w.z, P.facing); boardBoat(b); UI.markDirty(); } }); break; } }
     return false;
@@ -3556,7 +3601,7 @@ export function createGame(ctx) {
     if (ground < SWIM && P.pos.y <= SWIM) { P.pos.y = SWIM; P.vel.y = Math.max(0, P.vel.y); P.onGround = false; }
     else if (P.pos.y <= ground || (P.onGround && P.pos.y - ground < .4 && P.vel.y <= 0)) { if (P.vel.y < -18) hurt((-P.vel.y - 18) * 3, null); P.pos.y = ground; P.vel.y = 0; P.onGround = true; }
     else P.onGround = false;
-    if (boatRide) updateBoat(dt);
+    if (boatRide) updateBoat(dt); sea.update(dt, boatRide);
 
     // ----- combat timers -----
     if (P.swingT > 0) P.swingT -= dt;
@@ -3610,12 +3655,12 @@ export function createGame(ctx) {
     if (tSlow <= 0) {
       tSlow = .5; safe('raids', raidTick, .5); for (const k of ['healCd', 'anti', 'warm']) if (st.status[k] > 0) st.status[k] = Math.max(0, st.status[k] - .5);
       safe('challenges', challengeTick, .5); safe('seasons', seasonTick, .5); safe('trees', growTick, .5); safe('smelters', smeltTick, .5); safe('stands', standTick, .5);
-      const b = D ? P.biome : world.biomeAt(P.pos.x, P.pos.z);
+      const atSea = !D && (!!boatRide || !!world.skerryAt(P.pos.x, P.pos.z)), b = D ? P.biome : atSea ? 0 : world.biomeAt(P.pos.x, P.pos.z); // the sea belongs to no region
       safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); safe('islands', updateIslands);
       if (b !== P.biome || P.lastBiome < 0) {
-        if (P.lastBiome >= 0) { tSpawn = Math.max(tSpawn, 20); // breathing room after entering a new biome
-          const ready = earned(); if (BIOMES[b].tier > ready) UI.toast(`⚠️ ${BIOMES[b].name} — небезпечний край (рівень ${BIOMES[b].tier}). Спершу переможи боса попереднього біому й зроби краще спорядження.`); }
-        P.biome = b; if (P.lastBiome >= 0 || true) UI.biomeTitle(BIOMES[b].name, BIOMES[b].tier); if (b > 0) tip('biome' + b); P.lastBiome = b; }
+        const back = P.landBiome === b; P.biome = b;
+        if (!atSea && !back) { if (P.lastBiome >= 0) { tSpawn = Math.max(tSpawn, 20); /* breathing room after entering a new biome */ if (BIOMES[b].tier > earned()) UI.toast(`⚠️ ${BIOMES[b].name}: тут тобі ще небезпечно`); } UI.biomeTitle(BIOMES[b].name, BIOMES[b].tier); if (b > 0) tip('biome' + b); }
+        if (!atSea) P.landBiome = b; P.lastBiome = b; }
       world.updateChunks(P.pos.x, P.pos.z, settings.view); hideFar();
       UI.goals(goals());
     }
@@ -3764,7 +3809,7 @@ export function createGame(ctx) {
     P.obj.visible = !st.dead;
     const ph0 = P.phase;
     animatePlayer(P.obj, P, dt);
-    updateGlints(dt); smokeTick(dt); updateWaypoint(); updatePings(); boatVisuals();
+    updateGlints(dt); smokeTick(dt); updateWaypoint(); updatePings(); boatVisuals(dt);
     if (P.onGround && !st.dead && Math.floor(P.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) AU.sfx('step', { snow: P.biome === 3, vol: Math.hypot(P.vel.x, P.vel.z) > 7 ? 1 : .7 });
     // adaptive music + ambience
     let threat = false;
@@ -3894,11 +3939,11 @@ export function createGame(ctx) {
     st, P, cam, builder, update, updateVisuals, onKey, onMouseDown, onMouseUp, onMouseMove, onWheel, saveGame, respawn, craft, craftMax: id => craftMax(RECIPES.find(r => r.id === id)), equip, eat, eatItem,
     canPay, hasStation, costStr, sun, sunLight: sun, diff, altars, isNight, maxHp, maxSt, keys, enemies,
     scenery, warmList: () => { const c = makeCampVisual(0, 0).g; scene.remove(c); c.position.set(0, 0, 0); return [c]; }, // things that turn up later in the game, for the warm-up behind the loading screen
-    knows, hiddenRecipes: () => hidden(5).length, learn, herd, nowGoal, ways, homeSpot, toggleHome, readPlan, freshPlans, placeLoot, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
+    knows, hiddenRecipes: () => hidden(5).length, learn, herd, sea, boats, nowGoal, nextGear, ways, homeSpot, toggleHome, readPlan, freshPlans, placeLoot, arrowKind, pickArrow, bombDmg, wild, siege, G_hurt: hurt, G_dmg: damageEnemy, G_dodge: () => { P.onGround = true; return dodge(new V3(1, 0, 0)); }, wallHit, giveLoot, spawnEnemy, foeStrength, raidPlan, dailyText: DAILY_TXT, strike, armor: () => armorOf(), runeOf, takeRune, breakRune, swapHand, comfortAt, season: () => SEASONS[season()], seasonAt: null, usePotion, throwBomb, shootArrow, startRaid, raidTick, raidHit, canSmash, raidBase, raid: () => raid, summonBoss, give, setPaused: v => { st.paused = v || !!NW.frozen; }, resync, goSolo, surfacePos: () => D ? D.ret : P.pos,
     // the window lost focus: keyup events never come, so the hero would run on forever
     releaseKeys: () => { for (const k in keys) keys[k] = false; P.blocking = false; P.work = null; closeRadial(false); }, world, explored: () => st.explored,
     islands, islSeen: () => st.islSeen, islVisited: () => st.islVisited, selectBlueprint, rgroup, closeRadial: () => closeRadial(false), ringOpen: () => !!radial, setWaypoint, setPin, delPin, pins: () => st.pins, pingMap, track, tracked: (id, up) => { const t = st.flags.track; return !!t && t.id === id && !!t.up === !!up; }, upgInfo, lineInfo, stepNeeds, scrap, scrapNo, upgrade, quickStack, scaleDt: dt => { if (hitStop > 0) { hitStop -= dt; return dt * .15; } return dt; }, achievements: () => ACHIEVEMENTS.map(a => ({ ...a, done: st.ach.has(a.id) })), stock, chestStockOn: () => nearChests().length > 0,
-    _dbg: { tactics, noBoss: () => { boss = null; zones.length = 0; UI.bossBar(null); }, addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
+    _dbg: { tactics, noBoats: () => { boatRide = null; for (const b of boats.slice()) removeBoat(b); }, noBoss: () => { boss = null; zones.length = 0; UI.bossBar(null); }, addRumor, spawnChampion, spawnTrader, spawnCamp, spawnMeteor, spawnWanderer, comps, events, tameIt, arrows, get fishing() { return fishing; } },
     spendTalent: id => { if (st.hero.points <= 0 || st.talents[id] >= TALENT_MAX) return; st.talents[id]++; st.hero.points--; AU.sfx('craft'); UI.markDirty(); },
     net: NW, onNet, netPrime, worldSnapshot, netApplyEmpty, serialize, sites, enterDungeon, leaveDungeon, loadFloor, inDungeon: () => !!D, dungeon: () => D, checkQuest,
   };

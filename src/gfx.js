@@ -12,7 +12,7 @@ import { mulberry } from './noise.js';
 
 // Shared uniforms updated every frame
 export const U = {
-  uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
+  uSwell: { value: .14 }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uDayL: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(1, .35) },
   uSeason: DET.uSeason, // how much autumn, winter and spring there is
   uSkyZ: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() },
@@ -85,7 +85,7 @@ export function terrainMaterial(uCut = NO_CUT, SIZE = 1400, uBio = NO_BIO, bioK 
         // ashes: burnt crust, broken by glowing cracks
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.03, .025, .025), vec3(.1, .075, .065), tn2 * .7 + tn3 * .3), tb.g * .82);
         float tc1 = abs(fh_vn(tp * .11 + tn2 * .55 + tn3 * .22 + 31.) - .5), tc2 = abs(fh_vn(tp * .31 + tn3 * .5 + 7.) - .5);
-        tLava = tb.g * tFlat * smoothstep(.42, .62, fh_vn(tp * .021 + 3.)) * (smoothstep(.024, .006, tc1) + .5 * smoothstep(.02, .004, tc2)) * (.65 + .35 * sin(uTime * .9 + tn1 * 9.));
+        tLava = smoothstep(-.6, .6, vWP.y) * tb.g * tFlat * smoothstep(.42, .62, fh_vn(tp * .021 + 3.)) * (smoothstep(.024, .006, tc1) + .5 * smoothstep(.02, .004, tc2)) * (.65 + .35 * sin(uTime * .9 + tn1 * 9.));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, .98, .5), uSeason.x * .6 * step(vWP.y, 40.));
         float tDirt = texture2D(uCut, vWP.xz / ${SIZE.toFixed(1)} + .5).r * smoothstep(.15, .75, .55 + tn3 * .5);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .135, .075) * (.75 + .5 * tn3), tDirt * .8);
@@ -265,17 +265,17 @@ function waveNormals(N = 256) {
 }
 export function makeWater(world, SIZE) {
   const uniforms = Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
-    uTime: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSkyZ: U.uSkyZ, uSkyH: U.uSkyH, uDayL: U.uDayL,
+    uSwell: U.uSwell, uTime: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSkyZ: U.uSkyZ, uSkyH: U.uSkyH, uDayL: U.uDayL,
     uHeight: { value: world.heightTex }, uSize: { value: SIZE }, uNormal: { value: waveNormals() },
   });
   const mat = new THREE.ShaderMaterial({
     uniforms, fog: true, transparent: true, depthWrite: false,
     vertexShader: `#include <common>
       #include <fog_pars_vertex>
-      uniform float uTime; varying vec3 vW;
+      uniform float uTime, uSwell, uSize; uniform sampler2D uHeight; varying vec3 vW;
       void main(){
-        vec4 wp = modelMatrix * vec4(position, 1.);
-        wp.y += sin(wp.x * .05 + uTime * .8) * .07 + sin(wp.z * .07 + uTime * 1.1) * .05;
+        vec4 wp = modelMatrix * vec4(position, 1.); vec2 huv = wp.xz / uSize + .5; float deep = huv.x < 0. || huv.y < 0. || huv.x > 1. || huv.y > 1. ? 1. : smoothstep(3., 14., -texture2D(uHeight, huv).r);
+        wp.y += sin(wp.x * .05 + uTime * .8) * .07 + sin(wp.z * .07 + uTime * 1.1) * .05 + uSwell * deep * (sin(wp.x * .062 + wp.z * .035 + uTime * 1.05) * .55 + sin(wp.z * .083 - wp.x * .021 + uTime * 1.32) * .45); // the same swell as in sea.js
         vW = wp.xyz;
         vec4 mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;
@@ -310,7 +310,7 @@ export function makeWater(world, SIZE) {
         #include <fog_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 3, SIZE * 3, 128, 128).rotateX(-Math.PI / 2), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 3, SIZE * 3, 240, 240).rotateX(-Math.PI / 2), mat);
   mesh.renderOrder = 5;
   return mesh;
 }
