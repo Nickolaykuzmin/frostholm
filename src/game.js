@@ -521,7 +521,7 @@ export function createGame(ctx) {
   const wayStart = { x: 0, z: 4, start: true, n: 'Берег, де все почалося', c: '#e8dcc0' }, wayPlaces = sites.map(q => ({ id: q.id, x: q.x, z: q.z + (q.kind === 'dungeon' ? 6 : 0), n: q.kind === 'dungeon' ? barrowName(q) : placeName(q), c: (kindOf(q) || PLACES[q.place || 'grave']).c })), wayLegs = world.trails(wayPlaces, wayStart);
   for (const l of wayLegs) for (let i = 0; i < l.pts.length; i += 3) for (const r of world.query(l.pts[i][0], l.pts[i][1], 1.7, [])) if (RES[r.kind].tree || r.kind === 'rock') world.hideRes(r); // a way is not blocked by trees
   const ways = createWays({ world, scene, builder, places: [wayStart, ...wayPlaces], legs: wayLegs, free: (x, z) => !(slot.builds || []).some(b => Math.hypot(b.x - x, b.z - z) < 5) && !world.query(x, z, 1.5, []).some(r => RES[r.kind].tree || RES[r.kind].rock) });
-  const tale = slot.menu ? null : createTale({ st, slot, P, scene, world, scenery, builder, sites, altars, spots: wild.spots, legs: wayLegs, start: wayStart, UI, AU, RES, bosses: BOSSES, giveLoot: (...a) => giveLoot(...a), heroXp: n => heroXp(n), burst, snd, inDungeon: () => !!D, lightBeacon: () => lightBeacon(), tip: k => tip(k) });
+  const tale = slot.menu ? null : createTale({ st, slot, P, scene, world, scenery, fort: () => siege.fort, builder, sites, altars, spots: wild.spots, legs: wayLegs, start: wayStart, UI, AU, RES, bosses: BOSSES, giveLoot: (...a) => giveLoot(...a), heroXp: n => heroXp(n), burst, snd, inDungeon: () => !!D, lightBeacon: () => lightBeacon(), tip: k => tip(k) });
   world.keepOff.push(...sites.map(q => ({ x: q.x, z: q.z, r: 15 })));
   if (ground.size) world.setGround([...ground]);
   function shapeGround(edits, fromNet) {
@@ -1406,7 +1406,8 @@ export function createGame(ctx) {
   const foeNear = () => enemies.some(q => q.hp > 0 && !q.tame && !q.trader && (d => q.aggro ? d < 7 : d < 3.2)(q.g.position.distanceTo(P.pos)));
   function takeTool() { if (foeNear()) return setTool(null); const r = aimResource(), id = toolFor(r); if (id) { setTool(id); P.toolT = clock + 1.5; } else if (!r) setTool(null); }
   // light attacks chain into a 3-hit combo (3rd = finisher); holding LMB charges a heavy attack
-  function swing(heavy = false) {
+  const toward = q => Math.atan2(q.x - P.pos.x, q.z - P.pos.z);
+  function swing(heavy = false, at = null) { // at: the tree or the vein he works on; the hero turns to it, the camera stays where the player left it
     if (st.dead || P.swingT > 0 || P.rollT > 0 || st.buildMode) return;
     if (heavy) setTool(null); else if (!weapon().fishing && (!EQUIP[st.equip.weapon].ranged || P.tool)) takeTool();
     if (weapon().fishing) return fishAction();
@@ -1420,7 +1421,7 @@ export function createGame(ctx) {
     P.heavy = heavy; P.finisher = fin; P.lastSwing = now; P.combo++; P.style = heavy ? 3 : fin ? 2 : P.chain === 2 ? 1 : 0; swingTrail();
     P.swingDur = (heavy ? .72 : fin ? .55 : .42) * slow; P.swingT = P.swingDur; P.hitPending = (heavy ? .4 : fin ? .25 : .17) * slow;
     AU.sfx('swing', { pitch: heavy ? .65 : fin ? .85 : held() === 'fists' ? 1.3 : 1 }); P.st -= cost; P.stDelay = .9;
-    P.facing = cam.yaw + Math.PI;
+    P.facing = at ? toward(at) : cam.yaw + Math.PI;
     if (!st.tips.has('heavy') && st.stats.kills >= 3) { st.tips.add('heavy'); UI.guide('R — важкий удар.'); }
   }
   function startWork() { const w = weapon(); P.work = (w.chop > 1 || w.mine) && !enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7) ? aimResource() : null; }
@@ -1674,7 +1675,7 @@ export function createGame(ctx) {
       res.push({ d, text: done ? h > 3 ? `${a.def.n} — підкорений ★★★` : h ? `Виклик ${'★'.repeat(h)}: ${a.def.n} (${costStr(a.def.offer)})` : `${a.def.n} — переможений ✓` : lookedAt(a, 0) ? `ще раз — розбудити: ${a.def.n}!` : `вівтар: ${a.def.n} (${costStr(a.def.offer)})`, act: () => { if (!done) wakeBoss(a, 0); else if (h && h <= 3) wakeBoss(a, h); } });
     }
     if (!D && !P.work && !fishing && Math.hypot(P.vel.x, P.vel.z) < 1.2 && !foeNear()) { // E works too: with a bow in the hands a click shoots
-      const r = aimResource(), id = r && toolFor(r); if (id) res.push({ d: 4 + Math.hypot(r.x - P.pos.x, r.z - P.pos.z) * .1, text: RES[r.kind].tree ? 'рубати 🪓' : 'добувати ⛏️', act: () => { P.facing = Math.atan2(r.x - P.pos.x, r.z - P.pos.z); cam.yaw = P.facing - Math.PI; setTool(id); P.toolT = clock + 1.5; swing(); startWork(); } });
+      const r = aimResource(), id = r && toolFor(r); if (id) res.push({ d: 4 + Math.hypot(r.x - P.pos.x, r.z - P.pos.z) * .1, text: RES[r.kind].tree ? 'рубати 🪓' : 'добувати ⛏️', act: () => { P.facing = toward(r); setTool(id); P.toolT = clock + 1.5; swing(false, r); startWork(); } });
       else if (bestTool('rod') && castSpot()) res.push({ d: 4.8, text: 'закинути вудку 🎣', act: () => { setTool(bestTool('rod')); P.toolT = clock + 1.2; fishAction(); } });
     } else if (fishing) res.push({ d: 0, text: fishing.bite ? 'підсікти ❗' : 'змотати вудку', act: () => { fishAction(); P.toolT = clock + .8; } });
     wild.interact(res); siege.interact(res); tale?.interact(res);
@@ -3600,7 +3601,7 @@ export function createGame(ctx) {
     if (P.rollT > 0) { P.rollT -= dt; P.vel.x = P.rollDir.x * 9; P.vel.z = P.rollDir.z * 9; P.facing = Math.atan2(P.rollDir.x, P.rollDir.z); }
     else { P.vel.x = mv.x * speed; P.vel.z = mv.z * speed; }
     P.iframes -= dt;
-    if (P.blocking || P.swingT > 0) P.facing += angDiff(P.facing, cam.yaw + Math.PI) * Math.min(1, dt * 14);
+    if (P.blocking || P.swingT > 0) P.facing += angDiff(P.facing, P.work && !P.blocking ? toward(P.work) : cam.yaw + Math.PI) * Math.min(1, dt * 14);
     else if (moving) P.facing += angDiff(P.facing, Math.atan2(mv.x, mv.z)) * Math.min(1, dt * 12);
     if (keys.Space && !boatRide && !P.blocking && P.onGround && P.st > 8 && !P.swimming && !st.dead) { P.vel.y = 8.4 * (1 + (sk('jump') - 1) / 300); P.st -= 8 * stFactor(); P.stDelay = .9; P.onGround = false; AU.sfx('jump'); skillXp('jump', 1); }
     P.vel.y -= 25 * dt;
@@ -3629,7 +3630,7 @@ export function createGame(ctx) {
     // the bow draws itself between the shots
     if (weapon().ranged && !st.dead && !st.buildMode && has(arrowKind())) { if (P.swingT <= 0) P.draw = Math.min(DRAW, (P.draw || 0) + dt * (st.equip.back === st.equip.weapon ? 1.25 : 1)); } else P.draw = 0;
     // one click on a tree or a rock: the hero works on until it is done, he moves or a foe comes
-    if (P.work) { if (moving || st.dead || st.buildMode || !P.work.alive || P.rollT > 0 || enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7)) P.work = null; else if (P.swingT <= 0 && P.st > 14) { if (aimResource() === P.work) swing(); else P.work = null; } }
+    if (P.work) { if (moving || st.dead || st.buildMode || !P.work.alive || P.rollT > 0 || enemies.some(q => q.aggro && q.g.position.distanceTo(P.pos) < 7)) P.work = null; else if (P.swingT <= 0 && P.st > 14) { if (aimResource() === P.work) swing(false, P.work); else P.work = null; } }
 
     // the tool goes back when the work is over, at once if a foe comes
     if (P.tool && P.swingT <= 0 && !P.work && !fishing && (clock > (P.toolT || 0) || foeNear())) setTool(null);
