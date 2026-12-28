@@ -19,7 +19,7 @@ import { makeChest } from './dungeon.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava' || DEMO === 'isle' || DEMO === 'sets' || DEMO === 'look'; // a trial is played by a person: the mouse works as in the real game
+const DEMO = params.get('demo'), TRIAL = DEMO === 'barrow' || DEMO === 'siege' || DEMO === 'lava' || DEMO === 'isle' || DEMO === 'sets' || DEMO === 'look' || DEMO === 'start'; // a trial is played by a person: the mouse works as in the real game
 const settings = loadSettings();
 if (params.get('q')) settings.quality = params.get('q');
 settings.musicVol ??= .6; settings.sfxVol ??= .8;
@@ -32,7 +32,7 @@ const seedOf = s => { if (/^\d+$/.test(String(s))) return +s % 2147483647; let h
 let slot = null, mode = 'menu';
 if (params.get('play')) { slot = loadSlot(params.get('play')); if (slot) { mode = 'play'; if (!slot.fresh) copyWorld(slot, true); } } // a spare copy of how it was before this visit
 navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear the worlds by itself
-if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: 'Demo', seed: seedOf(params.get('seed') || (DEMO === 'look' ? 300922 : 'frostholm')), diff: 'normal', t: .3, day: 3, fresh: false, demo: true }; }
+if (DEMO && DEMO !== 'menu') { mode = 'play'; slot = { v: 2, id: 'demo', name: 'Demo', seed: seedOf(params.get('seed') || (DEMO === 'look' ? 300922 : 'frostholm')), diff: 'normal', t: .3, day: DEMO === 'start' ? 1 : 3, fresh: DEMO === 'start', demo: true }; } // ?demo=start: the first minutes of a new world
 // the materials of the interface come first: the loading screen is made of them too
 await new Promise(r => setTimeout(r, 30)); forge();
 await Promise.race([Promise.all(['900 100px Cinzel', '400 100px Forum'].map(f => document.fonts.load(f, 'FЗ'))), new Promise(r => setTimeout(r, 2000))]).catch(() => {});
@@ -609,7 +609,7 @@ $('#loading').style.display = 'none';
 if (mode === 'menu') { showMenu(); if (DEMO === 'menu') { /* screenshot */ } }
 else {
   $('#hud').style.display = 'block';
-  if (DEMO) { demoSetup(); if (DEMO === 'inv') openPanel('inv'); if (DEMO === 'bigmap') { openPanel('map'); setTimeout(() => { document.querySelector('[data-mz=me]').click(); document.querySelector('[data-mz=in]').click(); }, 300); } if (DEMO === 'char') { Object.assign(game.st.hero, { lvl: 6, xp: 70, points: 2 }); Object.assign(game.st.talents, { str: 2, hp: 2, gath: 1 }); for (const [k, v] of Object.entries({ combat: 14, wood: 22, mine: 6, block: 9, run: 17, swim: 4, jump: 8, build: 12 })) game.st.skills[k] = { lvl: v, xp: v * 1.3 }; openPanel('char'); } if (DEMO === 'map') { for (let i = 0; i < 128 * 128; i++) game.explored()[i] = Math.hypot((i % 128) - 64, Math.floor(i / 128) - 64) < 30 ? 1 : 0; game.update(.016); game.updateVisuals(.016); openPanel('map'); } }
+  if (DEMO && DEMO !== 'start') { demoSetup(); if (DEMO === 'inv') openPanel('inv'); if (DEMO === 'bigmap') { openPanel('map'); setTimeout(() => { document.querySelector('[data-mz=me]').click(); document.querySelector('[data-mz=in]').click(); }, 300); } if (DEMO === 'char') { Object.assign(game.st.hero, { lvl: 6, xp: 70, points: 2 }); Object.assign(game.st.talents, { str: 2, hp: 2, gath: 1 }); for (const [k, v] of Object.entries({ combat: 14, wood: 22, mine: 6, block: 9, run: 17, swim: 4, jump: 8, build: 12 })) game.st.skills[k] = { lvl: v, xp: v * 1.3 }; openPanel('char'); } if (DEMO === 'map') { for (let i = 0; i < 128 * 128; i++) game.explored()[i] = Math.hypot((i % 128) - 64, Math.floor(i / 128) - 64) < 30 ? 1 : 0; game.update(.016); game.updateVisuals(.016); openPanel('map'); } }
   else { $('#clickToPlay').style.display = 'flex'; game.P.iframes = 1e9; $('#clickToPlay').onclick = () => { $('#clickToPlay').style.display = 'none'; game.P.iframes = 4; lock(); }; } // nobody hurts you until you are in
   world.updateChunks(game.P.pos.x, game.P.pos.z, Q.view);
 }

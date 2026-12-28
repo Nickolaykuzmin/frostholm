@@ -33,6 +33,10 @@ export const LINES = {
   amu_dmg: { n: 'Амулет сили', ids: ['amu_dmg1', 'amu_dmg2', 'amu_dmg3'] },
 };
 // What one improvement (+1, +2, +3) gives. The numbers are chosen so that the next tier at +0 is never weaker than this one at +3.
+// How far a weapon holds. Every land is tougher than the one before: what is a step too weak there does half the harm, two steps too weak it almost slips off.
+// The step comes from the strength of the weapon itself, so finds take their place among forged things; tempering to +3 is worth one step.
+export const gritOf = (e, L = 0) => (e.dmg < 12 ? 0 : e.dmg < 18 ? 1 : e.dmg < 26 ? 2 : e.dmg < 40 ? 3 : e.dmg < 55 ? 4 : 5) + (L >= 3 ? 1 : 0);
+export const GRIP = [1, .5, .2, .1], GRIP_EASY = [1, .7, .45, .3]; // by the number of missing steps; the lands need 0, 1, 2, 3, 4
 export const dmgAt = (e, L = 0) => Math.round(e.dmg * (1 + .12 * L));
 export const armorAt = (e, L = 0) => e.armor ? e.armor + .03 * L : 0;
 export const guardAt = (e, L = 0) => e?.guard ? e.guard + .003 * L : 0; // boots protect a little too

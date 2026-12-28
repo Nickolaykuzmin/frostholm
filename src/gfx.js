@@ -129,9 +129,9 @@ export function treeMaterial() {
   return leafy(detail(m, 'bark', { s: .42, bump: .1, leafy: 'leaf', season: 1 }));
 }
 // small plants that are not things of the world disappear where the grass is cut and sink into it far away
-export function notWhereCut(m, uCut, SIZE) {
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.uCutMap = uCut; sh.vertexShader = 'uniform sampler2D uCutMap;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vec2 cq = (instanceMatrix * vec4(0., 0., 0., 1.)).xz; transformed *= (1. - step(.3, texture2D(uCutMap, cq / ${SIZE.toFixed(1)} + .5).r)) * (1. - smoothstep(44., 58., length(cq - cameraPosition.xz)));`); };
-  m.customProgramCacheKey = () => key + 'cut'; return m;
+export function notWhereCut(m, uCut, SIZE, fade = true) {
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.uCutMap = uCut; sh.vertexShader = 'uniform sampler2D uCutMap;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vec2 cq = (instanceMatrix * vec4(0., 0., 0., 1.)).xz; transformed *= (1. - step(.3, texture2D(uCutMap, cq / ${SIZE.toFixed(1)} + .5).r)) * ${fade ? '(1. - smoothstep(44., 58., length(cq - cameraPosition.xz)))' : '1.'};`); };
+  m.customProgramCacheKey = () => key + 'cut' + fade; return m;
 }
 export function propMaterial() { return detail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .9 }), 'rock', { s: .7, bump: .014, amt: .42, rim: .3, leafy: 'leaf', season: 1 }); }
 

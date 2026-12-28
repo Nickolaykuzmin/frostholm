@@ -88,7 +88,7 @@ export const GIANTS = [
 
 export function createScenery(c) { // c: { scene, world, seed, RES, builds, busy(x, z, r) }
   const { scene, world, seed } = c, group = new THREE.Group(), cells = [], giants = []; scene.add(group);
-  const solidM = detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), 'rock', { s: .5, bump: .04, amt: .6 });
+  const solidM = world.cutAware(detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), 'rock', { s: .5, bump: .04, amt: .6 })); // nothing of this grows through floors and camp fires
   // ---- giants: each stands where the land is flat enough and nothing else is near
   GIANTS.forEach((d, i) => {
     const r = mulberry(seed ^ (0x61A27 + i * 977)); let best = null, bs = 1e9;
@@ -103,7 +103,7 @@ export function createScenery(c) { // c: { scene, world, seed, RES, builds, busy
   // ---- small things, drawn by squares of land
   const K = kinds(), solid = new Map(), up = new V3(0, 1, 0), q4 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new V3(), nm = new V3(), tq = new THREE.Quaternion(), cc = new THREE.Color();
   Object.entries(K).forEach(([name, k], ki) => {
-    const r = mulberry(seed ^ (0x5CE2E + ki * 7919)), by = new Map(), glow = k.glow && glowM(k.c, k.k); let left = k.n;
+    const r = mulberry(seed ^ (0x5CE2E + ki * 7919)), by = new Map(), glow = k.glow && world.cutAware(glowM(k.c, k.k)); let left = k.n;
     for (let t = 0; t < 24000 && left > 0; t++) {
       const x0 = (r() - .5) * SIZE * .9, z0 = (r() - .5) * SIZE * .9; if (k.water ? !(world.groundY(x0, z0) < -.25 && world.groundY(x0, z0) > -1.6) : world.biomeAt(x0, z0) !== k.b) continue;
       if (k.water && ![0, 1, 2, 3].some(i => world.biomeAt(x0 + Math.cos(i * 1.57) * 26, z0 + Math.sin(i * 1.57) * 26) === k.b)) continue;

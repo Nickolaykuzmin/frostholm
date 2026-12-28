@@ -3,30 +3,27 @@ export const STORY_PROLOGUE = {
   id: 'prologue', title: 'Фростгольм', emblem: 'ᛟ', tone: '#8fdcff',
   lines: [
     ['Оповідач', 'Шторм розбив твій корабель. Над островами вже сто зим не світить маяк.'],
-    ['Голос у камені', 'Живий! Тоді слухай: запали вогонь до ночі. Тепло тут рідкість, і за ним приходять.'],
   ],
 };
 
 // reward: given as soon as the chapter is done
 export const STORY = [
-  { id: 'shore', title: 'Після шторму', goal: 'Зрубай дерево на березі.', done: c => c.trees > 0, emblem: '〰', tone: '#9fd8ff', reward: { coin: 5 },
+  { id: 'shore', title: 'Після шторму', goal: 'Розпали холодне вогнище на березі.', done: c => c.hearth || c.ruin || c.trees > 0 && !c.began, emblem: '〰', tone: '#9fd8ff', reward: { coin: 5 },
     lines: [
-      ['Голос у камені', 'Руки пам’ятають роботу, це добре. Тепер вогнище: біля нього я зможу говорити довше.'],
+      ['Голос у вогні', 'Сто зим ніхто не сідав до нього. Останньою тут грілася моя донька. Вона пішла вглиб і лишила ліхтарі.'],
     ] },
-  { id: 'fire', title: 'Перший вогонь', goal: 'Розпали вогнище.', done: c => c.fire, emblem: '🔥', tone: '#ffb366', reward: { coin: 10, cooked: 2 },
+  { id: 'fire', title: 'Перший вогонь', goal: 'Поклади своє вогнище.', done: c => c.fire, emblem: '🔥', tone: '#ffb366', reward: { coin: 10, cooked: 2 },
     lines: [
-      ['Ейр', 'Так краще. Я Ейр, останній доглядач маяка. Від мене лишився тільки голос.'],
-      ['Ейр', 'Колись я розбив вогонь маяка на п’ять іскор і сховав їх у п’ятьох звірах. Записи про це лежать у руїнах.'],
+      ['Ейр', 'Я Ейр, доглядав маяк. Коли по його вогонь прийшов Змій, я розбив полум’я на п’ять іскор і сховав їх у звірах.'],
     ] },
   { id: 'ruins', title: 'Знак у руїнах', goal: 'Знайди руїни й відкрий там скриню.', done: c => c.ruin, emblem: 'ᛟ', tone: '#c9a4ff', reward: { coin: 20, arrow: 15 },
     lines: [
       ['Запис доглядача', '«Змій прийшов по вогонь. Я не встиг його спинити, тож розділив полум’я. Хай пробачать мені острови».'],
-      ['Ейр', 'Не пробачили. Іскри звели звірів з розуму. У кургані є ще один запис, не мій.'],
     ] },
   { id: 'barrow', title: 'Лист Сольвейг', goal: 'Спустися в курган і відкрий скриню.', done: c => c.dungeon, emblem: '⛬', tone: '#d8c6ff', reward: { coin: 30, treasure_map: 1 },
     lines: [
       ['Лист Сольвейг', '«Тату, Змій не ворог. Він народився з цього вогню і просто хоче додому. Я йду на північ, щоб це довести».'],
-      ['Ейр', 'Моя донька. Вона не повернулася. Збери іскри, вікінгу. Почни з Вепра: його грім чути аж на березі.'],
+      ['Ейр', 'Вона не повернулася. Почни з Вепра: його грім чути аж на березі.'],
     ] },
   { id: 'boar', title: 'Громове ікло', goal: 'Переможи Вепра-Громовика.', done: c => c.bosses.has('b1'), emblem: '⚡', tone: '#ffe07a', reward: { coin: 40 },
     lines: [
@@ -57,5 +54,5 @@ export const STORY = [
 ];
 
 export function storyContext(st, hasFire) {
-  return { trees: st.stats.trees, fire: hasFire, ruin: !!st.flags.ruin, dungeon: !!st.flags.dchest, bosses: st.bosses };
+  return { began: !!st.flags.tale?.began, hearth: !!st.flags.tale?.hearth, trees: st.stats.trees, fire: hasFire, ruin: !!st.flags.ruin, dungeon: !!st.flags.dchest, bosses: st.bosses };
 }

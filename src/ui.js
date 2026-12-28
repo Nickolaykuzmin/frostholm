@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { SETS, setOf, temperedOf, guardAt, LORE, TROPHY_OF, planTier, PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { gritOf, SETS, setOf, temperedOf, guardAt, LORE, TROPHY_OF, planTier, PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon, glyph, pretty, esc, signOf, drawSign } from './icons.js';
 import { hero, turntable } from './studio.js';
@@ -94,7 +94,7 @@ export function labels(list, camera) {
     e.style.display = 'block';
     e.style.transform = `translate(${(v.x * .5 + .5) * w}px,${(-v.y * .5 + .5) * h}px) translate(-50%,-100%)`;
     const nm = it.name + (it.stars ? ' ' + '★'.repeat(it.stars) : '');
-    if (e._n !== nm) { e._n = nm; e.firstChild.innerHTML = pretty(esc(nm)); e.firstChild.className = 'en' + (it.stars ? ' star' : ''); }
+    if (e._n !== nm || e._h !== (it.hard || 0)) { e._n = nm; e._h = it.hard || 0; e.firstChild.innerHTML = pretty(esc(nm)); e.firstChild.className = 'en' + (it.hard ? ' hard' + Math.min(2, it.hard) : it.stars ? ' star' : ''); } // hard: the weapon in the hand is too weak for it
     e.lastChild.style.display = it.hp == null ? 'none' : ''; if (e._a !== !!it.ally) { e._a = !!it.ally; e.lastChild.firstChild.style.background = it.ally ? '#6fd87f' : ''; } if (it.hp != null) e.lastChild.firstChild.style.width = (it.hp * 100).toFixed(0) + '%';
   });
   for (let i = floats.length - 1; i >= 0; i--) {
@@ -385,7 +385,7 @@ export function renderInv(force) {
   const scrapGot = id => ({ ...scrapOf(id, lv(id)), ...(G.runeOf(id) ? { ['rune_' + G.runeOf(id)]: 1 } : {}) });
   const gearInfo = (id, L = lv(id), mine = st.owned.has(id), vs = null) => { // everything about a piece of gear; vs: [what it is compared with, its level]
     const e = EQUIP[id], m = main(id, L); let h = '';
-    if (e.dmg != null && !e.fishing) { const q = G.strike(id, L), w = vs && EQUIP[vs[0]].dmg != null ? G.strike(...vs) : null; h += (q.heavy ? statH('Важкий удар (R)', q.heavy, w?.heavy ? deltaH(q.heavy - w.heavy) : '') : '') + statH('Шкода за секунду', q.dps, w ? deltaH(q.dps - w.dps) : '') + (q.reach ? statH('Дальність', q.reach + ' м', w?.reach ? deltaH(+(q.reach - w.reach).toFixed(1)) : '') : '') + statH('Вид шкоди', DTYPE[dtypeOf(e)].n); }
+    if (e.dmg != null && !e.fishing) { const q = G.strike(id, L), w = vs && EQUIP[vs[0]].dmg != null ? G.strike(...vs) : null; h += (q.heavy ? statH('Важкий удар (R)', q.heavy, w?.heavy ? deltaH(q.heavy - w.heavy) : '') : '') + statH('Шкода за секунду', q.dps, w ? deltaH(q.dps - w.dps) : '') + (q.reach ? statH('Дальність', q.reach + ' м', w?.reach ? deltaH(+(q.reach - w.reach).toFixed(1)) : '') : '') + statH('Вид шкоди', DTYPE[dtypeOf(e)].n); if (!e.mine) { const far = i => Math.min(4, gritOf(...i)), a = far([e, L]), b = vs && EQUIP[vs[0]].dmg != null ? far([EQUIP[vs[0]], vs[1]]) : a; h += statH('Найдальший край', BIOMES[a].name, a === b ? '' : `<i class="${a > b ? 'up' : 'dn'}">${a > b ? 'далі' : 'ближче'}</i>`); } }
     if (e.guard) { const g = L0 => +(guardAt(e, L0) * 100).toFixed(1), w = vs && EQUIP[vs[0]].guard ? +(guardAt(EQUIP[vs[0]], vs[1]) * 100).toFixed(1) : null; h += statH('Захист', g(L) + '%', w != null ? deltaH(+(g(L) - w).toFixed(1)) : ''); }
     if (e.mine) h += statH('Видобуток', `+${25 * L}%`, vs && EQUIP[vs[0]].mine && vs[0] === id ? deltaH(25 * (L - vs[1])) : '') + '<p>На +3 дає на одну руду більше з жили.</p>';
     const fx = RUNES[e.fx || mine && G.runeOf(id)]?.d; if (fx) h += statH('Ефект', fx);
