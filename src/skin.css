@@ -146,3 +146,7 @@ body, button, label, select, .sl { cursor: url("data:image/svg+xml,%3Csvg xmlns=
 #party { bottom: calc(118px + var(--life, 52px)); } #toasts { bottom: calc(122px + var(--life, 52px) + var(--party, 0px)) !important; } #chat { bottom: calc(300px + var(--life, 52px) + var(--party, 0px)); } .paneled #toasts { bottom: 4px !important; max-width: none; } body:has(#hud.build) #party { display: none !important; }
 #hud.build #life .bar { width: 290px; } #hud.build #life .bar + .bar { width: 245px; } #hud.build #saga { bottom: 184px; } #hud.build #prompt { top: 53%; }
 @media (prefers-reduced-motion: reduce) { #life.low #hpf { animation: none; } }
+
+#inv .gset b { display: block; color: #f0cf8a; }
+#inv .gset span { display: block; opacity: .62; }
+#inv .gset span.on { opacity: 1; color: #bfe3a0; }

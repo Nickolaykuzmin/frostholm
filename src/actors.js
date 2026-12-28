@@ -210,6 +210,11 @@ export function makePlayerModel() {
   mk(strap(Array.from({ length: 13 }, (_, i) => { const a = -1.35 + i / 12 * 2.7; return [0, .045 + Math.cos(a) * .17, Math.sin(a) * .184 - .004, 0, Math.cos(a), Math.sin(a)]; }), .034, .012), gold, 0, 0, 0, helm);
   mk(brick(.026, .1, .014, 4), metal, 0, -.012, .186, helm); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283 + .31; mk(new THREE.SphereGeometry(.0085, 6, 5), metal, Math.sin(a) * .171, .038, Math.cos(a) * .196 - .004, helm); }
   for (const s of [-1, 1]) { const c = mk(brick(.012, .12, .085, 3), leather, s * .148, -.045, .035, helm); c.rotation.z = s * .12; mk(new THREE.CylinderGeometry(.036, .04, .03, 12), gold, s * .165, .085, 0, helm).rotation.z = PI / 2; mk(tube([[s * .15, .085, 0], [s * .225, .095, .005], [s * .285, .155, .02], [s * .295, .245, .045], [s * .262, .315, .075]], [.034, .032, .025, .015, .003], { n: 16, seg: 10 }), horn, 0, 0, 0, helm); }
+  // ---- the bone set: ribs and a breastbone tied over the leather
+  const boneM = SM(0xd8d0bc, { roughness: .6, t: 'bone' }), ribs = pivot(upper, 0, 0, 0); ribs.visible = false;
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { const y = 1.24 + k * .085; mk(tube(path([[s * .06, y + .02], [s * .5, y + .035], [s * 1.0, y + .005], [s * 1.5, y - .05]], .03, 10), [.016, .017, .015, .007], { n: 12, seg: 6 }), boneM, 0, 0, 0, ribs); }
+  mk(tube(path([[0, 1.2], [0, 1.4], [0, 1.56]], .03, 8), [.014, .022, .018], { n: 10, seg: 6 }), boneM, 0, 0, 0, ribs);
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) mk(new THREE.ConeGeometry(.019, .12 - k * .018, 6), boneM, s * (.2 + k * .045), 1.715 - k * .022, -.01, ribs).rotation.z = -s * (.35 + k * .28);
   // ---- arms: gathered sleeve, bracer with a steel plate, fingerless glove
   const pads = [], pauld = [];
   const arm = s => {
@@ -245,7 +250,7 @@ export function makePlayerModel() {
   mk(new THREE.CylinderGeometry(.062, .062, .15, 10), glowMat(0xffb84a, 3), 0, -.235, 0, lantern).castShadow = false;
   for (let k = 0; k < 4; k++) { const a = k * PI / 2 + PI / 4; mk(new THREE.CylinderGeometry(.008, .008, .165, 5), dmetal, Math.cos(a) * .08, -.235, Math.sin(a) * .08, lantern); } mk(new THREE.CylinderGeometry(.092, .1, .03, 10), dmetal, 0, -.325, 0, lantern);
   const keep = new Set([disc, rim, bw.bow.userData.head, ...furs.map(f => f[0])]); for (const k in weapons) for (const q in weapons[k].userData) keep.add(weapons[k].userData[q]);
-  g.userData = { pack, braid, backBow, backHead: bw.bow.userData.head, amulet, amuM, bootM, pads, pauld, plate, skirtF, skirtB, mantle, body, hip, head, knees, elbows, hand, legs, armR, armL, weapons, shield, lantern, cloak, cloakM, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
+  g.userData = { pack, braid, backBow, backHead: bw.bow.userData.head, amulet, amuM, ribs, boneM, bootM, pads, pauld, plate, skirtF, skirtB, mantle, body, hip, head, knees, elbows, hand, legs, armR, armL, weapons, shield, lantern, cloak, cloakM, tunic, rim, shMat, skin, hair, helm, hairCap, beard };
   for (const k in weapons) weapons[k].scale.setScalar(k === 'bow' || k === 'rod' || k === 'spear' ? 1 : .94);
   bake(g, keep); for (const [m, len] of furs) addFur(m, { len });
   g.scale.setScalar(.79); // 1.8 m: rooms are 2 m high and doors 1.8 m
@@ -255,7 +260,7 @@ export function makePlayerModel() {
 export function gearModel(id, EQUIP) {
   const g = new THREE.Group(), e = EQUIP[id]; if (!e) return g;
   if (e.slot === 'armor') {
-    const cloth = SM(e.color || 0x7a5a3a, { t: 'cloth', metalness: id === 'armor_lea' ? 0 : .45 }), trim = SM(0x3a2a1a, { roughness: .9 });
+    const cloth = SM(e.color || 0x7a5a3a, { t: 'cloth', metalness: /_(lea|bone\d?|hunt\d?)$/.test(id) ? 0 : .45 }), trim = SM(0x3a2a1a, { roughness: .9 });
     const b = mk(capsule(.24, .34), cloth, 0, 1.12, 0, g); b.scale.set(1.1, 1, .72); const belt = mk(new THREE.CylinderGeometry(.262, .262, .08, 16), trim, 0, .92, 0, g); belt.scale.set(1.04, 1, .74);
     for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.14, 12, 8), cloth, s * .27, 1.33, 0, g).scale.set(1, .75, 1);
   } else if (e.model) {
@@ -288,11 +293,11 @@ export function dressPlayer(model, eq, EQUIP) {
   u.lantern.visible = !!eq.light; u.shield.visible = !!eq.shield && !eq.light; // one hand: lantern or shield
   if (eq.shield) u.shMat.color.setHex(eq.shield === 'shield_fe' ? 0x6a6f76 : eq.shield === 'shield_cu' ? 0xb8683a : eq.shield === 'shield_ag' ? 0xd8e0ea : eq.shield === 'shield_fort' ? 0x5a4470 : 0x7d5530);
   u.backBow.visible = !!eq.back && eq.weapon !== eq.back; if (eq.back) u.backHead.material.color.setHex(EQUIP[eq.back]?.color || 0x6b4a2f);
-  u.bootM.color.setHex(EQUIP[eq.boots]?.color || 0x5a3a22); u.bootM.metalness = ['boots_fe', 'boots_ag'].includes(eq.boots) ? .45 : 0;
+  u.bootM.color.setHex(EQUIP[eq.boots]?.color || 0x5a3a22); u.bootM.metalness = /^boots_(fe|ag|ice)$/.test(eq.boots) ? .45 : 0;
   const am = eq.amulet || eq.amulet2; u.amulet.visible = !!am; if (am) u.amuM.color.setHex(EQUIP[am]?.color || 0xddcfae);
   u.pack.visible = !eq.cloak && !u.backBow.visible; u.cloak.visible = !!eq.cloak; if (eq.cloak) u.cloakM.color.setHex(EQUIP[eq.cloak]?.color || CLOAK[eq.cloak] || 0x6a5a4a);
-  for (const p of u.pads) p.visible = !!eq.armor; for (const p of u.pauld) p.visible = !eq.armor;
-  const mail = eq.armor && eq.armor !== 'armor_lea' && eq.armor !== 'armor_bone'; u.plate.color.setHex(eq.armor ? EQUIP[eq.armor].color : 0x6e4426); u.plate.metalness = mail ? .75 : 0; u.plate.roughness = mail ? .4 : .75;
+  const hunt = /^armor_hunt/.test(eq.armor), bony = /^armor_bone/.test(eq.armor); for (const p of u.pads) p.visible = !!eq.armor && !hunt; for (const p of u.pauld) p.visible = !eq.armor || hunt; u.ribs.visible = bony; if (bony) u.boneM.color.setHex(EQUIP[eq.armor].color);
+  const mail = eq.armor && !hunt && !bony && eq.armor !== 'armor_lea'; u.plate.color.setHex(bony ? 0x3b2c22 : eq.armor ? EQUIP[eq.armor].color : 0x6e4426); u.plate.metalness = mail ? .75 : 0; u.plate.roughness = mail ? .4 : .75;
   u.tunic.color.setHex(u.tunicBase ?? 0x7c2f24); // armour is worn over the coat: the coat keeps its own colour
 }
 const CLOAK = { cloak: 0x6a5a4a, cloak_wolf: 0x4a4c54, cloak_wind: 0x5a7690 };
@@ -356,7 +361,8 @@ export function animatePlayer(model, p, dt) {
   u.gT = p.blocking ? (u.gT || 0) + dt : 0; u.g = mix(u.g || 0, p.blocking ? 1 : 0, Math.min(1, dt * 22));
   if (u.g > .01) {
     const push = u.gT > 0 && u.gT < .28 ? Math.sin(u.gT / .28 * Math.PI) : 0, g = u.g;
-    J.l[0] = mix(J.l[0], -.75 - push * .5, g); J.l[1] = mix(J.l[1], 0, g); J.l[2] = mix(J.l[2], .35, g); le = mix(le, -.75 + push * .5, g);
+    if (u.shield.visible) { J.l[0] = mix(J.l[0], -.75 - push * .5, g); J.l[1] = mix(J.l[1], 0, g); J.l[2] = mix(J.l[2], .35, g); le = mix(le, -.75 + push * .5, g); }
+    else { J.r[0] = mix(J.r[0], -1.3 - push * .3, g); J.r[1] = mix(J.r[1], -.45, g); J.r[2] = mix(J.r[2], -.3, g); re = mix(re, -.95 + push * .4, g); w = mix(w, -.2, g); J.l[0] = mix(J.l[0], -.7, g); J.l[2] = mix(J.l[2], .3, g); le = mix(le, -1.1, g); } // no shield: the blade across the body
     tw -= (.3 + push * .3) * g; ln += (.12 + push * .12) * g; y -= .05 * g; h0 -= .3 * g; k0 += .35 * g; h1 += .12 * g; k1 += .3 * g;
   }
   if (p.swingT > 0) {

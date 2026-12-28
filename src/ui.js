@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { STORY } from './story.js';
 import { BLESS } from './shop.js';
-import { LORE, TROPHY_OF, planTier, PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
+import { SETS, setOf, temperedOf, guardAt, LORE, TROPHY_OF, planTier, PINS, RUNE_DUST, gearStat, scrapOf, RUNES, DTYPE, dtypeOf, wtype, gearOf, wcat, wscore, ITEM_INFO, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, BOSSES, LORDS, ISLE_BOSSES, STONES, SECRETS, LINES, lineOf, POWERS, BIOMES, SKILLS, TALENTS, TALENT_MAX } from './config.js';
 import { SIZE, HALF } from './world.js';
 import { icon, glyph, pretty, esc, signOf, drawSign } from './icons.js';
 import { hero, turntable } from './studio.js';
@@ -385,8 +385,11 @@ export function renderInv(force) {
   const gearInfo = (id, L = lv(id), mine = st.owned.has(id), vs = null) => { // everything about a piece of gear; vs: [what it is compared with, its level]
     const e = EQUIP[id], m = main(id, L); let h = '';
     if (e.dmg != null && !e.fishing) { const q = G.strike(id, L), w = vs && EQUIP[vs[0]].dmg != null ? G.strike(...vs) : null; h += (q.heavy ? statH('Важкий удар (R)', q.heavy, w?.heavy ? deltaH(q.heavy - w.heavy) : '') : '') + statH('Шкода за секунду', q.dps, w ? deltaH(q.dps - w.dps) : '') + (q.reach ? statH('Дальність', q.reach + ' м', w?.reach ? deltaH(+(q.reach - w.reach).toFixed(1)) : '') : '') + statH('Вид шкоди', DTYPE[dtypeOf(e)].n); }
+    if (e.guard) { const g = L0 => +(guardAt(e, L0) * 100).toFixed(1), w = vs && EQUIP[vs[0]].guard ? +(guardAt(EQUIP[vs[0]], vs[1]) * 100).toFixed(1) : null; h += statH('Захист', g(L) + '%', w != null ? deltaH(+(g(L) - w).toFixed(1)) : ''); }
+    if (e.mine) h += statH('Видобуток', `+${25 * L}%`, vs && EQUIP[vs[0]].mine && vs[0] === id ? deltaH(25 * (L - vs[1])) : '') + '<p>На +3 дає на одну руду більше з жили.</p>';
     const fx = RUNES[e.fx || mine && G.runeOf(id)]?.d; if (fx) h += statH('Ефект', fx);
     if (mine) { const li = G.lineInfo(id), u = G.upgInfo(id), nx = li?.next; if (u) h += statH('Гартування', `${L} з 3`); if (nx) h += `<p>Далі: ${L < 3 && !e.mine ? `гарт до +3, потім ${nx.n}` : nx.n}</p>`; }
+    const sk = setOf(id); if (sk) { const S = SETS[sk], [on, hard] = G.setOn(); h += `<p class="gset"><b>Набір «${S.n}»: броня й чоботи</b><span class="${on === sk ? 'on' : ''}">${S.full}</span><span class="${on === sk && hard ? 'on' : ''}">Гарт +3 обох речей: ${S.hard[0].toLowerCase() + S.hard.slice(1)}</span></p>`; }
     if (!e.ranged && e.dmg != null && !e.fishing && !e.mine) h += `<p>${wtype(e).d[0].toUpperCase() + wtype(e).d.slice(1)}.</p>`; return { m, h };
   };
   const itemRows = (k, made) => { const f = FOODS[k], inf = ITEM_INFO[k]; return `${f ? statH('Здоров’я', 'до +' + f.hp) + statH('Витривалість', '+' + f.st) + statH('Діє', Math.round(f.dur / 60) + ' хв') + '<p>Здоров’я найкращої страви діє повністю, другої наполовину, третьої на чверть.</p>' : ''}${inf ? `${made ? '' : `<p><span>Де взяти:</span> ${inf[0]}</p>`}<p><span>Для чого:</span> ${inf[1]}</p>` : ''}`; };
@@ -401,7 +404,7 @@ export function renderInv(force) {
     const rest = owned.filter(x => !worn(x)), order = l => l.sort((x, y) => (main(y)?.v || 0) - (main(x)?.v || 0));
     let bag = kinds.map(([n, f]) => [n, order(rest.filter(f))]).filter(q => q[1].length).map(([n, l]) => `<div class="grp"><h4>${n}</h4><div class="sgrid">${l.map(gear).join('')}</div></div>`).join('');
     for (const gk of ['res', 'food', 'boss', 'misc']) { const l = items.filter(([k]) => ITEM_GROUP(k) === gk); if (l.length) bag += `<div class="grp"><h4>${GROUP_N[gk]}</h4><div class="sgrid">${l.map(([k, n]) => slotH(k, `data-pick="i:${k}"`, { n, on: pick === 'i:' + k })).join('')}</div></div>`; }
-    const w = main(st.equip.weapon || 'fists'), arm = st.equip.armor ? main(st.equip.armor) : null;
+    const w = main(st.equip.weapon || 'fists');
     let det = '<p>Порожньо. Збирай гілки й камінці (E).</p>'; act = () => {};
     if (id && isG) {
       const e = EQUIP[id], on = worn(id), { m, h } = gearInfo(id), now = e.ranged ? st.equip.back : e.slot === 'amulet' && !st.equip.amulet2 ? null : st.equip[e.slot], cur0 = !on && now && now !== 'fists' ? main(now) : null, cur = cur0?.u === m?.u ? cur0 : null, rn = G.runeOf(id), got = scrapGot(id), no = G.scrapNo(id), sure = armed?.key === id;
@@ -413,7 +416,7 @@ export function renderInv(force) {
       det = `<div class="pic">${icon(id, 236)}</div><h2>${ITEMS[id].n}</h2><div class="sub">У сумці: ${st.inv[id]}${bowOn ? ', на тятиві' : ''}</div>${itemRows(id)}<div class="acts">${shot && !bowOn ? '<button class="ibtn warm" data-act>Стріляти цими</button>' : ''}${use ? `<button class="ibtn warm" data-act>${FOODS[id] ? 'З’їсти' : /^potion/.test(id) ? 'Випити' : /^rune_/.test(id) ? 'На зброю в руках' : /^plan/.test(id) ? 'Прочитати' : 'Використати'}</button>` : ''}${/^rune_/.test(id) ? `<button class="ibtn${armed?.key === id ? ' warm' : ''}" data-brk="${id}">${armed?.key === id ? 'Точно розбити?' : 'Розбити'}</button><div class="got2">Дасть: ${icon('dust', 26)}${RUNE_DUST}</div>` : ''}</div>`;
     }
     html += `<div class="halo"></div><div class="heroAt"></div><div class="eqs">${eq('weapon', 'sword')}${eq(st.equip.back ? 'back' : 'shield', 'shield')}${eq('light', 'lamp')}</div><div class="eqs rr">${eq('armor', 'torso')}${eq('cloak', 'cape')}${eq('boots', 'boot')}${eq('amulet', 'drop')}${eq('amulet2', 'drop')}</div>
-      <div class="sums"><div data-tt="Здоров’я">${glyph('heart')}<b>${Math.round(G.maxHp())}</b></div><div data-tt="Шкода">${glyph('sword')}<b>${w ? w.v : 0}</b></div><div data-tt="Захист">${glyph('shield')}<b>${arm ? arm.v : 0}%</b></div><div data-tt="Витривалість">${glyph('bolt')}<b>${Math.round(G.maxSt())}</b></div></div>
+      <div class="sums"><div data-tt="Здоров’я">${glyph('heart')}<b>${Math.round(G.maxHp())}</b></div><div data-tt="Шкода">${glyph('sword')}<b>${w ? w.v : 0}</b></div><div data-tt="Захист">${glyph('shield')}<b>${Math.round(G.armor() * 100)}%</b></div><div data-tt="Витривалість">${glyph('bolt')}<b>${Math.round(G.maxSt())}</b></div></div>
       <div class="brd bagb"><div class="scr fitb" data-k="bag">${bag || '<p>Сумка порожня.</p>'}</div></div><div class="detb scr" data-k="det">${det}</div>`;
     mount = root => { mountHero(root.querySelector('.heroAt')); fitCells(root.querySelector('.fitb')); };
   } else {
@@ -444,15 +447,15 @@ export function renderInv(force) {
       <div class="hintl rech"><span><kbd>1</kbd> – <kbd>${cats.length}</kbd>розділ</span><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>вибрати</span><span><kbd>Enter</kbd>зробити</span><span><kbd>Shift</kbd>і клік: п’ять</span>${atSt ? '<span><kbd>E</kbd>закрити</span>' : ''}</div>`;
     act = () => {};
     if (x) {
-      const { r } = x, b = better(x), fr = from(x), d = def(r), m = r.item ? null : main(r.id, b ? x.L : 0), hand = st.equip[d.slot], bow = EQUIP[hand]?.ranged ? hand : st.equip.back;
+      const { r } = x, b = better(x), fr = from(x), d = def(r), kept = fr && !d.mine ? 1 : 0, m = r.item ? null : main(r.id, b ? x.L : kept), hand = st.equip[d.slot], bow = EQUIP[hand]?.ranged ? hand : st.equip.back;
       // compared with what is in use now (an improvement: with the same thing before it; re-forging: with the piece it is made from; a bow: with the other bow)
       const wearing = d.ranged ? bow : EQUIP[hand]?.ranged ? null : hand, vs = r.item ? null : b ? r.id : fr || (wearing && wearing !== 'fists' && !(d.mine || d.chop > 1 || d.fishing) ? wearing : null), cur0 = vs && main(vs), cur = cur0?.u === m?.u ? cur0 : null, tracked = G.tracked(r.id, b);
       const scroll = x.lock ? 'plan' + planTier(r.id) : null, gotScroll = scroll && st.inv[scroll] > 0, most = r.item && can(x) ? Math.min(20, G.craftMax(r.id)) : 1;
       act = (n = 1) => { if (scroll) return gotScroll && G.eatItem(scroll); if (can(x)) flash = 1; b ? G.upgrade(r.id) : G.craft(r.id, n); };
       const where = k => ITEM_INFO[k] ? `<div class="where">${ITEM_INFO[k][0]}</div>` : '';
       html += `<div class="turnAt${flash ? ' forged' : ''}"></div><button class="favb${M.fav[r.id] ? ' on' : ''}" data-fav="${r.id}" data-tt="${M.fav[r.id] ? 'Прибрати з улюблених' : 'Улюблене: стоятиме першим'}">${glyph('star')}</button>
-        <div class="ttl"><h1>${title(x)}${r.qty ? ` ×${r.qty}` : ''}</h1><p>${r.item ? `Уже є: ${G.stock(r.id)}` : extra(r.id)}</p>${cur ? `<p class="vs">${b ? `Зараз: ${d.n}${lv(r.id) ? ` +${lv(r.id)}` : ''}` : `${fr ? 'Перекувати з' : 'Проти'}: ${EQUIP[vs].n}${lv(vs) ? ` +${lv(vs)}` : ''}`}</p>` : ''}
-          <div class="cmp">${m ? statH(m.u, `${cur && cur.v !== m.v ? `<s>${cur.v}${cur.p}</s> ` : ''}${m.v + m.p}`, cur ? deltaH(m.v - cur.v) : '') : ''}${r.item ? itemRows(r.id, true) : gearInfo(r.id, b ? x.L : 0, false, cur ? [vs, lv(vs)] : null).h}</div></div>
+        <div class="ttl"><h1>${title(x)}${kept ? ' +1' : ''}${r.qty ? ` ×${r.qty}` : ''}</h1><p>${r.item ? `Уже є: ${G.stock(r.id)}` : extra(r.id)}</p>${cur ? `<p class="vs">${b ? `Зараз: ${d.n}${lv(r.id) ? ` +${lv(r.id)}` : ''}` : `${fr ? 'Перекувати з' : 'Проти'}: ${EQUIP[vs].n}${lv(vs) ? ` +${lv(vs)}` : ''}`}</p>` : ''}
+          <div class="cmp">${m ? statH(m.u, `${cur && cur.v !== m.v ? `<s>${cur.v}${cur.p}</s> ` : ''}${m.v + m.p}`, cur ? deltaH(m.v - cur.v) : '') : ''}${r.item ? itemRows(r.id, true) : gearInfo(r.id, b ? x.L : kept, false, cur ? [vs, lv(vs)] : null).h}</div></div>
         <div class="brd needb"><h3>Що потрібно<small class="${x.reqOk ? '' : 'dn'}">${r.station ? STATION_NAMES[r.station] : 'Руками'}</small></h3><div class="needl">${scroll ? `<div class="ingr${gotScroll ? '' : ' no'}"><span class="sl">${icon(scroll, 46)}</span><span>${ITEMS[scroll].n}</span><b>${st.inv[scroll] || 0}<i> / 1</i></b></div><p>${gotScroll ? 'Сувій уже в сумці. Прочитай його: він дасть вибрати один рецепт із трьох.' : `<span>Де шукати сувій:</span> ${ITEM_INFO[scroll][0]}. Один сувій дає вибрати рецепт із трьох.`}</p><div class="cutl"></div>` : ''}${Object.entries(r.cost).map(([k, n]) => { const no = G.stock(k) < n; return `<div class="ingr${no ? ' no' : ''}"><span class="sl">${icon(k, 46)}</span><span>${ITEMS[k].n}</span><b>${G.stock(k)}<i> / ${n}</i></b></div>${no && !scroll ? where(k) : ''}`; }).join('')}</div>
           <div class="acts"><button class="ibtn warm big" data-act ${can(x) || gotScroll ? '' : 'disabled'}>${scroll ? gotScroll ? 'Прочитати сувій' : 'Знайди рецепт' : !x.reqOk ? `Потрібно: ${STATION_NAMES[r.station]}` : !x.payOk ? 'Бракує матеріалів' : b ? 'Покращити' : fr ? 'Перекувати' : r.station === 'forge' && !r.item ? 'Викувати' : 'Зробити'}</button>${most > 1 ? `<div class="row3">${[...new Set([Math.min(5, most), most])].map(n => `<button class="ibtn" data-many="${n}" data-tt="Вийде ${n * (r.qty || 1)} шт.">×${n}</button>`).join('')}</div>` : ''}<button class="trk${tracked ? ' on' : ''}" data-track="${r.id}" data-tup="${b ? 1 : 0}">${glyph('pin')}${tracked ? 'Прибрати з екрана' : 'Тримати на екрані'}</button></div></div>`;
       mount = root => { turnV ||= (() => { const cv = canvas('turnCv', 640, 640); return { cv, o: turntable(cv) }; })(); turnV.o.set(r.id); root.querySelector('.turnAt').append(turnV.cv); };

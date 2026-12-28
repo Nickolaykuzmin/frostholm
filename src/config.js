@@ -24,6 +24,10 @@ export const LINES = {
   shield: { n: 'Щит', ids: ['shield_wood', 'shield_cu', 'shield_fe', 'shield_ag'] },
   armor: { n: 'Броня', ids: ['armor_lea', 'armor_cu', 'armor_fe', 'armor_ag', 'armor_au'] },
   boots: { n: 'Взуття', ids: ['boots_lea', 'boots_fur', 'boots_fe', 'boots_ag'] },
+  armor_b: { n: 'Кістяна броня', ids: ['armor_bone', 'armor_bone2', 'armor_bone3', 'armor_bone4'] },
+  boots_b: { n: 'Кістяне взуття', ids: ['boots_bone', 'boots_bone2', 'boots_bone3', 'boots_bone4'] },
+  armor_h: { n: 'Куртка мисливця', ids: ['armor_hunt', 'armor_hunt2', 'armor_hunt3', 'armor_hunt4'] },
+  boots_h: { n: 'Взуття мисливця', ids: ['boots_hunt', 'boots_hunt2', 'boots_hunt3', 'boots_hunt4'] },
   amu_hp: { n: 'Амулет життя', ids: ['amu_hp1', 'amu_hp2', 'amu_hp3'] },
   amu_st: { n: 'Амулет дихання', ids: ['amu_st1', 'amu_st2', 'amu_st3'] },
   amu_dmg: { n: 'Амулет сили', ids: ['amu_dmg1', 'amu_dmg2', 'amu_dmg3'] },
@@ -31,6 +35,17 @@ export const LINES = {
 // What one improvement (+1, +2, +3) gives. The numbers are chosen so that the next tier at +0 is never weaker than this one at +3.
 export const dmgAt = (e, L = 0) => Math.round(e.dmg * (1 + .12 * L));
 export const armorAt = (e, L = 0) => e.armor ? e.armor + .03 * L : 0;
+export const guardAt = (e, L = 0) => e?.guard ? e.guard + .003 * L : 0; // boots protect a little too
+// Sets: armour and boots of one kind. They are only ever forged. full: both are worn; hard: both have been tempered to +3 once (every later piece is forged from one at +3, so it stays)
+export const SETS = {
+  guard: { n: 'Варта', ids: ['armor_cu', 'armor_fe', 'armor_ag', 'armor_au', 'boots_fur', 'boots_fe', 'boots_ag'], full: 'Удари тебе не відкидають', hard: 'Вчасний блок довше оглушує ворога й повертає вдвічі більше витривалості' },
+  bone: { n: 'Мерці', ids: ['armor_bone', 'armor_bone2', 'armor_bone3', 'armor_bone4', 'boots_bone', 'boots_bone2', 'boots_bone3', 'boots_bone4'], full: 'Кожне вбивство повертає 5% здоров’я', hard: 'Коли здоров’я менше половини, шкода +12%' },
+  hunt: { n: 'Мисливець', ids: ['armor_hunt', 'armor_hunt2', 'armor_hunt3', 'armor_hunt4', 'boots_hunt', 'boots_hunt2', 'boots_hunt3', 'boots_hunt4'], full: 'Стріли б’ють на 10% сильніше', hard: 'Перекид забирає на 40% менше витривалості' },
+};
+export const temperedOf = (id, L) => L >= 3 || (l => !!l && l.ids.filter(x => EQUIP[x].slot === EQUIP[id].slot).indexOf(id) > 0)(SETS[setOf(id)]);
+export const setOf = id => Object.keys(SETS).find(k => SETS[k].ids.includes(id)) || null;
+// boots that are learned together with the armour of their set
+export const MATE = { boots_fur: 'armor_cu', boots_fe: 'armor_fe', boots_ag: 'armor_ag', boots_bone: 'armor_bone', boots_bone2: 'armor_bone2', boots_bone3: 'armor_bone3', boots_bone4: 'armor_bone4', boots_hunt: 'armor_hunt', boots_hunt2: 'armor_hunt2', boots_hunt3: 'armor_hunt3', boots_hunt4: 'armor_hunt4' };
 export const blockAt = (e, L = 0) => Math.min(.97, e.block + (e.step || .03) * L);
 export const speedAt = (e, L = 0) => e?.speed ? e.speed + .01 * L : 0; // boots: faster, and a run takes less stamina
 export const amuAt = (e, L = 0) => e?.amt ? e.amt + e.step * L : 0;
@@ -124,7 +139,7 @@ export const ITEM_INFO = {
   leather: ['Олені, кабани, вовки; скрині', 'Броня, щит, ліжко, плащ'],
   tusk: ['Кабани в Зелених Пагорбах; скрині', '+2 і +3 для кам\'яних і шкіряних речей, підношення Вепру-Громовику (3 шт.)'],
   gland: ['Павуки в Сутінковому Бору', '+2 і +3 для мідних речей, підношення Королеві Павутини (4 шт.)'],
-  bone: ['Кістяки й утопленики, підземелля', 'Кістяна броня'],
+  bone: ['Кістяки й утопленики, підземелля', 'Набір «Мерці»: броня й чоботи, амулети'],
   slime: ['Слизні й жаби в Гнилих Топях', '+2 і +3 для залізних речей, підношення Гідрі Трясовини (4 шт.)'],
   iceheart: ['Сніжні големи в Крижаних Вершинах', '+2 і +3 для срібних речей, підношення Ярлу Інею (3 шт.)'],
   totem: ['Черепоголови й шамани в Згарищах', '+2 і +3 для обсидіанових речей, підношення Попелястому Змію'],
@@ -204,15 +219,30 @@ export const EQUIP = {
   shield_ag: { n: 'Срібний щит', i: '🛡️', slot: 'shield', block: .91, step: .02 },
   armor_lea: { n: 'Шкіряна броня', i: '🦺', slot: 'armor', armor: .12, color: 0x7a5a3a },
   armor_bone: { n: 'Кістяна броня', i: '🦴', slot: 'armor', armor: .18, color: 0xd8d0bc },
+  armor_bone2: { n: 'Могильна броня', i: '🦴', slot: 'armor', armor: .29, color: 0xb9ae94 },
+  armor_bone3: { n: 'Броня мерця', i: '🦴', slot: 'armor', armor: .4, color: 0xe6e2d4 },
+  armor_bone4: { n: 'Броня Костяника', i: '🦴', slot: 'armor', armor: .51, color: 0x8d7f9c },
+  armor_hunt: { n: 'Куртка ловця', i: '🦺', slot: 'armor', armor: .15, color: 0x5f6a3a },
+  armor_hunt2: { n: 'Куртка слідопита', i: '🦺', slot: 'armor', armor: .25, color: 0x3f5a44 },
+  armor_hunt3: { n: 'Куртка єгеря', i: '🦺', slot: 'armor', armor: .35, color: 0x6f8794 },
+  armor_hunt4: { n: 'Куртка Дикого Лову', i: '🦺', slot: 'armor', armor: .45, color: 0x54304a },
   armor_cu: { n: 'Мідна броня', i: '🦺', slot: 'armor', armor: .22, color: 0xb86a3a },
   armor_fe: { n: 'Залізна броня', i: '🦺', slot: 'armor', armor: .34, color: 0x8a9298 },
   armor_ag: { n: 'Срібна броня', i: '🦺', slot: 'armor', armor: .46, color: 0xd8e0ea },
   armor_au: { n: 'Золота броня', i: '🦺', slot: 'armor', armor: .57, color: 0xd9a63a },
   // boots: warm = the part of the harm of cold they keep away
-  boots_lea: { n: 'Шкіряні чоботи', i: '🥾', slot: 'boots', speed: .03, color: 0x6e4a2c },
-  boots_fur: { n: 'Хутряні чоботи', i: '🥾', slot: 'boots', speed: .06, warm: .5, color: 0x8a745c },
-  boots_fe: { n: 'Залізні чоботи', i: '🥾', slot: 'boots', speed: .09, warm: .5, color: 0x8a9298 },
-  boots_ag: { n: 'Срібні чоботи', i: '🥾', slot: 'boots', speed: .12, warm: .75, color: 0xd8e0ea },
+  boots_lea: { n: 'Шкіряні чоботи', i: '🥾', slot: 'boots', speed: .03, guard: .02, color: 0x6e4a2c },
+  boots_fur: { n: 'Хутряні чоботи', i: '🥾', slot: 'boots', speed: .06, guard: .03, warm: .5, color: 0x8a745c },
+  boots_fe: { n: 'Залізні чоботи', i: '🥾', slot: 'boots', speed: .09, guard: .045, warm: .5, color: 0x8a9298 },
+  boots_ag: { n: 'Срібні чоботи', i: '🥾', slot: 'boots', speed: .12, guard: .06, warm: .75, color: 0xd8e0ea },
+  boots_bone: { n: 'Кістяні чоботи', i: '🥾', slot: 'boots', speed: .02, guard: .02, color: 0xd8d0bc },
+  boots_bone2: { n: 'Могильні чоботи', i: '🥾', slot: 'boots', speed: .05, guard: .035, warm: .5, color: 0xb9ae94 },
+  boots_bone3: { n: 'Чоботи мерця', i: '🥾', slot: 'boots', speed: .08, guard: .045, warm: .75, color: 0xe6e2d4 },
+  boots_bone4: { n: 'Чоботи Костяника', i: '🥾', slot: 'boots', speed: .11, guard: .06, warm: .75, color: 0x8d7f9c },
+  boots_hunt: { n: 'Чоботи ловця', i: '🥾', slot: 'boots', speed: .05, guard: .015, warm: .5, color: 0x5f5a36 },
+  boots_hunt2: { n: 'Чоботи слідопита', i: '🥾', slot: 'boots', speed: .08, guard: .025, warm: .5, color: 0x3f5044 },
+  boots_hunt3: { n: 'Чоботи єгеря', i: '🥾', slot: 'boots', speed: .11, guard: .035, warm: .75, color: 0x6f8794 },
+  boots_hunt4: { n: 'Чоботи Дикого Лову', i: '🥾', slot: 'boots', speed: .14, guard: .05, warm: .75, color: 0x54304a },
   // amulets: give = what it makes stronger
   amu_hp1: { n: 'Кістяний амулет життя', i: '📿', slot: 'amulet', give: 'hp', amt: 6, step: 2, color: 0xddcfae },
   amu_hp2: { n: 'Срібний амулет життя', i: '📿', slot: 'amulet', give: 'hp', amt: 12, step: 2, color: 0xd8e0ea },
@@ -226,7 +256,7 @@ export const EQUIP = {
   // from the lords of the islands (i1-i4) and the secret places (u1-u5): one of each, never forged
   amu_luck: { n: 'Амулет Капітана', i: '📿', slot: 'amulet', give: 'luck', amt: .3, step: .1, color: 0xe0b040, unique: 'i1' },
   amu_anti: { n: 'Амулет Матері Боліт', i: '📿', slot: 'amulet', give: 'anti', amt: .5, step: .1, color: 0x7fae4a, unique: 'i2' },
-  boots_ice: { n: 'Чоботи Велета', i: '🥾', slot: 'boots', speed: .1, warm: .75, firm: true, color: 0xbfe6ff, unique: 'i3' },
+  boots_ice: { n: 'Чоботи Велета', i: '🥾', slot: 'boots', speed: .1, guard: .05, warm: .75, firm: true, color: 0xbfe6ff, unique: 'i3' },
   club_volcano: { n: 'Серце Вулкана', i: '🔨', slot: 'weapon', dmg: 60, chop: 1, mine: 0, model: 'club', color: 0xff6a1a, unique: 'i4', fx: 'fire' },
   cloak_wind: { n: 'Плащ Чотирьох Вітрів', i: '🧥', slot: 'cloak', cold: true, speed: .04, unique: 'u1' },
   spear_whisper: { n: 'Спис Шепоту', i: '🔱', slot: 'weapon', dmg: 27, chop: 1, mine: 0, model: 'spear', color: 0xc8a4ff, unique: 'u2', fx: 'bleed' },
@@ -255,7 +285,7 @@ const TROPHY = ['tusk', 'gland', 'slime', 'iceheart', 'totem'];
 const metalTier = id => { const u = EQUIP[id].unique, c = RECIPES.find(x => x.id === id)?.cost || {}; return u ? +String(u).replace(/\D/g, '') - (/^i/.test(u) ? 0 : 1) : c.obsidian || c.gold ? 4 : c.silver ? 3 : c.iron ? 2 : c.copper || c.bone ? 1 : 0; };
 export const upgCost = (id, L) => { // what the step from +L to +(L+1) takes
   const base = RECIPES.find(x => x.id === id)?.cost || { iron: 3, coin: 20 }, cost = {};
-  for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .5 * (L + 1));
+  for (const k in base) if (!/^t\d$/.test(k)) cost[k] = Math.ceil(base[k] * .35 * (L + 1));
   if (['boots', 'amulet'].includes(EQUIP[id].slot)) { if (L) cost.dust = L; return cost; } // small things take rune dust instead of trophies
   if (L) { const t = TROPHY[metalTier(id)]; cost[t] = Math.max(cost[t] || 0, L); } return cost;
 };
@@ -278,6 +308,21 @@ export const RECIPES = [
   { id: 'club_stone', station: 'bench', cost: { wood: 4, stone: 6 } },
   { id: 'shield_wood', station: 'bench', cost: { wood: 8, leather: 2 } },
   { id: 'armor_bone', station: 'bench', cost: { bone: 6, leather: 2 } },
+  { id: 'boots_bone', station: 'bench', cost: { bone: 5, leather: 3 } },
+  { id: 'armor_bone2', station: 'forge', cost: { bone: 10, iron: 6, leather: 3 } },
+  { id: 'boots_bone2', station: 'forge', cost: { bone: 6, iron: 3 } },
+  { id: 'armor_bone3', station: 'forge', cost: { bone: 14, silver: 6 } },
+  { id: 'boots_bone3', station: 'forge', cost: { bone: 8, silver: 4 } },
+  { id: 'armor_bone4', station: 'forge', cost: { bone: 18, obsidian: 6, silver: 3 } },
+  { id: 'boots_bone4', station: 'forge', cost: { bone: 10, obsidian: 4 } },
+  { id: 'armor_hunt', station: 'forge', cost: { leather: 10, copper: 3 } },
+  { id: 'boots_hunt', station: 'forge', cost: { leather: 6, copper: 2 } },
+  { id: 'armor_hunt2', station: 'forge', cost: { leather: 12, iron: 4 } },
+  { id: 'boots_hunt2', station: 'forge', cost: { leather: 8, iron: 3 } },
+  { id: 'armor_hunt3', station: 'forge', cost: { leather: 14, silver: 5 } },
+  { id: 'boots_hunt3', station: 'forge', cost: { leather: 9, silver: 3 } },
+  { id: 'armor_hunt4', station: 'forge', cost: { leather: 16, obsidian: 5, silver: 2 } },
+  { id: 'boots_hunt4', station: 'forge', cost: { leather: 10, obsidian: 3 } },
   { id: 'armor_lea', station: 'bench', cost: { leather: 6 } },
   { id: 'pick1', station: 'bench', cost: { wood: 6, stone: 4, t1: 1 } },
   { id: 'sword_cu', station: 'forge', cost: { copper: 8, wood: 2 } },
@@ -521,7 +566,7 @@ export const RES = {
   cache4: { pickup: { coin: 29, ash_feast: 1, potion_heal: 2 }, r: 0, label: 'відкрити схрон 📦', cache: true },
   rock: { rock: true, hp: 6, drop: { stone: 4 }, r: 1, tier: 0 },
   ore_cu: { rock: true, hp: 10, drop: { copper_ore: 3, stone: 1 }, r: 1, tier: 1 },
-  ore_fe: { rock: true, hp: 12, drop: { iron_ore: 3 }, r: 1, tier: 2 },
+  ore_fe: { rock: true, hp: 12, drop: { iron_ore: 4 }, r: 1, tier: 2 },
   ore_ag: { rock: true, hp: 14, drop: { silver_ore: 3 }, r: 1, tier: 3 },
   crystal: { rock: true, hp: 6, drop: { crystal: 2 }, r: .8, tier: 3 },
   ore_ob: { rock: true, hp: 16, drop: { obsidian: 3 }, r: 1, tier: 4 },
@@ -585,7 +630,7 @@ export const ENEMIES = {
 export const DTYPE = { slash: { n: 'рубляча', i: '🗡️' }, pierce: { n: 'колюча', i: '🔱' }, blunt: { n: 'дробляча', i: '🔨' }, pick: { n: 'кайло', i: '⛏️' }, blast: { n: 'вибух', i: '💣' }, fire: { n: 'вогонь', i: '🔥' }, frost: { n: 'мороз', i: '❄️' }, poison: { n: 'отрута', i: '☠️' }, bleed: { n: 'кровотеча', i: '🩸' } };
 export const dtypeOf = e => e.ranged || e.model === 'spear' ? 'pierce' : e.model === 'club' || !e.model ? 'blunt' : e.model === 'pick' ? 'pick' : 'slash';
 // What a foe takes: 1.5 weak, .5 resists, .25 hardly a scratch, 0 immune (elements only: any weapon does at least a little). Missing = 1.
-const BONES = { blunt: 1.5, pierce: .5, fire: 1.5, frost: .5, poison: 0, bleed: 0 }, ROCK = { blunt: 1.5, blast: 1.5, pick: 3, slash: .25, pierce: .25, poison: 0, bleed: 0 };
+const BONES = { blunt: 1.5, pierce: .5, fire: 1.5, frost: .5, poison: 0, bleed: 0 }, ROCK = { blunt: 1.5, blast: 1.5, pick: 3, slash: .4, pierce: .4, poison: 0, bleed: 0 };
 export const RESIST = {
   wildling: { fire: 1.5, slash: 1.25 }, shade: { fire: 1.5, frost: .5 }, spider: { fire: 1.5, blunt: 1.25, poison: 0 }, skeleton: BONES, skel_archer: BONES, skel_guard: BONES, mossgiant: { fire: 1.5, slash: 1.5, pierce: .5, blunt: .5, bleed: 0 },
   slime: { blunt: 1.5, frost: 1.5, slash: .5, pierce: .5, poison: 0, bleed: 0 }, leech: { fire: 1.5, slash: 1.25, poison: 0 }, drowned: { slash: 1.5, fire: .5, poison: 0 }, frog: { pierce: 1.5, poison: 0 }, bogwitch: { fire: 1.5, poison: 0 },
@@ -615,7 +660,7 @@ export const TUNE = {
   spider: [1.7, 1.35], skeleton: [1.6, 1.35], skel_archer: [1.35, 1.15], skel_guard: [1, 1.1], greywolf: [1.7, 1.35], mossgiant: [1.6, 1],
   slime: [1.6, 1.5], drowned: [1.6, 1.45], frog: [1.5, 1.35], leech: [1.8, 1.5], bogwitch: [1.35, 1.35],
   icewolf: [1.7, 1.55], golem: [1.5, 1.15], yeti: [1.6, 1.15], wraith: [1.35, 1.35],
-  savage: [1.5, 1.35], shaman: [1.4, 1.35], beetle: [1.8, 1.6], ashhound: [1.7, 1.5], magma: [2.2, 1.2],
+  savage: [1.5, 1.35], shaman: [1.4, 1.35], beetle: [1.8, 1.6], ashhound: [1.7, 1.5], magma: [1.7, 1.2],
 };
 // What grows from a tree seed in each biome (weights), and how many days it takes
 export const SAPLINGS = [[['birch', 3], ['oak', 1]], [['pine', 1], ['pine_dark', 1]], [['dead', 1]], [['pine_snow', 1]], [['ash_tree', 1]]], TREE_DAYS = 2;
