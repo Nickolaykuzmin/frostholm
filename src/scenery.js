@@ -1,6 +1,9 @@
 // What makes each land look like itself: giants on the horizon, small things on the ground, things in the air.
 // Only for the eyes (the giants also hold a treasure): the land, the resources and their ids stay exactly as they were, so old worlds open.
 import * as THREE from 'three';
+import { recarve, remember } from './timber.js';
+import { leafCrown, leafDepth } from './foliage.js';
+import { treeMaterial } from './gfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './noise.js';
 import { detail } from './detail.js';
@@ -13,7 +16,7 @@ const col = (g, hex, dark = .55) => { // vertex colours, darker towards the grou
   if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); const c = new THREE.Color(hex), p = g.attributes.position, a = new Float32Array(p.count * 3); g.computeBoundingBox(); const y0 = g.boundingBox.min.y, h = g.boundingBox.max.y - y0 || 1;
   for (let i = 0; i < p.count; i++) { const k = dark + (1 - dark) * (p.getY(i) - y0) / h; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
 };
-const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => g.applyMatrix4(new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz)));
+const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => { const M = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(sx, sy, sz)); return remember(g, M).applyMatrix4(M); };
 const cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n), box = (a, b, c) => new THREE.BoxGeometry(a, b, c), ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d), cone = (r, h, n = 6) => new THREE.ConeGeometry(r, h, n);
 function tube(pts, r0, r1, seg = 20, side = 9) { // a tapering bent trunk, root or bone
   const c = new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), g = new THREE.TubeGeometry(c, seg, 1, side), p = g.attributes.position, q = new V3();
@@ -43,16 +46,17 @@ function kinds() {
 }
 
 // ---------- giants ----------
-let MT = null; const mats = () => MT ||= {
+const carved = o => { o.stone.userData.carve = o.dark.userData.carve = 'block'; return o; };
+let MT = null; const mats = () => MT ||= carved({
   stone: detail(new THREE.MeshStandardMaterial({ color: 0xa6a69c, flatShading: true, roughness: .92 }), 'rock', { box: true, s: .3, bump: .1 }), dark: detail(new THREE.MeshStandardMaterial({ color: 0x74776f, flatShading: true, roughness: .95 }), 'rock', { box: true, s: .3, bump: .1 }),
   bark: detail(new THREE.MeshStandardMaterial({ color: 0x4a382a, roughness: .95 }), 'bark', { s: .3, bump: .16 }), leaf: detail(new THREE.MeshStandardMaterial({ color: 0x2f6a4c, roughness: .85 }), 'leaf', { s: .22, bump: .12 }), leaf2: detail(new THREE.MeshStandardMaterial({ color: 0x3f8a5a, roughness: .85 }), 'leaf', { s: .22, bump: .12 }),
   bone: detail(new THREE.MeshStandardMaterial({ color: 0xc9bf9f, roughness: .8 }), 'rock', { s: .4, bump: .05 }), ice: new THREE.MeshStandardMaterial({ color: 0xa8d8f0, roughness: .16, metalness: .1, flatShading: true, emissive: 0x1d4a66, emissiveIntensity: .5 }),
   steel: detail(new THREE.MeshStandardMaterial({ color: 0x6a6f78, metalness: .7, roughness: .5, flatShading: true }), 'rock', { box: true, s: .25, bump: .05 }), gold: new THREE.MeshStandardMaterial({ color: 0xb98a3a, metalness: .75, roughness: .45, flatShading: true }), black: new THREE.MeshStandardMaterial({ color: 0x241d2a, roughness: .25, flatShading: true }),
-};
+});
 const glowM = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
 function giant(parts) { // one mesh for each material
-  const g = new THREE.Group(), by = new Map(); for (const [m, geo] of parts) { let q = geo.index ? geo.toNonIndexed() : geo; q.computeVertexNormals(); for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); if (!by.has(m)) by.set(m, []); by.get(m).push(q); }
-  for (const [m, l] of by) { const o = new THREE.Mesh(mergeGeometries(l), m); o.castShadow = !m.isMeshBasicMaterial; o.receiveShadow = true; g.add(o); } return g;
+  const g = new THREE.Group(), by = new Map(); for (const [m, geo0] of parts) { const geo = m.userData.carve ? recarve(geo0, m.userData.carve) : geo0; let q = geo.index ? geo.toNonIndexed() : geo; q.computeVertexNormals(); for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); if (!by.has(m)) by.set(m, []); by.get(m).push(q); }
+  for (const [m, l] of by) { if (l.some(q => !q.attributes.uv)) l.forEach(q => q.deleteAttribute('uv')); const o = new THREE.Mesh(mergeGeometries(l), m); o.castShadow = !m.isMeshBasicMaterial; o.receiveShadow = true; g.add(o); } return g;
 }
 // solid: [x, z, turn, half width, half depth, from, to] for walking around it
 export const GIANTS = [
@@ -63,13 +67,13 @@ export const GIANTS = [
     p.push([m.dark, at(cyl(3.3, 3.3, .55, 18), -5, 6.6, 2.4, Math.PI / 2 - .12, 0, 0)], [m.stone, at(cyl(.9, .9, .9, 12), -5, 6.6, 2.75, Math.PI / 2 - .12, 0, 0)]); // shield
     B(1.5, 11, .5, 9.5, 1.3, 4, 1.35, .7, 0); B(3.6, .8, .9, 8, 1.6, -1.6, .2, .7, 0, m.dark); B(1.6, 4.4, 1.7, 7, .9, -5, .1, .4, 1.4); for (let i = 0; i < 9; i++) { const a = q() * 6.3, d = 7 + q() * 5; B(.7 + q() * 1.3, .6 + q(), .7 + q(), Math.cos(a) * d, .2, Math.sin(a) * d, q(), q() * 3, q(), q() < .5 ? m.stone : m.dark); }
     const eye = glowM(0x9fe8ff, 2.6); for (const s of [-1, 1]) p.push([eye, at(box(.42, .16, .2), s * .62, 17, 1.72)]); return giant(p); }, solid: [[0, 0, 0, 5.5, 4.5, -2, 1.1], [0, 0, 0, 4.5, 3.5, 1.1, 2], [-1.6, 0, 0, 1.1, 1.3, 2, 9], [1.6, 0, 0, 1.1, 1.3, 2, 9]], chest: [0, 6.6] },
-  { id: 'g1', b: 1, n: 'Прадерево', r: 12, build: () => { const m = mats(), q = mulberry(11), p = [];
+  { id: 'g1', b: 1, n: 'Прадерево', r: 12, build: () => { const m = mats(), q = mulberry(11), p = [], crown = [];
     p.push([m.bark, tube([[0, -1, 0], [.6, 7, .3], [-.5, 15, -.4], [.3, 23, 0], [0, 31, .4]], 3.5, 1.5, 26, 13)], [m.bark, tube([[1.6, -1, .6], [2, 7, 1], [.4, 15, .8], [-1.2, 22, .4]], 1.9, .8, 22, 9)]);
     for (let i = 0; i < 9; i++) { const a = i * .7 + q() * .3, L = 8 + q() * 4; p.push([m.bark, tube([[Math.cos(a) * 1.8, 3.6, Math.sin(a) * 1.8], [Math.cos(a) * 4.4, 1.9 + q(), Math.sin(a) * 4.4], [Math.cos(a + .2) * L * .8, .6, Math.sin(a + .2) * L * .8], [Math.cos(a + .3) * L, -1, Math.sin(a + .3) * L]], 1.15, .25, 14, 8)]); }
-    for (let i = 0; i < 8; i++) { const a = i * .785 + q() * .4, y = 20 + q() * 9, L = 7 + q() * 5; p.push([m.bark, tube([[0, y, 0], [Math.cos(a) * L * .5, y + 2.4, Math.sin(a) * L * .5], [Math.cos(a) * L, y + 4.5, Math.sin(a) * L]], .8, .25, 10, 7)]); p.push([i % 2 ? m.leaf : m.leaf2, at(lump(4.6 + q() * 1.8, i + 20, .62), Math.cos(a) * L, y + 6, Math.sin(a) * L)]); }
-    p.push([m.leaf2, at(lump(7, 40, .62), 0, 38, 0)], [m.leaf, at(lump(6, 41, .6), 3.5, 35, 3)], [m.leaf, at(lump(5.6, 42, .6), -4, 35.5, -2.6)]);
+    for (let i = 0; i < 8; i++) { const a = i * .785 + q() * .4, y = 20 + q() * 9, L = 7 + q() * 5; p.push([m.bark, tube([[0, y, 0], [Math.cos(a) * L * .5, y + 2.4, Math.sin(a) * L * .5], [Math.cos(a) * L, y + 4.5, Math.sin(a) * L]], .8, .25, 10, 7)]); crown.push([Math.cos(a) * L, y + 5.6, Math.sin(a) * L, 4.6 + q() * 1.8]); }
+    crown.push([0, 37.5, 0, 6.6], [3.5, 34.5, 3, 5.8], [-4, 35, -2.6, 5.4]);
     const g = glowM(0x1fa8ec, 1.05), s = glowM(0xffe9a0, 2.2); for (let i = 0; i < 15; i++) { const a = q() * 6.3, y = 2.4 + i * .75; p.push([g, at(new THREE.SphereGeometry(.5 + q() * .5, 9, 5, 0, 6.3, 0, 1.5), Math.cos(a) * (3.3 - y * .04), y, Math.sin(a) * (3.3 - y * .04), 0, 0, 0, 1, .38, 1)]); }
-    for (let i = 0; i < 16; i++) { const a = q() * 6.3, d = 5 + q() * 9; p.push([s, at(ico(.16, 0), Math.cos(a) * d, 13 + q() * 12, Math.sin(a) * d)]); } return giant(p); }, solid: [[0, 0, 0, 2.7, 2.7, -2, 30], [0, 0, .785, 2.7, 2.7, -2, 30], [1.7, .8, 0, 1.6, 1.6, -2, 16]], chest: [4.6, 5.4] },
+    for (let i = 0; i < 16; i++) { const a = q() * 6.3, d = 5 + q() * 9; p.push([s, at(ico(.16, 0), Math.cos(a) * d, 13 + q() * 12, Math.sin(a) * d)]); } const g0 = giant(p), top = new THREE.Mesh(leafCrown(crown, [0x3f6a4a, 0x4f7d50, 0x356045], { per: 46, size: .46, seed: 5, flat: .6 }), treeMaterial()); top.castShadow = top.receiveShadow = true; top.customDepthMaterial = leafDepth(); g0.add(top); return g0; }, solid: [[0, 0, 0, 2.7, 2.7, -2, 30], [0, 0, .785, 2.7, 2.7, -2, 30], [1.7, .8, 0, 1.6, 1.6, -2, 16]], chest: [4.6, 5.4] },
   { id: 'g2', b: 2, n: 'Кістяк Левіафана', r: 17, build: () => { const m = mats(), p = [], rib = (z, h, w, t) => { for (const s of [-1, 1]) p.push([m.bone, tube([[s * .5, h * .55 - 1, z], [s * w * .8, h * .85, z + .4 * t], [s * w, h * .45, z + .9 * t], [s * w * .72, -1.2, z + 1.3 * t]], .5, .16, 16, 8)]); };
     for (let i = 0; i < 8; i++) { const k = i / 7; rib(-13 + i * 3, 9.5 * Math.sin(.6 + k * 1.7), 5.4 * Math.sin(.6 + k * 1.7), 1 - k); } for (let i = 0; i < 13; i++) { const z = -16 + i * 2.4, k = i / 12, y = Math.max(.1, 4.2 * Math.sin(k * 2.7) + .1); p.push([m.bone, at(cyl(.75, .85, 1.7, 8), 0, y, z, Math.PI / 2 + (k - .5) * .5, 0, 0)], [m.bone, at(cone(.32, 1.7, 5), 0, y + 1.3, z)]); }
     p.push([m.bone, at(lump(3.3, 3, .72), 0, 1.7, 16.5, .12, 0, 0, .9, 1, 1.35)], [m.bone, at(box(3.6, .8, 4.6), 0, .1, 19.4, .16, 0, 0)]); for (const s of [-1, 1]) { p.push([m.bone, tube([[s * 1.5, 1.7, 19.6], [s * 2.5, .9, 21.6], [s * 2.2, 2.8, 23]], .42, .06, 12, 7)], [m.dark, at(new THREE.SphereGeometry(.82, 10, 7), s * 1.85, 2.5, 18.2)]); for (let i = 0; i < 5; i++) p.push([m.bone, at(cone(.18, 1, 5), s * (.4 + i * .28), .2, 21.6 - i * .35, Math.PI, 0, 0)]); }

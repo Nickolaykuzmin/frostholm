@@ -1,5 +1,6 @@
 // Procedural low-poly models for the player, enemies and bosses + their animation.
 import * as THREE from 'three';
+import { refine } from './timber.js';
 import { detail, addFur, copyFur } from './detail.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { quadruped, people, crawler, giant, soft, toad, hydra, serpent } from './beasts.js';
@@ -34,6 +35,7 @@ function bake(root, keep) {
         o.updateMatrix(); const q = o.geometry.clone(); q.morphAttributes = {}; q.clearGroups(); for (const a in q.attributes) if (!['position', 'normal', 'uv'].includes(a) && !(a === 'color' && o.material.vertexColors)) q.deleteAttribute(a);
         if (!q.index) q.setIndex([...Array(q.attributes.position.count).keys()]); return q.applyMatrix4(o.matrix);
       });
+      if (geos.some(q => !q.attributes.uv)) geos.forEach(q => q.deleteAttribute('uv'));
       const geo = mergeGeometries(geos); if (!geo) continue;
       const m = new THREE.Mesh(geo, list[0].material); m.castShadow = list[0].castShadow; for (const o of list) g.remove(o); g.add(m);
     }
@@ -420,7 +422,7 @@ function buildCreature(def, opts) {
         mk(new THREE.CylinderGeometry(.62, .85, 1.1, 8), m1, 0, .5, 0, inner); mk(new THREE.CylinderGeometry(.4, .62, .6, 8), m1, 0, 1.3, 0, inner); const f = mk(new THREE.SphereGeometry(.36, 12, 8), eye, 0, .55, .6, inner); f.scale.set(1, 1.1, .35); mk(new THREE.ConeGeometry(.26, .75, 7), eye, 0, 1.85, 0, inner);
         for (let k = 0; k < 7; k++) { const a = -1.1 + k * .37 + Math.PI / 2, r = mk(new THREE.TorusGeometry(.42, .045, 5, 9, 2.2), m2, Math.cos(k * .9) * .62, .7 + (k % 2) * .4, Math.sin(k * .9) * .62, inner); r.rotation.set(0, a, .4); } for (const s of [-1, 1]) mk(new THREE.SphereGeometry(.17, 10, 8), m2, s * .42, 1.05, .52, inner);
       }
-      break;
+      refine(inner, new Map([[m1, 'wood'], [m2, 'wood']])); break;
     }
     case 'blob': soft(def, { u, inner, eye }); break;
     case 'frog': toad(def, { u, inner, eye }); break;

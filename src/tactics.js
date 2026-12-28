@@ -51,7 +51,7 @@ export function createTactics(c) {
     if (e.type === 'spider') { e.webT = (e.webT ?? rand(1, 4)) - dt; if (e.webT <= 0 && d > 4.5 && d < 12 && !c.wall(e, T)) { e.webT = rand(9, 13); const x = T.pos.x + T.vel.x * .3, z = T.pos.z + T.vel.z * .3; c.telegraph(x, z, 2.2, .8, 0xdfe8f0); c.snd('swing', e.g.position, { pitch: .6 }); return strike(e, { k: 'web', wind: .8, clip: 'shot', x, z }); } return null; }
     if (e.type === 'yeti') { if (!c.D() && e.cd <= dt && d > 6 && d < 11) { c.telegraph(T.pos.x, T.pos.z, 1.9 + e.size * .6, 1.25); c.snd('roar', e.g.position, { vol: .35 }); return strike(e, { k: 'leap', wind: .8, dir: toP.clone(), dist: d - .8, dmgK: 1 }); } return null; }
     if (wolf(e) && !c.D() && !e.champion) return circle(e, dt, d, toP, T);
-    if (e.def.guard) return cover(e, dt, d, toP); if (e.shy > 0) { e.shy -= dt; e.cd += dt * .55; } // behind a shield an archer takes his time
+    if (e.def.guard) return cover(e, dt, d, toP); if (e.shy > 0) { e.shy -= dt; e.cd += dt * .75; } // behind a shield an archer takes his time
     return null;
   }
   // the moment a move of this file lands
@@ -70,7 +70,7 @@ export function createTactics(c) {
   function fell(e) {
     if (e.line) e.line.visible = false;
     if (e.lead) { let any = false; for (const o of enemies) if (o !== e && o.type === e.type && free(o) && !o.raid && !o.dungeon && o.g.position.distanceTo(e.g.position) < 26) { any = true; o.fled = o.lost = true; o.fleeT = 6 + Math.random(); o.atk = null; o.hop = 0; o.dash = 0; o.lurk = null; } if (any) tag(e, '😨 Ватажка немає: тікають!'); }
-    if (e.type === 'beetle' && !e.minion && !e.small) { const p = e.g.position; c.telegraph(p.x, p.z, 2.7, 1.1, 0xff6a1a); bombs.push({ x: p.x, z: p.z, y: p.y, t: 1.1, dmg: e.dmg * .35 }); }
+    if (e.type === 'beetle' && !e.minion && !e.small) { const p = e.g.position; c.telegraph(p.x, p.z, 2.7, 1.4, 0xff6a1a); bombs.push({ x: p.x, z: p.z, y: p.y, t: 1.4, dmg: e.dmg * .25 }); }
   }
   function tick(dt) {
     clock += dt; for (let i = bombs.length - 1; i >= 0; i--) { const b = bombs[i]; if ((b.t -= dt) > 0) continue; bombs.splice(i, 1); c.burst(new V3(b.x, b.y + .5, b.z), 0xff7a1a, 26, 7, .8, true); c.snd('boom', b, { vol: .6, pitch: 1.3 }); c.inArea(b.x, b.z, 2.7, T => Math.abs(T.pos.y - b.y) < 2 && c.hurtT(T, b.dmg, b)); }

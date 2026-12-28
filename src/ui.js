@@ -654,7 +654,7 @@ export function portals(ctx) { PO = ctx; renderPortals(); }
 function renderPortals() {
   if (!PO) return;
   putStage('#portals', `<div class="brd pob"><h1>Портал</h1><label class="chl">Назва<input type="text" id="poLabel" maxlength="24" value="${esc(PO.here.label)}"></label><h3>Куди перейти</h3>
-    <div class="scr" data-k="po">${PO.list.length ? PO.list.map((x, i) => `<button class="rrow" data-go="${i}"><span class="sl">${glyph('portal')}</span><span class="nm">${esc(x.name)}<small>${x.dist} м звідси</small></span></button>`).join('') : '<p>Інших порталів ще немає. Збудуй другий портальний камінь далеко від бази (тримай Q, розділ «Побут»), і зможеш миттєво переходити між ними.</p>'}</div></div><button class="closeb close"><kbd>Esc</kbd>до гри</button>`);
+    <div class="scr" data-k="po">${PO.list.length ? PO.list.map((x, i) => `<button class="rrow${x.open ? '' : ' no'}" data-go="${i}" ${x.open ? '' : 'disabled'}><span class="sl">${glyph('portal')}</span><span class="nm">${esc(x.name)}<small>${x.open ? `${x.dist} м звідси` : x.half ? 'Лишилося пройти назад пішки' : 'Спершу пройди цю дорогу туди й назад'}</small></span></button>`).join('') : '<p>Інших порталів ще немає. Постав другий камінь далеко звідси й пройди дорогу між ними туди й назад.</p>'}</div></div><button class="closeb close"><kbd>Esc</kbd>до гри</button>`);
 }
 export function bindPortals(close) {
   $('#portals').addEventListener('click', e => { if (e.target.closest('.close')) return close(); const g = e.target.closest('[data-go]'); if (g && PO) PO.go(PO.list[+g.dataset.go].q); });

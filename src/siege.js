@@ -3,6 +3,7 @@
 // The owner of the world runs the garrison; everybody sees it as ordinary mirrored foes. The day the stronghold fell is shared (st.flags.fortDay),
 // the treasure is personal (F.fortGot = the day it was taken).
 import * as THREE from 'three';
+import { recarve, remember } from './timber.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './noise.js';
 import { detail } from './detail.js';
@@ -19,11 +20,11 @@ const VIOLET = 0xa050ff;
 // one mesh for each material
 function build(parts) {
   const g = new THREE.Group(), by = new Map();
-  for (const [m, geo] of parts) { const q = geo.index ? geo.toNonIndexed() : geo; q.computeVertexNormals(); for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); if (!by.has(m)) by.set(m, []); by.get(m).push(q); }
-  for (const [m, l] of by) { const o = new THREE.Mesh(mergeGeometries(l), m); o.castShadow = !m.isMeshBasicMaterial; o.receiveShadow = true; g.add(o); }
+  for (const [m, geo0] of parts) { const geo = m.userData.carve ? recarve(geo0, m.userData.carve) : geo0, q = geo.index ? geo.toNonIndexed() : geo; q.computeVertexNormals(); for (const k in q.attributes) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); if (!by.has(m)) by.set(m, []); by.get(m).push(q); }
+  for (const [m, l] of by) { if (l.some(q => !q.attributes.uv)) l.forEach(q => q.deleteAttribute('uv')); const o = new THREE.Mesh(mergeGeometries(l), m); o.castShadow = !m.isMeshBasicMaterial; o.receiveShadow = true; g.add(o); }
   return g;
 }
-const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(1, 1, 1)));
+const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const M = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(1, 1, 1)); return remember(g, M).applyMatrix4(M); };
 const box = (a, b, c) => new THREE.BoxGeometry(a, b, c), cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n), cone = (r, h, n = 5) => new THREE.ConeGeometry(r, h, n);
 const std = (c, k, o = {}) => detail(new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: .92, ...o }), k, { box: true, s: .35, bump: .09 });
 const glow = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
@@ -62,6 +63,7 @@ export function createSiege(c) {
   function makeFort() {
     const o = fort, y0 = o.y; shape(o, (d, h) => { const k = S(o.r + .5, o.r + 13, d); return y0 * (1 - k) + h * k; }); world.clearGrass(o.x, o.z, HW + 2);
     const stone = std(0x4a4348, 'rock'), dark = std(0x2f2a2f, 'rock'), wood = std(0x3a2a20, 'wood'), iron = std(0x4a4c52, 'leather', { metalness: .6, roughness: .5 }), cloth = std(0x5a1f2a, 'cloth', { side: THREE.DoubleSide }), rune = glow(VIOLET, 1.8), ember = glow(0xff6a1a, 2), bone = std(0xc4b896, 'rock');
+    stone.userData.carve = dark.userData.carve = 'wall'; wood.userData.carve = 'wood';
     const p = [], q = mulberry(slot.seed ^ 0xF0), solid = (x, z, hx, hz, a, b, own) => { const s = { cx: o.x + x, cz: o.z + z, rot: 0, hx, hz, y0: y0 + a, y1: y0 + b }; builder.addStatic({ x: s.cx, z: s.cz, owner: own || null, walks: [], solids: [s] }); return s; };
     // walls between the towers, in pieces small enough for the collisions; the front one leaves a gap for the gate
     const run = (x0, x1, z, side) => { const n = Math.ceil((x1 - x0) / 4), L = (x1 - x0) / n; for (let i = 0; i < n; i++) { const m = x0 + (i + .5) * L, [x, zz, a, b] = side ? [z, m, .75, L / 2] : [m, z, L / 2, .75]; solid(x, zz, a, b, -2, WALL);

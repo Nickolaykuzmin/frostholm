@@ -24,9 +24,9 @@ function wood(w, h, d) {
   for (let i = 0; i < n; i++) { const t = s[iT] * (1 - .16 * h1(seed, i)), dims = [0, 0, 0]; dims[iM] = step * .985; dims[iT] = t; const hh = lie === 'y' ? dims[0] : dims[1], dd = lie === 'z' ? dims[0] : dims[2], g = along(bar(s[iL], hh, dd, Math.min(.022, t * .22), seed + i, .008), lie), q = [0, 0, 0]; q[iM] = -s[iM] / 2 + step * (i + .5); out.push(g.applyMatrix4(X.makeTranslation(...q))); }
   return mergeGeometries(out);
 }
-function stone(w, h, d) {
-  const seed = w * 5 + h * 11 + d * 17, one = Math.max(w, h, d) < .62, out = []; if (one) return flat(hewn(w, h, d, seed, { rough: .5, cell: 1 }));
-  const rows = Math.max(1, Math.round(h / .42)), rh = h / rows, deep = Math.max(1, Math.round(d / .8)); for (let i = 0; i < rows; i++) for (let k = 0; k < deep; k++) { const n = Math.max(1, Math.round(w / .62)), off = n > 1 && (i + k) % 2 ? .5 : 0; let x = -w / 2; for (let j = 0; j < n + (off ? 1 : 0); j++) { let L = w / n * (off && (j === 0 || j === n) ? .5 : 1); if (L > .3 && j < n - 1 && !off) L *= .86 + h1(seed + i, j) * .28; if (j === n + (off ? 1 : 0) - 1) L = w / 2 - x; out.push(place(hewn(L, rh, d / deep * (.95 + h1(seed + i * 3, j) * .05), seed + i * 7 + j + k * 3, { rough: .55, cell: 1 }), x + L / 2, -h / 2 + rh * (i + .5), -d / 2 + d / deep * (k + .5))); x += L; } }
+function stone(w, h, d, u = 1) { // u: how large the blocks are
+  const seed = w * 5 + h * 11 + d * 17, one = Math.max(w, h, d) < .62, out = []; if (one || Math.max(w, h, d) < .62 * u) return flat(hewn(w, h, d, seed, { rough: .5, cell: 1 }));
+  const rows = Math.max(1, Math.round(h / (.42 * u))), rh = h / rows, deep = Math.max(1, Math.round(d / (.8 * u))); for (let i = 0; i < rows; i++) for (let k = 0; k < deep; k++) { const n = Math.max(1, Math.round(w / (.62 * u))), off = n > 1 && (i + k) % 2 ? .5 : 0; let x = -w / 2; for (let j = 0; j < n + (off ? 1 : 0); j++) { let L = w / n * (off && (j === 0 || j === n) ? .5 : 1); if (L > .3 * u && j < n - 1 && !off) L *= .86 + h1(seed + i, j) * .28; if (j === n + (off ? 1 : 0) - 1) L = w / 2 - x; out.push(place(hewn(L, rh, d / deep * (.95 + h1(seed + i * 3, j) * .05), seed + i * 7 + j + k * 3, { rough: .55, cell: 1 }), x + L / 2, -h / 2 + rh * (i + .5), -d / 2 + d / deep * (k + .5))); x += L; } }
   return flat(mergeGeometries(out));
 }
 function straw(w, h, d) { // layers of thatch, each over the next one down (z), with a ragged edge
@@ -35,6 +35,11 @@ function straw(w, h, d) { // layers of thatch, each over the next one down (z), 
 function soft(w, h, d) { // a mattress, a pillow, a folded blanket
   const g = new THREE.BoxGeometry(w, h, d, 6, 2, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.abs(p.getX(i)) / w * 2, v = Math.abs(p.getZ(i)) / d * 2, e = Math.max(u, v) ** 5; p.setY(i, p.getY(i) * (1.08 - .5 * e) + Math.sin(p.getX(i) * 9) * Math.sin(p.getZ(i) * 7) * h * .06 * (1 - e)); } return flat(g);
 }
+// One shape of a given size for the makers of large places. block: a single hewn stone, wall: masonry of large blocks
+export const carve = (kind, w, h, d) => kind === 'block' ? flat(hewn(w, h, d, w * 3 + h * 7 + d, { rough: .75, cell: Math.max(w, h, d) / 4 })) : kind === 'wall' ? (d > w ? flat(stone(d, h, w, 2.4).applyMatrix4(turn.z)) : stone(w, h, d, 2.4)) : MAKE[kind](w, h, d);
+// boxes remember where they were put, so they can be replaced by carved shapes when their material is known
+export function recarve(geo, kind) { const q = geo.type === 'BoxGeometry' && geo.parameters, m = geo.userData.m; if (!q || !m || Math.min(q.width, q.height, q.depth) < .2) return geo; return carve(kind, q.width, q.height, q.depth).applyMatrix4(m); }
+export const remember = (g, m) => { if (g.type === 'BoxGeometry') g.userData.m = m.clone().multiply(g.userData.m || new THREE.Matrix4()); return g; };
 const MAKE = { wood, stone, straw, cloth: soft }, made = new Map();
 // kinds: Map(material -> 'wood' | 'stone' | 'straw' | 'cloth'); other: what to do with boxes of unknown materials
 export function refine(root, kinds, other = null) {

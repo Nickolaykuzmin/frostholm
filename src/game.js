@@ -262,7 +262,7 @@ export function createGame(ctx) {
     if (Math.random() < COIN_CH) add('coin', foeCoins(BIOMES[world.biomeAt(e.g.position.x, e.g.position.z)].tier, e.stars));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
     for (const [it, a, b, ch] of e.def.drops || []) if (Math.random() < ch) add(it, Math.round(rand(a, b + .99) - .49) * mult);
-    NW.to(id, { t: 'loot', items, tr: Math.random() < trophyChance(e) ? [landOf(e), +e.g.position.x.toFixed(1), +e.g.position.z.toFixed(1)] : null, xp: Math.round(e.maxHp / 8 / (e.tune || 1)) + 2, kill: e.type, el: e.stars > 0 || !!e.champion });
+    NW.to(id, { t: 'loot', items, tr: Math.random() < trophyChance(e) ? [dropLand(e), +e.g.position.x.toFixed(1), +e.g.position.z.toFixed(1)] : null, xp: Math.round(e.maxHp / 8 / (e.tune || 1)) + 2, kill: e.type, el: e.stars > 0 || !!e.champion });
   }
   // the host didn't touch this one: only the visuals and the world side of the death
   function diedToGuests(e) {
@@ -825,7 +825,7 @@ export function createGame(ctx) {
     if (e.mini) minibossLoot(e);
     if (e.champion) championDown(e);
     if (e.guardian && D) guardianDown();
-    if (Math.random() < trophyChance(e)) dropTrophy(landOf(e), e.g.position.x, e.g.position.z);
+    if (Math.random() < trophyChance(e)) dropTrophy(dropLand(e), e.g.position.x, e.g.position.z);
     if (e.mimic && D) { give('coin', 25 * D.site.tier, true); giveLoot(freshPlans(rollLoot(D.site.tier, Math.random, true, earned()))); }
     if (Math.random() < COIN_CH) give('coin', foeCoins(BIOMES[Math.min(4, P.biome)].tier, e.stars) * (blessed('gold') ? 2 : 1));
     const mult = (e.stars ? e.stars + 1 : 1) * (st.blood ? 2 : 1);
@@ -848,6 +848,7 @@ export function createGame(ctx) {
   // ---------- trophies ----------
   const LAND = {}; for (const b in SPAWNS) for (const [t] of SPAWNS[b]) if (ENEMIES[t].beh !== 'passive') LAND[t] ??= +b; Object.assign(LAND, { shade: 0, bandit: undefined, bandit_archer: undefined, ashbone: 4, ashbone_archer: 4, fort_lord: 4 });
   const landOf = e => LAND[e.type] ?? (D ? D.site.tier - 1 : world.biomeAt(e.g.position.x, e.g.position.z)), lore = land => Math.min(LORE.max, st.flags.lore?.[land] || 0);
+  const dropLand = e => D && e.dungeon ? D.site.tier - 1 : landOf(e);
   // Who leaves a trophy: champions, the captains of rich treasures and barrow guardians always, a wild ★★ foe in a third of cases, a ★ one rarely
   const trophyChance = e => e.bossDef || e.def.beh === 'passive' || e.small || e.tame || e.mimic ? 0 : e.champion || e.captain || e.guardian || e.type === 'fort_lord' ? 1 : e.raid ? 0 : e.stars > 1 ? (e.dungeon ? .2 : .34) : e.stars ? .1 : 0;
   const trophyG = (() => { let geo; return () => geo ||= makeTrophy(); })(), trophyObjs = [];
@@ -2032,6 +2033,7 @@ export function createGame(ctx) {
     UI.dead(diff.death === 'grave' ? (D ? 'Твої речі чекають у могилі ⚰️ біля входу в курган.' : 'Твої речі лишились у могилі ⚰️ — вона позначена на карті й компасі.') : diff.death === 'lose' ? 'Хардкор: усе втрачено.' : 'Речі збережено.');
   }
   function respawn() {
+    st.flags.trek = null; // a road is walked in one go
     if (D) leaveDungeon(true);
     const b = st.spawn && [...piecesOf('bed'), ...piecesOf('tent')].find(p => Math.hypot(p.x - st.spawn.x, p.z - st.spawn.z) < .5);
     const x = b ? b.x + 1.2 : 0, z = b ? b.z : 0;
@@ -2372,7 +2374,7 @@ export function createGame(ctx) {
     const ang = Math.random() * 6.28, off = rand(20, 70);
     rumors().push({ boss: alt.boss, x: alt.x + Math.sin(ang) * off, z: alt.z + Math.cos(ang) * off, r: 110 });
     const way = ['на півночі', 'на північному сході', 'на сході', 'на південному сході', 'на півдні', 'на південному заході', 'на заході', 'на північному заході'][Math.round(((Math.atan2(alt.x, -alt.z) * 180 / Math.PI + 360) % 360) / 45) % 8];
-    UI.banner('🗣️ Чутка', `${{ b1: 'Камінь там гуде, як грім', b2: 'Ліс там сивий від павутиння', b3: 'Вода там дихає', b4: 'Лід там співає вночі', b5: 'Земля там не холоне' }[alt.boss] || 'Там стоїть старий вівтар'}: ${way} від берега.`, '#c9a4ff'); AU.sfx('ui');
+    UI.banner('🗣️ Чутка', `${{ b1: 'Камінь там гуде, як грім', b2: 'Ліс там сивий від павутиння', b3: 'Вода там дихає', b4: 'Лід там співає вночі', b5: 'Земля там не холоне' }[alt.boss] || 'Там стоїть старий вівтар'}: ${way}, ${(d => d < 180 ? 'зовсім недалеко' : d < 330 ? 'за пів дня ходи' : 'далеко')(Math.hypot(alt.x, alt.z))} від берега.`, '#c9a4ff'); AU.sfx('ui');
     return true;
   }
   const mainBosses = () => BOSSES.filter(b => st.bosses.has(b.id)).length, earned = () => Math.min(5, mainBosses() + 1); // the tier of loot the heroes have earned
@@ -3162,7 +3164,7 @@ export function createGame(ctx) {
     heroXp(40 * e.mini);
   }
   function updateFeatures(dt) {
-    updateArrows(dt); updateTrophies(dt); updateFishing(dt); updateEvents(dt); updateRuinGuards(); updateCompanions(dt); updatePets(dt); if (!slot.menu) updateWeather(dt);
+    updateArrows(dt); updateTrophies(dt); walkRoads(dt); updateFishing(dt); updateEvents(dt); updateRuinGuards(); updateCompanions(dt); updatePets(dt); if (!slot.menu) updateWeather(dt);
     if (!st.daily || st.daily.day !== st.day || st.daily.tasks.some(t => !DAILY[t.k] && t.k !== 'gather')) genDaily(); // also swaps the chores of older saves
   }
 
@@ -3358,13 +3360,24 @@ export function createGame(ctx) {
     if (moved) AU.sfx('place', { pitch: 1.3 }); UI.markDirty();
   }
   // ---- portals ----
+  // Two stones are joined only when the hero has walked the way between them there and back, so the first way home with the loot is always on foot.
+  // roads: 'a>b' = walked from a to b; trek = the stone he was last at. Stones that stood in older worlds stay joined.
+  const stoneKey = p => Math.round(p.x) + ',' + Math.round(p.z), roads = () => st.flags.roads ||= (() => { const r = {}, l = piecesOf('portal').map(stoneKey); for (const a of l) for (const b of l) if (a !== b) r[a + '>' + b] = 1; return r; })();
+  const joined = (a, b) => !!(roads()[a + '>' + b] && roads()[b + '>' + a]);
+  function reachable(p) { const all = piecesOf('portal'), seen = new Set([p]), line = [p]; while (line.length) { const a = line.pop(); for (const q of all) if (!seen.has(q) && joined(stoneKey(a), stoneKey(q))) { seen.add(q); line.push(q); } } seen.delete(p); return seen; }
+  let roadT = 0;
+  function walkRoads(dt) {
+    if ((roadT -= dt) > 0 || D || st.dead) return; roadT = .5; const R = roads(), p = piecesOf('portal').find(q => Math.hypot(q.x - P.pos.x, q.z - P.pos.z) < 8); if (!p) return;
+    const k = stoneKey(p), from = st.flags.trek; st.flags.trek = k; if (!from || from === k || !piecesOf('portal').some(q => stoneKey(q) === from)) return; const was = joined(from, k); R[from + '>' + k] = 1;
+    if (!was && joined(from, k)) { const a = piecesOf('portal').find(q => stoneKey(q) === from); UI.banner('Дорогу пройдено', `«${a.label || 'Портал'}» і «${p.label || 'Портал'}» тепер з’єднані`, '#c9a4ff'); AU.sfx('power'); }
+  }
   function openPortals(p) {
     const all = piecesOf('portal');
     p.label ||= `Портал ${all.indexOf(p) + 1}`;
     for (const q of all) q.label ||= `Портал ${all.indexOf(q) + 1}`;
     UI.portals({
-      here: p, list: all.filter(q => q !== p).map(q => ({ q, name: q.label, dist: Math.round(Math.hypot(q.x - p.x, q.z - p.z)) })),
-      go: q => { game.closePanels?.(); UI.fade(true); AU.sfx('power');
+      here: p, list: all.filter(q => q !== p).map(q => ({ q, name: q.label, open: reachable(p).has(q), half: !!(roads()[stoneKey(p) + '>' + stoneKey(q)] || roads()[stoneKey(q) + '>' + stoneKey(p)]), dist: Math.round(Math.hypot(q.x - p.x, q.z - p.z)) })).sort((a, b) => b.open - a.open || a.dist - b.dist),
+      go: q => { if (!reachable(p).has(q)) return; st.flags.trek = stoneKey(q); game.closePanels?.(); UI.fade(true); AU.sfx('power');
         setTimeout(() => { const fx = Math.sin(q.rot) * 2.4, fz = Math.cos(q.rot) * 2.4; P.pos.set(q.x + fx, Math.max(world.groundY(q.x + fx, q.z + fz), builder.supportY(q.x + fx, q.z + fz, q.y + 1, 1.5)) + .05, q.z + fz); P.vel.set(0, 0, 0); st.stats.portals++; world.updateChunks(P.pos.x, P.pos.z, settings.view); UI.fade(false); UI.toast(`🌀 ${q.label}`, 'gold'); burst(P.pos.clone().add(new V3(0, 1, 0)), 0xb08aff, 30, 5, 1, true); }, 500); },
       rename: name => { p.label = (name || '').slice(0, 24) || p.label; },
     });
@@ -3441,7 +3454,7 @@ export function createGame(ctx) {
     b.speed += (target - b.speed) * Math.min(1, dt * (fwd ? .8 : .5));
     b.rot += turn * def.turn * dt * Math.min(1, .3 + Math.abs(b.speed) / 4);
     const nx = b.x + Math.sin(b.rot) * b.speed * dt, nz = b.z + Math.cos(b.rot) * b.speed * dt;
-    if (world.groundY(nx, nz) > -.6) { b.speed *= -.2; if (clock - shoalMsg > 4) { shoalMsg = clock; UI.toast('Мілина — E, щоб зійти на берег'); } }
+    if (world.groundY(nx, nz) > -.6) { b.speed *= -.2; if (clock - shoalMsg > 25) { shoalMsg = clock; UI.toast('Мілина — E, щоб зійти на берег'); } }
     else { b.x = nx; b.z = nz; }
     boatT -= dt; if (boatT <= 0) { boatT = Math.abs(b.speed) > .05 || turn ? .08 : .5; sendBoat(b); }
     if (Math.abs(b.speed) > 4 && Math.random() < .3) burst(new V3(b.x - Math.sin(b.rot) * 2, .1, b.z - Math.cos(b.rot) * 2), 0xdff4ff, 1, 1.5, .5);
