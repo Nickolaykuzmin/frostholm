@@ -57,12 +57,6 @@ const AMU_U = { hp: ['Здоров’я', ''], st: ['Витривалість', 
 // the one number that matters for gear that is not a weapon: v value, p its sign, u its name
 export const gearStat = (e, L = 0) => e.block ? { v: Math.round(blockAt(e, L) * 100), p: '%', u: 'Блок' } : e.armor ? { v: Math.round(armorAt(e, L) * 100), p: '%', u: 'Захист' } : e.speed ? { v: Math.round(speedAt(e, L) * 100), p: '%', u: 'Швидкість' } : e.amt ? { v: Math.round(amuAt(e, L) * (e.amt < 1 ? 100 : 1)), p: AMU_U[e.give][1], u: AMU_U[e.give][0] } : null;
 export const chopAt = (e, L = 0) => e.chop > 1 ? e.chop + L / 3 : e.chop;
-// A home grows with the road: the last tempering (+3) is done only at home, and better metal asks for a better one. The next metal comes from a thing at +3.
-export const HOMES = [
-  { n: 'Прихисток', need: 'Потрібен Прихисток', kinds: 0, opens: 'камінь і шкіру' }, { n: 'Дім', need: 'Потрібен Дім', kinds: 6, opens: 'мідь' },
-  { n: 'Двір', need: 'Потрібен Двір', kinds: 9, opens: 'залізо' }, { n: 'Садиба', need: 'Потрібна Садиба', kinds: 13, opens: 'срібло й обсидіан' },
-];
-export const homeFor = id => { const e = EQUIP[id], l = lineOf(id); return Math.max(1, Math.min(4, e.dmg != null && !e.mine ? gritOf(e) : l ? l.tier + 1 : 2)); };
 export const lineOf = id => { for (const k in LINES) { const i = LINES[k].ids.indexOf(id); if (i >= 0) return { key: k, line: LINES[k], tier: i }; } return null; };
 // real-time length of daylight and of night (seconds); daylight runs slower than night
 export const DAY_PRESETS = {

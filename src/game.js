@@ -1,7 +1,7 @@
 // Core gameplay: player, combat, enemies, bosses, survival, building glue, environment, saving.
 import * as THREE from 'three';
 import { DET } from './detail.js';
-import { HOMES, homeFor, gritOf, GRIP, GRIP_EASY, SETS, setOf, temperedOf, MATE, guardAt, LORE, TROPHY_OF, FOOD_K, planTier, ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
+import { gritOf, GRIP, GRIP_EASY, SETS, setOf, temperedOf, MATE, guardAt, LORE, TROPHY_OF, FOOD_K, planTier, ISLE_BOSSES, SIGN_MOVES, STONES, SECRETS, RUNE_DUST, speedAt, amuAt, gearStat, ITEM_INFO, PINS, PIN_MAX, PACK_KIN, COWARDS, SMELT, SMELT_T, SMELT_FUEL, SMELT_CAP, DTYPE, dtypeOf, RESIST, RAGE, TUNE, TRICK, SAPLINGS, TREE_DAYS, wtype, gearOf, gearKey, dmgAt, armorAt, blockAt, chopAt, upgCost, scrapOf, runeable, RUNES, ACHIEVEMENTS, wcat, wscore, SKILLS, TALENTS, TALENT_MAX, DAY_PRESETS, BIOMES, ITEMS, FOODS, EQUIP, RECIPES, STATION_NAMES, PIECES, RES, ENEMIES, SPAWNS, TIER_ENEMIES, BOSSES, POWERS, DIFFS, ALL_BOSSES, LINES, lineOf, CHAMPIONS } from './config.js';
 import { clamp, lerp, S, angDiff, rand, pick, weighted } from './noise.js';
 import { createTactics } from './tactics.js';
 import { makePlayerModel, gearModel, dressPlayer, animatePlayer, makeCreature, animateCreature, animateDeath, CLIPS, updateSerpentTrail, makeAltar, makeGrave, makeTrophy } from './actors.js';
@@ -617,13 +617,13 @@ export function createGame(ctx) {
     const L = lvlOf(id); if (L >= 3) return { L, max: true };
     const r = RECIPES.find(x => x.id === id);
     const cost = upgCost(id, L), station = r && r.station !== 'forge' ? 'bench' : 'forge';
-    const home = L === 2 && homeFor(id) > homeNow().rank ? homeFor(id) : 0; // the rank of home that is still missing
+    const home = L === 2 && homeNow().lack.length > 0; // the last tempering is done only at home
     return { L, cost, station, home, ok: !home && hasStation(station) && canPay(cost) };
   }
   function upgrade(id) {
     const u = upgInfo(id); if (!u || u.max) return;
     if (!hasStation(u.station)) return UI.toast(`Покращення — біля: ${STATION_NAMES[u.station]}`);
-    if (u.home) return UI.toast(`${HOMES[u.home - 1].need}. ${homeLack(u.home)}`);
+    if (u.home) return UI.toast('+3 гартують удома. ' + homeLack());
     if (!canPay(u.cost)) return UI.toast('Бракує матеріалів');
     take(u.cost); st.upg[id] = u.L + 1; AU.sfx('craft'); AU.sfx('mine', { pitch: 1.4 });
     UI.toast(`⬆ ${EQUIP[id].n} → +${u.L + 1}`, 'gold'); heroXp(10); UI.markDirty();
@@ -2042,7 +2042,7 @@ export function createGame(ctx) {
   function ringPick() { const { cats, items } = ringData(), c = cats[radial.ci], l = items(c); return radial.ri >= 0 ? recents()[radial.ri] : radial.ii >= 0 ? l[radial.ii] : radial.ci !== radial.ci0 ? l.find(q => q.id === ringLast[c]) || l.find(openPiece) || l[0] : null; }
   function drawRadial() {
     const { cats, items } = ringData(), card = p => ({ id: p.id, n: p.n, size: p.size, d: p.d, img: pieceThumb(p.id), cost: p.cost, ok: canPay(p.cost), lock: p.req && !st.bosses.has(p.req) ? BOSSES.find(b => b.id === p.req).n : '', plan: !decoOpen(p) }), hot = ringPick() || curPiece();
-    UI.radial({ home: homeHint(), cats, ci: radial.ci, ii: radial.ii, ri: radial.ri, pin: !!radial.pin, cursor: [radial.x, radial.y], stock, items: items(cats[radial.ci]).map(card), recent: recents().map(card), now: curPiece()?.id, hot: hot && card(hot) });
+    UI.radial({ cats, ci: radial.ci, ii: radial.ii, ri: radial.ri, pin: !!radial.pin, cursor: [radial.x, radial.y], stock, items: items(cats[radial.ci]).map(card), recent: recents().map(card), now: curPiece()?.id, hot: hot && card(hot) });
   }
   function ringGroup(i, round) { const n = ringData().cats.length; if (round) i = (i + n) % n; if (i < 0 || i >= n || i === radial.ci) return; radial.ci = i; radial.moved += 99; radial.ii = radial.ri = -1; AU.sfx('ui'); drawRadial(); ringHover(0, 0); }
   function ringHover(dx, dy) {
@@ -2332,7 +2332,7 @@ export function createGame(ctx) {
     const m = [];
     const bench = piecesOf('bench')[0];
     const home = piecesOf('roof')[0] || bench, going = !!st.flags.home, hs = going && homeSpot();
-    if (hs || home) m.push({ x: (hs || home).x, z: (hs || home).z, icon: '🏠', label: st.flags.homeRank ? HOMES[st.flags.homeRank - 1].n : 'Дім', compass: true, target: going, color: '#ffb45a' });
+    if (hs || home) m.push({ x: (hs || home).x, z: (hs || home).z, icon: '🏠', label: 'Дім', compass: true, target: going, color: '#ffb45a' });
     if (st.spawn) m.push({ x: st.spawn.x, z: st.spawn.z, icon: '🛏️', label: 'Ліжко', compass: !home || Math.hypot(st.spawn.x - home.x, st.spawn.z - home.z) > 15 });
     for (const p of piecesOf('chest')) m.push({ x: p.x, z: p.z, icon: '📦', label: '', small: true });
     for (const p of hearths()) m.push({ x: p.x, z: p.z, icon: '🔥', label: '', small: true });
@@ -3375,20 +3375,14 @@ export function createGame(ctx) {
     m.position.copy(P.pos).add(new V3(0, 1.25, 0)); scene.add(m); trails.push({ m, t: 0, dir: down ? -1 : P.style ? 1 : -1 });
   }
   const COMFORT_IDS = new Set(['oven', 'chimney', 'tent', 'bed', 'fire', 'chest', 'table', 'stool', 'rug', 'banner', 'barrel', 'shelf', 'lantern', 'brazier', 'trophy', 'bench', 'forge', 'smelter', 'torch', 'garden', ...PIECES.filter(p => p.cat === 'Меблі' || p.cat === 'Затишок').map(p => p.id)]);
-  // ---------- home: what stands around the nearest bed under a roof ----------
+  // ---------- home: a bed under a roof and a fire near it, or a tent with a fire ----------
   let homeT = -1, homeQ = null;
   function homeNow(fresh) {
     if (!fresh && homeQ && Math.abs(clock - homeT) < .6) return homeQ; homeT = clock; let bed = null, bd = 40;
     for (const p of builder.pieces) if (p.id === 'tent' || p.id === 'bed' && builder.sheltered(p.x, p.y + 1, p.z)) { const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); if (d < bd) { bd = d; bed = p; } }
-    const by = new Map(); if (bed) for (const p of builder.pieces) if (Math.hypot(p.x - bed.x, p.z - bed.z) < 18) { if (!by.has(p.id)) by.set(p.id, []); by.get(p.id).push(p); }
-    const has = (...l) => l.some(id => by.has(id)), kinds = [...by.keys()].filter(id => COMFORT_IDS.has(id)).length, inside = id => (by.get(id) || []).some(p => builder.sheltered(p.x, p.y + 1, p.z));
-    const lack = [[!bed && 'ліжко під дахом', !has('fire', 'oven') && 'вогнище'], [!has('bed') && 'справжнє ліжко', !has('bench') && 'верстак', !has('chest') && 'скриня'], [!inside('forge') && 'кузня під дахом', !has('garden', 'trough') && 'грядка чи годівниця'], [!has('trophy') && 'трофей на стіні']]
-      .map((l, i) => [...l.filter(Boolean), ...(bed && kinds < HOMES[i].kinds ? [`ще ${HOMES[i].kinds - kinds} ${HOMES[i].kinds - kinds === 1 ? 'річ' : HOMES[i].kinds - kinds < 5 ? 'різні речі' : 'різних речей'} для дому`] : [])]);
-    let rank = 0; while (rank < 4 && !lack[rank].length) rank++; return homeQ = { rank, kinds, lack, bed };
+    return homeQ = { bed, lack: [!bed && 'ліжко під дахом', !nearFire((bed || P.pos).x, (bed || P.pos).z, 18) && 'вогнище'].filter(Boolean) };
   }
-  const homeLack = r => { const l = homeNow().lack.slice(0, r).flat(), k = l.filter(t => / для дому$/.test(t)), o = [...new Set(l.filter(t => !/ для дому$/.test(t))), ...k.slice(-1)]; return o.length ? 'Бракує: ' + o.join(', ') : ''; };
-  const homeHint = () => { const h = homeNow(), next = HOMES[h.rank]; return !h.bed ? null : next ? [h.rank ? `${HOMES[h.rank - 1].n} → ${next.n}` : next.n, homeLack(h.rank + 1)] : [HOMES[3].n, 'Тут можна загартувати все']; }; // for the builder's board: what the home may become
-  function growHome() { const h = homeNow(true), f = st.flags; if (f.homeRank == null) { f.homeRank = st.playTime > 900 ? h.rank : 0; } if (h.rank > f.homeRank) { f.homeRank = h.rank; const H = HOMES[h.rank - 1]; heroXp(20 * h.rank); UI.banner(H.n, `Тут можна загартувати ${H.opens} до +3`, '#ffd27a'); AU.sfx('victory', { vol: .5 }); } }
+  const homeLack = () => { const l = homeNow().lack; return l.length ? 'Бракує: ' + l.join(', ') : ''; };
   function comfortAt() { const ids = new Set(builder.pieces.filter(p => COMFORT_IDS.has(p.id) && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 10).map(p => p.id)); return ids.size + (builder.sheltered(P.pos.x, P.pos.y + 1, P.pos.z) ? 1 : 0); }
   // ---- weather ----
   let lightningT = 8, stormOutT = 0;
@@ -3664,7 +3658,7 @@ export function createGame(ctx) {
     S2.cold = !st.dead && !D && (P.biome === 3 || season() === 2 && isNight() && yearPos() % 1 > .12 || st.wx?.type === 'blizzard') && !st.equip.cloak && !(S2.warm > 0) && !powerOn('p4') && !warm && !shelter;
     if (S2.cold) tip('cold');
     if (WEATHER[st.wx?.type || 'clear'].p === 'rain' && !shelter && !D) S2.wet = 60; else S2.wet = Math.max(0, S2.wet - dt);
-    if (warm && shelter && !st.dead) { P.restT += dt; if (P.restT > 8 && S2.rested < 30) { const comfort = comfortAt(); S2.rested = 120 + comfort * 45 + homeNow().rank * 60; st.flags.cozy = Math.min(COZY_MAX, Math.floor(comfort / 3)); st.flags.trophies = Math.min(3, builder.pieces.filter(p => p.id === 'trophy' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 14).length); UI.toast(`😌 Відпочилий, затишок ${comfort}${st.flags.cozy ? `: +${st.flags.cozy * COZY} ❤ і ⚡` : ': став меблі, буде більше'}`, 'gold'); tip('rested'); } } else P.restT = 0;
+    if (warm && shelter && !st.dead) { P.restT += dt; if (P.restT > 8 && S2.rested < 30) { const comfort = comfortAt(); S2.rested = 120 + comfort * 45; st.flags.cozy = Math.min(COZY_MAX, Math.floor(comfort / 3)); st.flags.trophies = Math.min(3, builder.pieces.filter(p => p.id === 'trophy' && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 14).length); UI.toast(`😌 Відпочилий, затишок ${comfort}${st.flags.cozy ? `: +${st.flags.cozy * COZY} ❤ і ⚡` : ': став меблі, буде більше'}`, 'gold'); tip('rested'); } } else P.restT = 0;
     if (!st.foods.length) st.foodlessT += dt;
     else st.foodlessT = 0;
     const wasHungry = S2.hungry;
@@ -3696,7 +3690,7 @@ export function createGame(ctx) {
       tSlow = .5; safe('raids', raidTick, .5); for (const k of ['healCd', 'anti', 'warm']) if (st.status[k] > 0) st.status[k] = Math.max(0, st.status[k] - .5);
       safe('challenges', challengeTick, .5); safe('seasons', seasonTick, .5); safe('trees', growTick, .5); safe('smelters', smeltTick, .5); safe('stands', standTick, .5);
       const atSea = !D && (!!boatRide || !!world.skerryAt(P.pos.x, P.pos.z)), b = D ? P.biome : atSea ? 0 : world.biomeAt(P.pos.x, P.pos.z); // the sea belongs to no region
-      safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); if (!D && !slot.menu) safe('home', growHome); safe('islands', updateIslands);
+      safe('quests', () => { checkQuest(); checkStory(); checkAch(); }); st.comfortNow = comfortAt(); safe('islands', updateIslands);
       if (b !== P.biome || P.lastBiome < 0) {
         const back = P.landBiome === b; P.biome = b;
         if (!atSea && !back) { if (P.lastBiome >= 0) { tSpawn = Math.max(tSpawn, 20); /* breathing room after entering a new biome */ if (BIOMES[b].tier > earned()) UI.toast(`⚠️ ${BIOMES[b].name}: тут тобі ще небезпечно`); } UI.biomeTitle(BIOMES[b].name, BIOMES[b].tier); if (b > 0) tip('biome' + b); }
